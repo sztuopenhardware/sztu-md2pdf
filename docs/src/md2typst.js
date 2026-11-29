@@ -455,6 +455,33 @@ function unescapeMd(s) {
   return String(s || "").replace(/\\([\\`*_{}[\]()#+\-.!~])/g, "$1");
 }
 
+function formatCitationSuperscript(inner, refNums) {
+  const text = String(inner || "").trim();
+  if (!refNums || !refNums.size || !/^(?:\[\s*\d+(?:\s*[,，、\-–—~]\s*\d+)*\s*\])+$/.test(text)) {
+    return null;
+  }
+  const nums = (text.match(/\d+/g) || []).map((x) => parseInt(x, 10));
+  if (!nums.some((n) => refNums.has(n))) {
+    return null;
+  }
+  const single = text.match(/^\[\s*(\d+)\s*\]$/);
+  if (single) {
+    const n = parseInt(single[1], 10);
+    if (refNums.has(n)) {
+      return `#super[#link(<szu-ref-${n}>)[\\[${n}\\]]]`;
+    }
+  }
+  const body = text
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/~/g, "\\~")
+    .replace(/\d+/g, (m) => {
+      const n = parseInt(m, 10);
+      return refNums.has(n) ? `#link(<szu-ref-${n}>)[${n}]` : m;
+    });
+  return `#super[${body}]`;
+}
+
 function renderTextSegments(rawText, ctx) {
   // Handle inline math $...$, superscripts ^...^, citations [@key], footnotes [^id]
   let out = "";
@@ -496,7 +523,10 @@ function renderTextSegments(rawText, ctx) {
       }
       if (closed > i + 1) {
         const inner = unescapeMd(s.slice(i + 1, closed));
-        out += `#super[${escapeTypstText(inner)}]`;
+        const cit = ctx.area !== "ref" && ctx.refNums?.size
+          ? formatCitationSuperscript(inner, ctx.refNums)
+          : null;
+        out += cit ?? `#super[${escapeTypstText(inner)}]`;
         i = closed + 1;
         continue;
       }
@@ -746,13 +776,36 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
   const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
   const tokens = md.parse(preText, {});
 
+  const refNums = new Set();
+  if (!bibAtt) {
+    let scanArea = null;
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const tok = tokens[idx];
+      if (tok.type === "heading_open") {
+        const lvl = parseInt(tok.tag.slice(1), 10);
+        if (lvl === 1) scanArea = sectionName((tokens[idx + 1]?.content || "").trim());
+        idx += 2;
+        continue;
+      }
+      if (scanArea === "ref" && tok.type === "paragraph_open") {
+        const raw = unescapeMd((tokens[idx + 1]?.content || "").trim());
+        const mRef = raw.match(/^\[(\d+)\]/);
+        if (mRef) refNums.add(parseInt(mRef[1], 10));
+        idx += 2;
+      }
+    }
+  }
+
   const ctx = {
     footnotes,
     attachmentsMap,
     usedAssets: new Map(),
     extraIssues: [],
     cited: false,
+    refNums,
+    area: null,
   };
+  const emittedRefLabels = new Set();
 
   const sections = { zh: [], en: [], body: [], ref: [], ack: [], appendix: [] };
   const present = new Set();
@@ -796,6 +849,7 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
 
       if (lvl === 1) {
         area = sectionName(htext);
+        ctx.area = area;
         present.add(area);
         if (area === "ref" && bibAtt) {
           throw new Error("使用 .bib 文献库时请移除手工「参考文献」章，自动文献表将由模板统一生成。");
@@ -933,6 +987,18 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
       if (isStandaloneImageInline(inlineTok)) {
         pushToSection(renderInlineTokens(inlineTok.children, ctx));
         continue;
+      }
+
+      if (area === "ref" && !bibAtt && refNums.size) {
+        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]/);
+        if (mRef) {
+          const n = parseInt(mRef[1], 10);
+          if (!emittedRefLabels.has(n)) {
+            emittedRefLabels.add(n);
+            pushToSection(`#box[]<szu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
+            continue;
+          }
+        }
       }
 
       pushToSection(renderInlineTokens(inlineTok.children, ctx));

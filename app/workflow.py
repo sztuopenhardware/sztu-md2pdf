@@ -227,6 +227,35 @@ def process_abstract_blocks(blocks, zh=True, fallback_keywords=()):
         cleaned.append(b)
     return cleaned, keywords
 
+def format_citation_superscript(text, ref_nums):
+    if not ref_nums or not re.fullmatch(r"(?:\[\s*\d+(?:\s*[,，、\-–—~]\s*\d+)*\s*\])+", text):
+        return None
+    nums = [int(x) for x in re.findall(r"\d+", text)]
+    if not any(n in ref_nums for n in nums):
+        return None
+    m_single = re.fullmatch(r"\[\s*(\d+)\s*\]", text)
+    if m_single:
+        n = int(m_single.group(1))
+        if n in ref_nums:
+            return f"#super[#link(<szu-ref-{n}>)[\\[{n}\\]]]"
+    def repl_num(m):
+        n = int(m.group(0))
+        return f"#link(<szu-ref-{n}>)[{n}]" if n in ref_nums else str(n)
+    body = text.replace("[", "\\[").replace("]", "\\]").replace("~", "\\~")
+    body = re.sub(r"\d+", repl_num, body)
+    return f"#super[{body}]"
+
+def rewrite_citation_superscripts(x, ref_nums):
+    if isinstance(x, list):
+        return [rewrite_citation_superscripts(a, ref_nums) for a in x]
+    if isinstance(x, dict):
+        if x.get("t") == "Superscript":
+            typ = format_citation_superscript(textof(x.get("c", [])).strip(), ref_nums)
+            if typ is not None:
+                return {"t": "RawInline", "c": ["typst", typ]}
+        return {k: rewrite_citation_superscripts(v, ref_nums) for k, v in x.items()}
+    return x
+
 def segment(doc, base, dest, bib, assets=None):
     meta = doc["meta"]
     if "chapters" in meta: raise ValueError("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。")
@@ -309,6 +338,19 @@ def segment(doc, base, dest, bib, assets=None):
         if not bib.is_file() or bib.suffix.lower() != ".bib":
             raise ValueError("--bib 需要存在的 .bib 文件。")
         shutil.copyfile(bib, dest / "sources.bib")
+    else:
+        ref_nums = set()
+        for block in sections["ref"]:
+            if block.get("t") == "Para":
+                m_ref = re.match(r"^\s*\[(\d+)\]", textof(block["c"]))
+                if m_ref:
+                    n = int(m_ref.group(1))
+                    if n not in ref_nums:
+                        ref_nums.add(n)
+                        block["c"].insert(0, {"t": "RawInline", "c": ["typst", f"#box[]<szu-ref-{n}>"]})
+        if ref_nums:
+            for sec in ("zh", "en", "body", "ack", "appendix"):
+                sections[sec] = rewrite_citation_superscripts(sections[sec], ref_nums)
 
     zh_blocks, kw_zh = process_abstract_blocks(sections["zh"], zh=True, fallback_keywords=szu_meta["keywords_zh"])
     en_blocks, kw_en = process_abstract_blocks(sections["en"], zh=False, fallback_keywords=szu_meta["keywords_en"])

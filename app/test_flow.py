@@ -85,13 +85,67 @@ class Flow(unittest.TestCase):
             self.assertIn("CUSTOM_FRONT_PAGE", pages[0])
             self.assertNotIn("诚信声明", "\n".join(pages))
 
+    def _link_targets(self, reader, page_idx):
+        targets = []
+        for a in reader.pages[page_idx].get("/Annots") or []:
+            obj = a.get_object()
+            if obj.get("/Subtype") != "/Link":
+                continue
+            dest = obj.get("/Dest") or (obj.get("/A") and obj["/A"].get_object().get("/D"))
+            if hasattr(dest, "get_object"):
+                dest = dest.get_object()
+            if isinstance(dest, list) and dest:
+                ref_obj = dest[0].get_object()
+                t_idx = next((i for i, pg in enumerate(reader.pages) if pg.get_object() == ref_obj), None)
+                if t_idx is not None:
+                    targets.append(t_idx)
+        return targets
+
     def test_bibliography(self):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
             out = Path(t) / "out"
             rep = run(BASE / "examples/citation-test.md", out, bib=BASE / "examples/references.bib")
             self.assertEqual(rep["typesetter_warnings"], [])
-            text = " ".join(p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages)
-            self.assertIn("displacement", text.lower())
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            self.assertIn("displacement", " ".join(pages).lower())
+            body_idx = next(i for i, txt in enumerate(pages) if "引用测试" in txt and "目录" not in txt)
+            bib_idx = next(i for i, txt in enumerate(pages) if "Demonstration Data Only" in txt)
+            self.assertIn(bib_idx, self._link_targets(reader, body_idx))
+
+    def test_citation_links(self):
+        md = (
+            "---\n"
+            "title: 手工引文跳转测试\n"
+            "---\n\n"
+            "# 摘要\n\n"
+            "【摘要】测试摘要。\n\n"
+            "【关键词】 引文; 跳转\n\n"
+            "# 绪论\n\n"
+            "单一引用^\\[1\\]^，多条引用^\\[1,2\\]^，范围引用^\\[2-3\\]^，未收录^\\[99\\]^，面积 m^2^。\n\n"
+            "# 参考文献\n\n"
+            "\\[1\\] 文献一。\n\n"
+            "\\[2\\] 文献二。\n\n"
+            "\\[3\\] 文献三。\n\n"
+            "# 致谢\n\n"
+            "感谢。\n\n"
+            "# Abstract\n\n"
+            "【Abstract】Test.\n\n"
+            "【Key words】 citation; link\n"
+        )
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            tmp = Path(t)
+            src = tmp / "cit.md"
+            src.write_text(md, encoding="utf8")
+            out = tmp / "out"
+            rep = run(src, out, reading=True)
+            self.assertEqual(rep["typesetter_warnings"], [])
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            body_idx = next(i for i, txt in enumerate(pages) if "单一引用" in txt)
+            ref_idx = next(i for i, txt in enumerate(pages) if "文献一" in txt)
+            targets = self._link_targets(reader, body_idx)
+            self.assertEqual(targets.count(ref_idx), 5)
 
     def test_handled_failures(self):
         cases = [("# A\n\n### C", "行号"), ("# 引用\n\n如 [@no]。", "--bib"), ("# 图\n\n![遗失](img.png)", "本地图片")]
