@@ -1,0 +1,330 @@
+import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
+
+const MEASURE = /(?<![A-Za-z0-9_./:+-])([-+]?\d+(?:\.\d+)?)([ \t]*)(μm|µm|um|mm|cm|nm|ms|mV|MHz|kHz|Hz)(?![A-Za-z0-9_/^²³-]|\.[A-Za-z0-9])/g;
+const LABEL = /^(【(?:关键词|Key words|Keywords|摘要|Abstract)[：:]?】[：:]?)( *)(.+)$/i;
+const MANUAL = {
+  "摘要": "zh",
+  "中文摘要": "zh",
+  "abstract": "en",
+  "英文摘要": "en",
+  "参考文献": "ref",
+  "致谢": "ack",
+};
+
+const NON_PROSE_TYPES = new Set([
+  "fence",
+  "code_block",
+  "html_block",
+  "table_open",
+  "blockquote_open",
+  "bullet_list_open",
+  "ordered_list_open",
+]);
+
+function splitLinesKeepEnds(text) {
+  if (!text) return [];
+  return text.match(/[^\r\n]+(?:\r\n|\r|\n)?|(?:\r\n|\r|\n)/g) || [];
+}
+
+export function sectionName(s) {
+  const key = String(s || "").replace(/\s+/g, "").toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(MANUAL, key)) return MANUAL[key];
+  if (key === "附录" || key.startsWith("附录")) return "appendix";
+  return "body";
+}
+
+export function examine(source) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  const levels = [];
+  const seen = [];
+  const keys = new Set();
+  let area = null;
+
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  let start = 0;
+  if (lines.length && lines[0].trim() === "---") {
+    let closed = false;
+    for (let i = 1; i < lines.length; i++) {
+      const st = lines[i].trim();
+      if (st === "---" || st === "...") {
+        start = i + 1;
+        closed = true;
+        break;
+      }
+    }
+    if (!closed) {
+      issue("CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+      return [source, issues];
+    }
+  }
+
+  for (let i = 1; i < Math.max(1, start - 1); i++) {
+    const yamlLine = lines[i].trim();
+    if (/^keywords\s*:\s*\S+/i.test(yamlLine)) {
+      keys.add("zh");
+    } else if (/^keywords-en\s*:\s*\S+/i.test(yamlLine)) {
+      keys.add("en");
+    }
+  }
+
+  const masks = new Set();
+  for (let i = 0; i < start; i++) masks.add(i);
+
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table");
+  const tokens = md.parse(lines.slice(start).join(""), {});
+
+  for (const t of tokens) {
+    if (t.map && NON_PROSE_TYPES.has(t.type)) {
+      for (let ln = start + t.map[0]; ln < start + t.map[1]; ln++) {
+        masks.add(ln);
+      }
+    }
+  }
+
+  let delim = null;
+  for (let i = start; i < lines.length; i++) {
+    if (masks.has(i)) continue;
+    const s = lines[i].trim();
+    if (delim) {
+      masks.add(i);
+      if (s.includes(delim)) delim = null;
+    } else if (s.includes("$$") || s.includes("\\[") || s.includes("\\begin{")) {
+      masks.add(i);
+      const ddMatches = s.match(/\$\$/g);
+      if (s.includes("$$") && ddMatches && ddMatches.length % 2 === 1) {
+        delim = "$$";
+      } else if (s.includes("\\[") && !s.includes("\\]")) {
+        delim = "\\]";
+      } else {
+        const bm = s.match(/\\begin\{([^}]+)\}/);
+        if (bm) {
+          const end = `\\end{${bm[1]}}`;
+          if (!s.includes(end)) delim = end;
+        }
+      }
+    }
+  }
+
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (masks.has(i)) continue;
+
+    if (t.type === "heading_open") {
+      const title = (tokens[j + 1]?.content || "").trim();
+      const n = parseInt(t.tag.slice(1), 10);
+      const prevLevel = levels.length ? levels[levels.length - 1] : 0;
+      if (n > 4 || n > prevLevel + 1) {
+        issue("HEAD", i + 1, "请确认标题层级：" + title, null, "error");
+      }
+      levels.push(n);
+      if (n === 1) {
+        area = sectionName(title);
+        if ((area === "zh" || area === "en" || area === "ref" || area === "ack") && seen.includes(area)) {
+          issue("CHECK", i + 1, "重复分区：" + title, null, "error");
+        }
+        seen.push(area);
+      }
+      if (/^(?:第[一二三四五六七八九十\d]+[章节]|\d+(?:\.\d+)*[.、]?\s|附录\s*[A-Za-z0-9一二三四五六七八九十](?![a-z]))/.test(title)) {
+        issue("HEAD", i + 1, "手工标题编号可能与自动编号重复：" + title, null, "error");
+      }
+      continue;
+    }
+
+    if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
+
+    if (area === "ref" && /https?:\/\/|\bdoi\s*:|\b10\.\d{4,9}\//i.test(t.content)) {
+      issue("REF", i + 1, "文后发现 DOI/网址；核对是否为文章类型，不删除原始记录。");
+    }
+
+    const children = t.children || [];
+    if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
+    if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
+
+    for (let k = i; k < start + t.map[1]; k++) {
+      if (masks.has(k)) continue;
+      const line = lines[k].replace(/(?:\r\n|\r|\n)$/, "");
+      const eol = lines[k].slice(line.length);
+
+      if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line)) continue;
+
+      let nextLine = line;
+      const m = LABEL.exec(line);
+      if (m && (area === "zh" || area === "en")) {
+        const [, label, space, value] = m;
+        const normLabel = label.replace(/[【】:\s：]/g, "").toLowerCase();
+        const zh = normLabel === "摘要" || normLabel === "关键词";
+        if ((area === "zh") !== zh) continue;
+        const keyword = normLabel === "关键词" || normLabel === "keywords";
+        if (keyword) {
+          keys.add(area);
+          if (/[,，、()（）"“”]/.test(value)) {
+            issue(zh ? "KZH" : "KEN", k + 1, "分隔符有歧义，请确认：" + value);
+            continue;
+          }
+        }
+        if (space !== " ") {
+          nextLine = label + " " + value;
+          issue("ABSLABEL", k + 1, line, nextLine, "fixed");
+        }
+        if (keyword && /[;；]$/.test(value.trimEnd())) {
+          issue(zh ? "KZH" : "KEN", k + 1, "关键词列表以分号结尾，请确认是否缺词。");
+        } else if (keyword) {
+          const rule = zh ? "KZH" : "KEN";
+          if (/[;；]\s*[;；]/.test(value)) {
+            issue(rule, k + 1, "有空关键词，请确认：" + value);
+          } else {
+            const changed = label + " " + value.replace(/[ \t]*[;；][ \t]*/g, zh ? "；" : "; ");
+            if (changed !== nextLine) {
+              issue(rule, k + 1, nextLine, changed, "fixed");
+              nextLine = changed;
+            }
+          }
+        }
+      } else if ((area === "body" || area === "zh" || area === "ack" || area === "appendix") && !/^[ :!【]/.test(line)) {
+        const changed = line.replace(MEASURE, (_, num, _ws, unitRaw) => {
+          const unit = (unitRaw === "um" || unitRaw === "µm" || unitRaw === "μm") ? "μm" : unitRaw;
+          return `${num} ${unit}`;
+        });
+        if (changed !== line) {
+          issue("UNIT", k + 1, line, changed, "fixed");
+          nextLine = changed;
+        }
+      }
+      lines[k] = nextLine + eol;
+    }
+  }
+
+  if (!seen.includes("body")) {
+    issue("CHECK", null, "缺少一级正文章标题。", null, "error");
+  }
+  for (const [a, name] of [["zh", "摘要"], ["en", "Abstract"], ["ack", "致谢"]]) {
+    if (!seen.includes(a)) {
+      issue("CHECK", null, "未发现独立一级标题：" + name);
+    } else if ((a === "zh" || a === "en") && !keys.has(a)) {
+      issue("CHECK", null, name + "：未识别关键词标签，请人工确认。");
+    }
+  }
+
+  const szuRank = { zh: 0, body: 1, ref: 2, ack: 3, en: 4, appendix: 5 };
+  const tradRank = { zh: 0, en: 1, body: 2, ref: 3, ack: 4, appendix: 5 };
+  const isSorted = (arr) => arr.every((v, idx) => idx === 0 || arr[idx - 1] <= v);
+  const szuOk = isSorted(seen.map((s) => szuRank[s]));
+  const tradOk = isSorted(seen.map((s) => tradRank[s]));
+
+  if (!(szuOk || tradOk)) {
+    issue("CHECK", null, "本模板需要按中文摘要、正文章、参考文献、致谢、Abstract、附录排列（也兼容前置 Abstract）。", null, "error");
+  } else if (tradOk && !szuOk && seen.includes("en")) {
+    issue("CHECK", null, "检测到英文摘要位于正文之前；导出深圳大学本科 PDF 时将按模板规范置于致谢之后。");
+  }
+
+  return [lines.join(""), issues];
+}
+
+export function unifiedDiff(orig, fixed, fromName = "原稿", toName = "修订稿") {
+  if (orig === fixed) return "";
+  const a = orig.split(/\r?\n/);
+  const b = fixed.split(/\r?\n/);
+  const m = a.length;
+  const n = b.length;
+
+  // Compute line-level LCS via DP (fast for thesis-sized documents <= ~5000 lines, trim common prefix/suffix first)
+  let p = 0;
+  while (p < m && p < n && a[p] === b[p]) p++;
+  let q = 0;
+  while (q < (m - p) && q < (n - p) && a[m - 1 - q] === b[n - 1 - q]) q++;
+
+  const aMid = a.slice(p, m - q);
+  const bMid = b.slice(p, n - q);
+  const ops = [];
+  for (let i = 0; i < p; i++) ops.push([" ", i, i]);
+
+  const am = aMid.length;
+  const bn = bMid.length;
+  if (am === 0 && bn > 0) {
+    for (let j = 0; j < bn; j++) ops.push(["+", p, p + j]);
+  } else if (bn === 0 && am > 0) {
+    for (let i = 0; i < am; i++) ops.push(["-", p + i, p]);
+  } else if (am * bn <= 2_500_000) {
+    const dp = Array.from({ length: am + 1 }, () => new Int32Array(bn + 1));
+    for (let i = am - 1; i >= 0; i--) {
+      for (let j = bn - 1; j >= 0; j--) {
+        dp[i][j] = aMid[i] === bMid[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < am && j < bn) {
+      if (aMid[i] === bMid[j]) {
+        ops.push([" ", p + i, p + j]);
+        i++; j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push(["-", p + i, p + j]);
+        i++;
+      } else {
+        ops.push(["+", p + i, p + j]);
+        j++;
+      }
+    }
+    while (i < am) { ops.push(["-", p + i, p + j]); i++; }
+    while (j < bn) { ops.push(["+", p + i, p + j]); j++; }
+  } else {
+    for (let i = 0; i < am; i++) ops.push(["-", p + i, p]);
+    for (let j = 0; j < bn; j++) ops.push(["+", p + am, p + j]);
+  }
+  for (let k = 0; k < q; k++) ops.push([" ", m - q + k, n - q + k]);
+
+  // Group into hunks with 3 lines of context
+  const hunks = [];
+  const ctx = 3;
+  let idx = 0;
+  while (idx < ops.length) {
+    if (ops[idx][0] === " ") {
+      idx++;
+      continue;
+    }
+    const startIdx = Math.max(0, idx - ctx);
+    let endIdx = idx;
+    let cleanRun = 0;
+    while (endIdx < ops.length) {
+      if (ops[endIdx][0] === " ") {
+        cleanRun++;
+        if (cleanRun > ctx * 2) {
+          endIdx -= ctx;
+          break;
+        }
+      } else {
+        cleanRun = 0;
+      }
+      endIdx++;
+    }
+    endIdx = Math.min(ops.length, endIdx);
+    const slice = ops.slice(startIdx, endIdx);
+    let aStart = slice[0][1] + 1;
+    let bStart = slice[0][2] + 1;
+    let aCount = 0;
+    let bCount = 0;
+    const body = [];
+    for (const [kind, ai, bi] of slice) {
+      if (kind === " ") {
+        aCount++; bCount++;
+        body.push(" " + a[ai]);
+      } else if (kind === "-") {
+        aCount++;
+        body.push("-" + a[ai]);
+      } else {
+        bCount++;
+        body.push("+" + b[bi]);
+      }
+    }
+    hunks.push(`@@ -${aStart},${aCount} +${bStart},${bCount} @@\n` + body.join("\n"));
+    idx = endIdx;
+  }
+  if (!hunks.length) return "";
+  return `--- ${fromName}\n+++ ${toName}\n` + hunks.join("\n") + "\n";
+}

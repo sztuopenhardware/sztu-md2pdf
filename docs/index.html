@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
+  <title>论文工作台 · SZU（GitHub Pages WASM 版）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/tex2typst.min.js"></script>
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap brand">
+      <span class="mark" aria-hidden="true">文</span>
+      <strong>论文工作台</strong>
+      <span class="en">THESIS DESK</span>
+      <span class="local">浏览器 WASM · 离线零上传</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div>
+        <div class="kicker">SZU　/　深圳大学本科毕业论文（纯前端 WASM）</div>
+        <h1>论文编辑室</h1>
+        <p>全部检查与 Typst PDF 排版均在当前浏览器本地运行，不上传任何文稿与图片。</p>
+      </div>
+      <div class="actions">
+        <button id="open" class="secondary">导入 Markdown</button>
+        <button id="build" class="primary">生成 PDF</button>
+      </div>
+    </section>
+
+    <input type="file" id="mdfile" accept=".md,.markdown,.txt" hidden>
+    <input type="file" id="assets" accept=".png,.jpg,.jpeg,.webp,.svg,.bib,.pdf" multiple hidden>
+    <input type="file" id="fontFiles" accept=".ttf,.otf,.ttc" multiple hidden>
+
+    <div class="shelf">
+      <div>
+        <span class="file-icon" aria-hidden="true">MD</span>
+        <strong id="filename">示例论文.md</strong>
+        <span id="draftState" class="muted"></span>
+      </div>
+      <div class="tools">
+        <button id="save">保存 MD</button>
+        <button id="assetBtn">附件 <span id="assetCount">0</span></button>
+        <button id="check">格式检查</button>
+      </div>
+    </div>
+
+    <section class="workspace">
+      <div class="pane editor">
+        <div class="bar"><h2>Markdown 原稿</h2><span id="stats">0 字符</span></div>
+        <label for="source" class="sr">Markdown 原稿</label>
+        <textarea id="source" autocapitalize="off" spellcheck="false" placeholder="# 绪论&#10;&#10;在此输入正文，或拖入 .md 文件。" disabled></textarea>
+      </div>
+      <div class="pane preview">
+        <div class="bar"><h2>实时预览</h2><span id="previewState" aria-live="polite">等待载入</span></div>
+        <iframe id="preview" title="Markdown 内容预览" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
+      </div>
+    </section>
+
+    <section class="export">
+      <label for="mode">PDF 排版</label>
+      <select id="mode">
+        <option value="reading">阅读稿 · 开源字体（内置，开箱即用）</option>
+        <option value="school">学校模板字体（SZU · 本机授权/导入）</option>
+      </select>
+      <span id="schoolFontControls" class="font-controls" hidden>
+        <button id="authLocalFonts" type="button">授权读取本机字体</button>
+        <button id="uploadFonts" type="button">导入字体文件</button>
+      </span>
+      <span class="muted" id="fontNote"></span>
+      <button id="example">载入示例</button>
+      <button id="rules">查看规则</button>
+    </section>
+
+    <div class="notice" id="status" role="status">正在初始化前端编辑器…</div>
+
+    <section id="result" class="result" hidden>
+      <div class="panel-head">
+        <h2 id="resultTitle">导出记录</h2>
+        <div id="downloads"></div>
+      </div>
+      <progress id="progress" max="6" value="0" aria-label="排版进度"></progress>
+      <pre id="log"></pre>
+    </section>
+
+    <footer>
+      <span>深圳大学本科模板 · modern-szu-thesis 0.4.0 · GitHub Pages WASM 版</span>
+      <span>结构预览不代表最终分页，以导出 PDF 为准。</span>
+    </footer>
+  </main>
+
+  <dialog id="dialog">
+    <div class="panel-head">
+      <h2 id="dialogTitle"></h2>
+      <button id="close" aria-label="关闭面板">关闭</button>
+    </div>
+    <div id="dialogContent"></div>
+    <div id="dialogActions"></div>
+  </dialog>
+</body>
+</html>

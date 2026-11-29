@@ -1,0 +1,993 @@
+import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
+import { sectionName } from "./checks.js";
+
+export function uriKey(s) {
+  try {
+    if (/^(?:[a-z]+:|\/|\\)/i.test(s) || /[?#]/.test(s)) return "";
+    const parts = decodeURIComponent(s).replaceAll("\\", "/").split("/");
+    if (parts.includes("..")) return "";
+    return (parts.pop() || "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function typstStr(s) {
+  let out = '"';
+  for (const ch of String(s)) {
+    const code = ch.codePointAt(0);
+    if (ch === "\\") out += "\\\\";
+    else if (ch === '"') out += '\\"';
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (code < 0x20) out += `\\u{${code.toString(16)}}`;
+    else out += ch;
+  }
+  return out + '"';
+}
+
+export function typstArray(items) {
+  const arr = Array.from(items || []);
+  if (!arr.length) return "()";
+  if (arr.length === 1) return `(${typstStr(arr[0])},)`;
+  return `(${arr.map(typstStr).join(", ")})`;
+}
+
+export function escapeTypstText(text) {
+  return String(text || "").replace(/([\\#\[\]*_`$<@~])/g, "\\$1");
+}
+
+function unquoteYaml(val) {
+  const s = val.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    const inner = s.slice(1, -1);
+    if (s.startsWith('"')) {
+      return inner.replace(/\\"/g, '"').replace(/\\\\/g, "\\").replace(/\\n/g, "\n");
+    }
+    return inner.replace(/''/g, "'");
+  }
+  if (s === "true") return true;
+  if (s === "false") return false;
+  return s;
+}
+
+export function parseFrontmatter(source) {
+  const clean = String(source || "").replace(/^\ufeff/, "");
+  const lines = clean.split(/\r?\n/);
+  if (!lines.length || lines[0].trim() !== "---") {
+    return { meta: {}, body: clean };
+  }
+  let end = -1;
+  for (let i = 1; i < lines.length; i++) {
+    const st = lines[i].trim();
+    if (st === "---" || st === "...") {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) {
+    throw new Error("YAML 元数据没有结束标记");
+  }
+
+  const meta = {};
+  let currentKey = null;
+  for (let i = 1; i < end; i++) {
+    const raw = lines[i];
+    if (!raw.trim() || raw.trim().startsWith("#")) continue;
+    const listMatch = raw.match(/^\s+-\s+(.*)$/);
+    if (listMatch && currentKey) {
+      if (!Array.isArray(meta[currentKey])) meta[currentKey] = [];
+      meta[currentKey].push(unquoteYaml(listMatch[1]));
+      continue;
+    }
+    const kvMatch = raw.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (kvMatch) {
+      const key = kvMatch[1];
+      const val = kvMatch[2].trim();
+      currentKey = key;
+      if (!val) {
+        meta[key] = [];
+      } else if (val.startsWith("[") && val.endsWith("]")) {
+        const inner = val.slice(1, -1).trim();
+        meta[key] = inner ? inner.split(",").map((x) => unquoteYaml(x)) : [];
+      } else {
+        meta[key] = unquoteYaml(val);
+      }
+    }
+  }
+  return { meta, body: lines.slice(end + 1).join("\n") };
+}
+
+function metaStr(meta, ...keys) {
+  for (const k of keys) {
+    const v = meta[k];
+    if (v === undefined || v === null || v === false) continue;
+    if (Array.isArray(v)) {
+      const s = v.map((x) => String(x).trim()).filter(Boolean).join(" ");
+      if (s) return s;
+    } else {
+      const s = String(v).trim();
+      if (s) return s;
+    }
+  }
+  return "";
+}
+
+function metaList(meta, ...keys) {
+  for (const k of keys) {
+    const v = meta[k];
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) {
+      const items = v.map((x) => String(x).trim()).filter(Boolean);
+      if (items.length) return items;
+    } else {
+      const s = String(v).trim();
+      if (s) return [s];
+    }
+  }
+  return [];
+}
+
+function metaBool(meta, key, def = false) {
+  const v = meta[key];
+  if (typeof v === "boolean") return v;
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase();
+    if (s === "true" || s === "yes" || s === "1") return true;
+    if (s === "false" || s === "no" || s === "0") return false;
+  }
+  return def;
+}
+
+function parseSupervisor(meta, key, titleKey, defaultPair) {
+  const v = meta[key];
+  if (Array.isArray(v)) {
+    const items = v.map((x) => String(x).trim()).filter(Boolean);
+    if (items.length) {
+      const supTitle = items.length > 1 ? items[1] : metaStr(meta, titleKey);
+      return [items[0], supTitle];
+    }
+  } else if (v !== undefined && v !== null) {
+    const raw = String(v).trim();
+    if (raw) {
+      const explicitTitle = metaStr(meta, titleKey);
+      if (explicitTitle) return [raw, explicitTitle];
+      const parts = raw.split(/\s+/);
+      return [parts[0], parts.slice(1).join(" ")];
+    }
+  }
+  return defaultPair;
+}
+
+function parseDateExpr(val) {
+  const s = String(val || "").trim();
+  if (!s) return "datetime.today()";
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (m) {
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+      return `datetime(year: ${y}, month: ${mo}, day: ${d})`;
+    }
+  }
+  return typstStr(s);
+}
+
+export function extractSzuInfo(meta) {
+  let titleLines = [];
+  for (const item of metaList(meta, "title")) {
+    titleLines.push(...item.split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
+  }
+  if (!titleLines.length) titleLines = ["深圳大学本科毕业论文"];
+  else if (titleLines.length > 2) titleLines = [titleLines[0], titleLines.slice(1).join(" ")];
+
+  const sup = parseSupervisor(meta, "supervisor", "supervisor-title", ["指导教师", ""]);
+  const supIi = parseSupervisor(meta, "supervisor-ii", "supervisor-ii-title", []);
+
+  const kwZh = [];
+  for (const item of metaList(meta, "keywords", "keywords-zh")) {
+    kwZh.push(...item.split(/[;；]/).map((x) => x.trim()).filter(Boolean));
+  }
+  const kwEn = [];
+  for (const item of metaList(meta, "keywords-en", "keywords_en")) {
+    kwEn.push(...item.split(/[;；]/).map((x) => x.trim()).filter(Boolean));
+  }
+
+  const fields = [
+    `title: ${typstArray(titleLines)}`,
+    `title-en: ${typstStr(metaStr(meta, "title-en", "title_en") || "Shenzhen University Undergraduate Thesis")}`,
+    `author: ${typstStr(metaStr(meta, "author") || "姓名")}`,
+    `author-en: ${typstStr(metaStr(meta, "author-en", "author_en") || "Author Name")}`,
+    `student-id: ${typstStr(metaStr(meta, "student-id", "student_id") || "2022000000")}`,
+    `department: ${typstStr(metaStr(meta, "department", "college") || "学院名称")}`,
+    `department-en: ${typstStr(metaStr(meta, "department-en", "department_en") || "College Name")}`,
+    `major: ${typstStr(metaStr(meta, "major") || "专业名称")}`,
+    `major-en: ${typstStr(metaStr(meta, "major-en", "major_en") || "Major Name")}`,
+    `supervisor: ${typstArray(sup)}`,
+    `supervisor-en: ${typstStr(metaStr(meta, "supervisor-en", "supervisor_en") || "Supervisor Name")}`,
+    `supervisor-ii: ${typstArray(supIi)}`,
+    `supervisor-ii-en: ${typstStr(metaStr(meta, "supervisor-ii-en", "supervisor_ii_en") || "")}`,
+    `submit-date: ${parseDateExpr(metaStr(meta, "submit-date", "submit_date", "date"))}`,
+  ];
+  const grade = metaStr(meta, "grade");
+  if (grade) fields.push(`grade: ${typstStr(grade)}`);
+
+  return {
+    title: titleLines.join(" "),
+    infoTyp: `(\n  ${fields.join(",\n  ")},\n)`,
+    twoside: metaBool(meta, "twoside", false),
+    anonymous: metaBool(meta, "anonymous", false),
+    keywordsZh: kwZh,
+    keywordsEn: kwEn,
+  };
+}
+
+export function texToTypstMath(tex) {
+  const raw = String(tex || "").trim();
+  if (!raw) return "";
+  const fn = globalThis.tex2typst;
+  if (typeof fn === "function") {
+    try {
+      return String(fn(raw)).trim();
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+export function parseGridTable(lines) {
+  // Parse Pandoc grid table border positions from top border
+  const top = lines[0];
+  const bounds = [];
+  for (let i = 0; i < top.length; i++) {
+    if (top[i] === "+") bounds.push(i);
+  }
+  if (bounds.length < 2) return null;
+  const nCols = bounds.length - 1;
+
+  // Determine alignments from top border
+  const aligns = [];
+  for (let c = 0; c < nCols; c++) {
+    const seg = top.slice(bounds[c] + 1, bounds[c + 1]);
+    const leftColon = seg.startsWith(":");
+    const rightColon = seg.endsWith(":");
+    if (leftColon && rightColon) aligns.push("center");
+    else if (rightColon) aligns.push("right");
+    else if (leftColon) aligns.push("left");
+    else aligns.push("auto");
+  }
+
+  // Group content lines into bands separated by horizontal '+' border lines
+  const bands = [];
+  let curBand = [];
+  let headerBandEnd = -1;
+  for (let idx = 1; idx < lines.length; idx++) {
+    const ln = lines[idx];
+    const isBorder = ln.startsWith("+") || (ln.startsWith("|") && /\+[=-]+\+/.test(ln));
+    if (isBorder) {
+      if (curBand.length) {
+        bands.push({ content: curBand, sepAfter: ln });
+        if (ln.includes("=") && headerBandEnd < 0) {
+          headerBandEnd = bands.length;
+        }
+        curBand = [];
+      }
+    } else if (ln.startsWith("|")) {
+      curBand.push(ln);
+    }
+  }
+  if (!bands.length) return null;
+
+  const nRows = bands.length;
+  const covered = Array.from({ length: nRows }, () => Array(nCols).fill(false));
+  const parsedRows = [];
+
+  for (let r = 0; r < nRows; r++) {
+    const rowCells = [];
+    for (let c = 0; c < nCols; c++) {
+      if (covered[r][c]) continue;
+      // Check horizontal colspan (usually 1)
+      let colspan = 1;
+      while (c + colspan < nCols) {
+        const bPos = bounds[c + colspan];
+        const allBar = bands[r].content.every((ln) => (ln[bPos] || " ") === "|");
+        if (allBar) break;
+        colspan++;
+      }
+      // Check vertical rowspan across following bands when sepAfter has spaces instead of '-'/'='
+      let rowspan = 1;
+      while (r + rowspan - 1 < nRows - 1) {
+        const sep = bands[r + rowspan - 1].sepAfter;
+        const seg = sep.slice(bounds[c] + 1, bounds[c + colspan]);
+        if (/[-=]/.test(seg)) break;
+        rowspan++;
+      }
+      for (let rr = r; rr < r + rowspan; rr++) {
+        for (let cc = c; cc < c + colspan; cc++) {
+          covered[rr][cc] = true;
+        }
+      }
+      const textParts = [];
+      for (let rr = r; rr < r + rowspan; rr++) {
+        for (const ln of bands[rr].content) {
+          const piece = ln.slice(bounds[c] + 1, bounds[c + colspan]).trim();
+          if (piece) textParts.push(piece);
+        }
+      }
+      rowCells.push({
+        text: textParts.join(" "),
+        rowspan,
+        colspan,
+      });
+    }
+    parsedRows.push(rowCells);
+  }
+
+  // If no explicit '===' separator, treat first row as header when multi-row and top border had alignment markers or plain grid
+  const hasHeader = headerBandEnd > 0 ? headerBandEnd : (parsedRows.length > 1 ? 1 : 0);
+  return { nCols, aligns, headerRows: parsedRows.slice(0, hasHeader), bodyRows: parsedRows.slice(hasHeader) };
+}
+
+export function preprocessMarkdown(rawBody, { protectPlaceholders = true } = {}) {
+  const lines = rawBody.split(/\r?\n/);
+  const footnotes = new Map();
+  const blocks = [];
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  // First pass: extract footnote definitions outside code fences
+  const bodyLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const fm = ln.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fm) {
+      const ch = fm[1][0];
+      if (!inFence) {
+        inFence = true; fenceChar = ch; fenceLen = fm[1].length;
+      } else if (ch === fenceChar && fm[1].length >= fenceLen && /^\s*$/.test(ln.slice(fm[0].length))) {
+        inFence = false;
+      }
+      bodyLines.push(ln);
+      continue;
+    }
+    if (!inFence) {
+      const fnm = ln.match(/^\[\^([^\]]+)\]:\s*(.*)$/);
+      if (fnm) {
+        const id = fnm[1];
+        const parts = [fnm[2]];
+        while (i + 1 < lines.length && /^(?:\t| {4})\S/.test(lines[i + 1])) {
+          i++;
+          parts.push(lines[i].trim());
+        }
+        footnotes.set(id, parts.join(" ").trim());
+        continue;
+      }
+    }
+    bodyLines.push(ln);
+  }
+
+  // Second pass: extract Pandoc grid tables and $$ ... $$ display math blocks outside code fences
+  const placeholders = new Map();
+  let seq = 0;
+  inFence = false;
+  for (let i = 0; i < bodyLines.length; i++) {
+    const ln = bodyLines[i];
+    const fm = ln.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fm) {
+      const ch = fm[1][0];
+      if (!inFence) {
+        inFence = true; fenceChar = ch; fenceLen = fm[1].length;
+      } else if (ch === fenceChar && fm[1].length >= fenceLen && /^\s*$/.test(ln.slice(fm[0].length))) {
+        inFence = false;
+      }
+      blocks.push(ln);
+      continue;
+    }
+    if (inFence || /^(?:\t| {4})/.test(ln)) {
+      blocks.push(ln);
+      continue;
+    }
+
+    // Grid table starting with +---+ or +:---+
+    if (/^\+[-=:+]+\+$/.test(ln.trim()) && i + 2 < bodyLines.length && bodyLines[i + 1].trim().startsWith("|")) {
+      const tblLines = [ln.trim()];
+      let j = i + 1;
+      while (j < bodyLines.length && /^[+|]/.test(bodyLines[j].trim())) {
+        tblLines.push(bodyLines[j].trim());
+        j++;
+      }
+      if (tblLines.length >= 3 && tblLines[tblLines.length - 1].startsWith("+")) {
+        let caption = "";
+        let k = j;
+        while (k < bodyLines.length && !bodyLines[k].trim()) k++;
+        if (k < bodyLines.length && /^:\s*(.+)$/.test(bodyLines[k].trim())) {
+          caption = bodyLines[k].trim().replace(/^:\s*/, "").trim();
+          j = k + 1;
+        }
+        const parsed = parseGridTable(tblLines);
+        if (parsed && protectPlaceholders) {
+          const token = `SZUDESKPLACEHOLDER${seq++}TOKEN`;
+          placeholders.set(token, { kind: "gridtable", table: parsed, caption });
+          blocks.push("", token, "");
+          i = j - 1;
+          continue;
+        }
+      }
+    }
+
+    // Display math block $$...$$ (single line or multi-line)
+    if (ln.trim().startsWith("$$")) {
+      const st = ln.trim();
+      if (st.length > 4 && st.endsWith("$$")) {
+        if (protectPlaceholders) {
+          const token = `SZUDESKPLACEHOLDER${seq++}TOKEN`;
+          placeholders.set(token, { kind: "displaymath", tex: st.slice(2, -2).trim() });
+          blocks.push("", token, "");
+          continue;
+        }
+      } else if (st === "$$") {
+        let j = i + 1;
+        const inner = [];
+        while (j < bodyLines.length && bodyLines[j].trim() !== "$$") {
+          inner.push(bodyLines[j]);
+          j++;
+        }
+        if (j < bodyLines.length && protectPlaceholders) {
+          const token = `SZUDESKPLACEHOLDER${seq++}TOKEN`;
+          placeholders.set(token, { kind: "displaymath", tex: inner.join("\n").trim() });
+          blocks.push("", token, "");
+          i = j;
+          continue;
+        }
+      }
+    }
+
+    blocks.push(ln);
+  }
+
+  return { text: blocks.join("\n"), footnotes, placeholders };
+}
+
+function unescapeMd(s) {
+  return String(s || "").replace(/\\([\\`*_{}[\]()#+\-.!~])/g, "$1");
+}
+
+function renderTextSegments(rawText, ctx) {
+  // Handle inline math $...$, superscripts ^...^, citations [@key], footnotes [^id]
+  let out = "";
+  let i = 0;
+  const s = rawText;
+  while (i < s.length) {
+    // Escaped char in markdown text (e.g. \[1\])
+    if (s[i] === "\\" && i + 1 < s.length && /[\\`*_{}[\]()#+\-.!~$^@]/.test(s[i + 1])) {
+      out += escapeTypstText(s[i + 1]);
+      i += 2;
+      continue;
+    }
+    // Inline math $...$
+    if (s[i] === "$" && s[i + 1] !== "$" && !/^\s/.test(s[i + 1] || "")) {
+      let j = i + 1;
+      let closed = -1;
+      while (j < s.length) {
+        if (s[j] === "\\" && j + 1 < s.length) { j += 2; continue; }
+        if (s[j] === "$" && !/\s/.test(s[j - 1] || "")) { closed = j; break; }
+        j++;
+      }
+      if (closed > i + 1) {
+        const tex = s.slice(i + 1, closed);
+        const typMath = texToTypstMath(tex);
+        out += `$${typMath}$`;
+        i = closed + 1;
+        continue;
+      }
+    }
+    // Superscript ^...^ (e.g. ^\[1\]^ or ^[1]^)
+    if (s[i] === "^") {
+      let j = i + 1;
+      let closed = -1;
+      while (j < s.length) {
+        if (s[j] === "\\" && j + 1 < s.length) { j += 2; continue; }
+        if (s[j] === "^") { closed = j; break; }
+        if (s[j] === "\n") break;
+        j++;
+      }
+      if (closed > i + 1) {
+        const inner = unescapeMd(s.slice(i + 1, closed));
+        out += `#super[${escapeTypstText(inner)}]`;
+        i = closed + 1;
+        continue;
+      }
+    }
+    // Footnote reference [^id]
+    if (s[i] === "[" && s[i + 1] === "^") {
+      const m = s.slice(i).match(/^\[\^([^\]]+)\]/);
+      if (m && ctx.footnotes.has(m[1])) {
+        const fnText = ctx.footnotes.get(m[1]);
+        out += `#footnote[${renderTextSegments(fnText, ctx)}]`;
+        i += m[0].length;
+        continue;
+      }
+    }
+    // Citation [@key] or [@a; @b]
+    if (s[i] === "[" && s[i + 1] === "@") {
+      const m = s.slice(i).match(/^\[(@[A-Za-z0-9_.:-]+(?:\s*;\s*@[A-Za-z0-9_.:-]+)*)\]/);
+      if (m) {
+        ctx.cited = true;
+        const keys = m[1].split(";").map((x) => x.trim());
+        out += keys.join(" ");
+        i += m[0].length;
+        continue;
+      }
+    }
+    out += escapeTypstText(s[i]);
+    i++;
+  }
+  return out;
+}
+
+function renderInlineTokens(children, ctx) {
+  let out = "";
+  for (let i = 0; i < (children || []).length; i++) {
+    const t = children[i];
+    switch (t.type) {
+      case "text":
+        out += renderTextSegments(t.content, ctx);
+        break;
+      case "softbreak":
+        out += "\n";
+        break;
+      case "hardbreak":
+        out += " \\\n";
+        break;
+      case "code_inline":
+        out += "`" + t.content.replace(/`/g, "\\`") + "`";
+        break;
+      case "strong_open":
+        out += "*";
+        break;
+      case "strong_close":
+        out += "*";
+        break;
+      case "em_open":
+        out += "_";
+        break;
+      case "em_close":
+        out += "_";
+        break;
+      case "s_open":
+        out += "#strike[";
+        break;
+      case "s_close":
+        out += "]";
+        break;
+      case "link_open": {
+        const href = t.attrGet("href") || "";
+        if (href && !/^(?:#|https?:\/\/|mailto:)/i.test(href)) {
+          ctx.extraIssues.push(["CHECK", "相对文件链接在 PDF 中未必可携带：" + href]);
+        }
+        if (href && /^(?:https?:\/\/|mailto:)/i.test(href)) {
+          out += `#link(${typstStr(href)})[`;
+        } else {
+          out += "#text[";
+        }
+        break;
+      }
+      case "link_close":
+        out += "]";
+        break;
+      case "image": {
+        const src = t.attrGet("src") || "";
+        const alt = t.content || (t.children || []).map((c) => c.content || "").join("");
+        const key = uriKey(src);
+        if (!key || !ctx.attachmentsMap.has(key)) {
+          throw new Error(`未导入图片：${src}；请在「附件」中选择对应文件。`);
+        }
+        const att = ctx.attachmentsMap.get(key);
+        const safePath = `assets/${att.assetKey}`;
+        ctx.usedAssets.set(att.assetKey, att);
+        if (!alt.trim()) {
+          ctx.extraIssues.push(["FIG", "图片缺少说明：" + src]);
+        }
+        out += `#figure(image(${typstStr(safePath)}), caption: [${renderTextSegments(alt.trim(), ctx)}])`;
+        break;
+      }
+      case "html_inline":
+        throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+      default:
+        if (t.content) out += renderTextSegments(t.content, ctx);
+    }
+  }
+  return out;
+}
+
+function renderGridTableTypst(tbl, caption, ctx) {
+  if (!caption) {
+    ctx.extraIssues.push(["TAB", "有表格缺少表题；在表格后加空行及「: 表题」。"]);
+  }
+  const alignsTyp = "(" + tbl.aligns.join(", ") + (tbl.aligns.length === 1 ? "," : "") + ")";
+  const lines = [
+    "#figure(",
+    "  align(center)[#table(",
+    `    columns: ${tbl.nCols},`,
+    `    align: ${alignsTyp},`,
+  ];
+  const emitCell = (c) => {
+    const content = `[${renderTextSegments(c.text, ctx)}]`;
+    if (c.rowspan > 1 || c.colspan > 1) {
+      const attrs = [];
+      if (c.rowspan > 1) attrs.push(`rowspan: ${c.rowspan}`);
+      if (c.colspan > 1) attrs.push(`colspan: ${c.colspan}`);
+      return `table.cell(${attrs.join(", ")})${content}`;
+    }
+    return content;
+  };
+  if (tbl.headerRows.length) {
+    for (const row of tbl.headerRows) {
+      lines.push(`    table.header(${row.map(emitCell).join(", ")},),`);
+    }
+    lines.push("    table.hline(),");
+  }
+  for (const row of tbl.bodyRows) {
+    lines.push(`    ${row.map(emitCell).join(", ")},`);
+  }
+  lines.push("  )]");
+  if (caption) {
+    lines.push(`  , caption: [${renderTextSegments(caption, ctx)}]`);
+  }
+  lines.push("  , kind: table");
+  lines.push(")");
+  return lines.join("\n");
+}
+
+function parseTableTokenBlock(tokens, startIdx, ctx) {
+  // Consumes table_open ... table_close and returns { endIdx, aligns, headerRows, bodyRows }
+  const aligns = [];
+  const headerRows = [];
+  const bodyRows = [];
+  let inHead = false;
+  let curRow = null;
+  let curCell = null;
+  let i = startIdx + 1;
+  while (i < tokens.length && tokens[i].type !== "table_close") {
+    const t = tokens[i];
+    if (t.type === "thead_open") inHead = true;
+    else if (t.type === "thead_close") inHead = false;
+    else if (t.type === "tr_open") curRow = [];
+    else if (t.type === "tr_close") {
+      if (inHead) headerRows.push(curRow);
+      else bodyRows.push(curRow);
+      curRow = null;
+    } else if (t.type === "th_open" || t.type === "td_open") {
+      if (inHead) {
+        const style = t.attrGet("style") || "";
+        if (style.includes("center")) aligns.push("center");
+        else if (style.includes("right")) aligns.push("right");
+        else if (style.includes("left")) aligns.push("left");
+        else aligns.push("auto");
+      }
+      curCell = "";
+    } else if (t.type === "th_close" || t.type === "td_close") {
+      curRow.push(curCell);
+      curCell = null;
+    } else if (t.type === "inline" && curCell !== null) {
+      curCell += renderInlineTokens(t.children, ctx);
+    }
+    i++;
+  }
+  return { endIdx: i, aligns, headerRows, bodyRows };
+}
+
+function renderPipeTableTypst(tbl, caption, ctx) {
+  if (!caption) {
+    ctx.extraIssues.push(["TAB", "有表格缺少表题；在表格后加空行及「: 表题」。"]);
+  }
+  const nCols = tbl.aligns.length || (tbl.headerRows[0]?.length || 1);
+  const alignsTyp = "(" + (tbl.aligns.length ? tbl.aligns : Array(nCols).fill("auto")).join(", ") + (nCols === 1 ? "," : "") + ")";
+  const lines = [
+    "#figure(",
+    "  align(center)[#table(",
+    `    columns: ${nCols},`,
+    `    align: ${alignsTyp},`,
+  ];
+  for (const row of tbl.headerRows) {
+    lines.push(`    table.header(${row.map((c) => `[${c}]`).join(", ")},),`);
+  }
+  if (tbl.headerRows.length) lines.push("    table.hline(),");
+  for (const row of tbl.bodyRows) {
+    lines.push(`    ${row.map((c) => `[${c}]`).join(", ")},`);
+  }
+  lines.push("  )]");
+  if (caption) {
+    lines.push(`  , caption: [${renderTextSegments(caption, ctx)}]`);
+  }
+  lines.push("  , kind: table");
+  lines.push(")");
+  return lines.join("\n");
+}
+
+function isStandaloneImageInline(inlineToken) {
+  const ch = inlineToken?.children || [];
+  return ch.length === 1 && ch[0].type === "image";
+}
+
+function stripLeadingLabel(inlineContent, regex) {
+  const m = inlineContent.match(regex);
+  if (!m) return null;
+  return inlineContent.slice(m[0].length);
+}
+
+export function buildTypstDocument({ source, reading, attachments, layoutTyp, hasFrontPdf }) {
+  const { meta, body } = parseFrontmatter(source);
+  if ("chapters" in meta) {
+    throw new Error("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。");
+  }
+  const bibAtt = attachments.find((a) => a.ext === "bib");
+  if ("bibliography" in meta && !bibAtt) {
+    throw new Error("请导入本地 .bib 文献库。");
+  }
+  for (const bad of ["include-before", "include-after", "header-includes", "abstract", "csl"]) {
+    if (bad in meta) {
+      throw new Error("不执行元数据中的插入内容或隐式样式；摘要请写为一级标题，参考文献使用 .bib 附件。");
+    }
+  }
+
+  const szuMeta = extractSzuInfo(meta);
+  const attachmentsMap = new Map();
+  attachments.forEach((a, idx) => {
+    if (a.mime || a.ext === "svg") {
+      attachmentsMap.set(a.name.toLowerCase(), { ...a, assetKey: `file-${idx}.${a.ext}` });
+    }
+  });
+
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+
+  const ctx = {
+    footnotes,
+    attachmentsMap,
+    usedAssets: new Map(),
+    extraIssues: [],
+    cited: false,
+  };
+
+  const sections = { zh: [], en: [], body: [], ref: [], ack: [], appendix: [] };
+  const present = new Set();
+  const seenHeadingIds = new Set();
+  let area = null;
+  let listStack = [];
+  let blockquoteDepth = 0;
+
+  function pushToSection(chunk) {
+    if (!chunk) return;
+    if (area === null) {
+      area = "body";
+      present.add("body");
+    }
+    sections[area].push(chunk);
+  }
+
+  function uniqueLabel(raw) {
+    const base = raw.trim().replace(/[^A-Za-z0-9_\u4e00-\u9fff-]/g, "-") || "sec";
+    let cand = base;
+    let n = 2;
+    while (seenHeadingIds.has(cand)) {
+      cand = `${base}-${n++}`;
+    }
+    seenHeadingIds.add(cand);
+    return cand;
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+
+    if (t.type === "html_block") {
+      throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+    }
+
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2; // skip inline + heading_close
+
+      if (lvl === 1) {
+        area = sectionName(htext);
+        present.add(area);
+        if (area === "ref" && bibAtt) {
+          throw new Error("使用 .bib 文献库时请移除手工「参考文献」章，自动文献表将由模板统一生成。");
+        }
+        if (area === "zh" || area === "en" || area === "ref" || area === "ack") {
+          continue;
+        }
+        if (area === "appendix") {
+          const stripped = htext.replace(/^\s*附录(?:\s*[：:]\s*|\s+|$)/, "").trim();
+          const lbl = uniqueLabel("appendix-" + (stripped || "sec"));
+          if (stripped) {
+            pushToSection(`= ${renderTextSegments(stripped, ctx)}\n<${lbl}>`);
+          } else {
+            pushToSection(`#heading(level: 1)[]\n<${lbl}>`);
+          }
+          continue;
+        }
+      }
+      const lbl = uniqueLabel(htext);
+      pushToSection(`${"=".repeat(lvl)} ${renderInlineTokens(inlineTok.children, ctx)}\n<${lbl}>`);
+      continue;
+    }
+
+    if (t.type === "blockquote_open") {
+      blockquoteDepth++;
+      pushToSection("#quote(block: true)[");
+      continue;
+    }
+    if (t.type === "blockquote_close") {
+      blockquoteDepth--;
+      pushToSection("]");
+      continue;
+    }
+
+    if (t.type === "bullet_list_open") {
+      listStack.push({ kind: "ul", indent: "  ".repeat(listStack.length) });
+      continue;
+    }
+    if (t.type === "ordered_list_open") {
+      listStack.push({ kind: "ol", indent: "  ".repeat(listStack.length) });
+      continue;
+    }
+    if (t.type === "bullet_list_close" || t.type === "ordered_list_close") {
+      listStack.pop();
+      if (!listStack.length) pushToSection("");
+      continue;
+    }
+    if (t.type === "list_item_open" || t.type === "list_item_close") {
+      continue;
+    }
+
+    if (t.type === "hr") {
+      pushToSection("#horizontalrule");
+      continue;
+    }
+
+    if (t.type === "fence" || t.type === "code_block") {
+      const lang = (t.info || "").trim().split(/\s+/)[0] || "";
+      const code = t.content.replace(/\n$/, "");
+      // Pick backtick fence longer than any run in code
+      const runs = code.match(/`+/g) || [];
+      const maxRun = runs.reduce((m, r) => Math.max(m, r.length), 2);
+      const fence = "`".repeat(maxRun + 1);
+      pushToSection(`${fence}${lang}\n${code}\n${fence}`);
+      continue;
+    }
+
+    if (t.type === "table_open") {
+      const tbl = parseTableTokenBlock(tokens, i, ctx);
+      i = tbl.endIdx;
+      let caption = "";
+      if (
+        i + 3 < tokens.length &&
+        tokens[i + 1].type === "paragraph_open" &&
+        tokens[i + 2].type === "inline" &&
+        /^:\s*(.+)$/.test(tokens[i + 2].content.trim())
+      ) {
+        caption = tokens[i + 2].content.trim().replace(/^:\s*/, "").trim();
+        i += 3;
+      }
+      pushToSection(renderPipeTableTypst(tbl, caption, ctx));
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2; // skip inline + paragraph_close
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") {
+          pushToSection(renderGridTableTypst(ph.table, ph.caption, ctx));
+        } else if (ph.kind === "displaymath") {
+          pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      if (area === "zh" || area === "en") {
+        const isZh = area === "zh";
+        const kwMatch = trimmed.match(
+          isZh
+            ? /^(?:【\s*关键词\s*[：:]?\s*】[：:]?\s*|关键词\s*[：:]\s*)(.*)$/i
+            : /^(?:【\s*Key\s*words?\s*[：:]?\s*】[：:]?\s*|Key\s*words?\s*[：:]\s*)(.*)$/i
+        );
+        if (kwMatch) {
+          const parsed = kwMatch[1].split(/[;；]/).map((x) => x.trim()).filter(Boolean);
+          if (parsed.length) {
+            if (isZh) szuMeta.keywordsZh = parsed;
+            else szuMeta.keywordsEn = parsed;
+          }
+          continue;
+        }
+        const absPrefix = isZh
+          ? /^(?:【\s*摘要\s*[：:]?\s*】[：:]?\s*|摘要\s*[：:]\s*)/i
+          : /^(?:【\s*Abstract\s*[：:]?\s*】[：:]?\s*|Abstract\s*[：:]\s*)/i;
+        if (absPrefix.test(trimmed)) {
+          const rest = stripLeadingLabel(trimmed, absPrefix);
+          if (rest && rest.trim()) {
+            pushToSection(renderTextSegments(rest.trim(), ctx));
+          }
+          continue;
+        }
+      }
+
+      if (isStandaloneImageInline(inlineTok)) {
+        pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        continue;
+      }
+
+      pushToSection(renderInlineTokens(inlineTok.children, ctx));
+      continue;
+    }
+  }
+
+  if (ctx.cited && !bibAtt) {
+    throw new Error("检测到 [@key] 引用，缺少 .bib 本地文献库。");
+  }
+
+  const preamble = [
+    `#let szu-reading = ${reading ? "true" : "false"}`,
+    `#let szu-twoside = ${szuMeta.twoside ? "true" : "false"}`,
+    `#let szu-anonymous = ${szuMeta.anonymous ? "true" : "false"}`,
+    `#let szu-has-bib = ${bibAtt ? "true" : "false"}`,
+    `#let szu-info = ${szuMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const joinSec = (arr) => arr.join("\n\n");
+  const parts = [preamble, layoutTyp];
+  if (!hasFrontPdf) {
+    parts.push("#cover()\n#decl-page()\n");
+  }
+  parts.push("#show: preface\n#outline-page()\n");
+  if (present.has("zh")) {
+    parts.push(`#abstract(keywords: ${typstArray(szuMeta.keywordsZh)})[\n${joinSec(sections.zh)}\n]\n`);
+  }
+  parts.push(
+    "#show: szu-mainmatter\n" +
+      "#set table(stroke: none, inset: (x: 7pt, y: 2.5pt))\n" +
+      "#show table: it => block(stroke: (top: 0.8pt, bottom: 0.8pt), it)\n" +
+      `${joinSec(sections.body)}\n`
+  );
+  if (bibAtt) {
+    parts.push("#bilingual-bibliography(full: false)\n");
+  } else if (present.has("ref")) {
+    parts.push(`#szu-manual-references[\n${joinSec(sections.ref)}\n]\n`);
+  }
+  if (present.has("ack")) {
+    parts.push(`#acknowledgement[\n${joinSec(sections.ack)}\n]\n`);
+  }
+  if (present.has("en")) {
+    parts.push(`#abstract-en(keywords: ${typstArray(szuMeta.keywordsEn)})[\n${joinSec(sections.en)}\n]\n`);
+  }
+  if (present.has("appendix")) {
+    parts.push(`#show: appendix\n${joinSec(sections.appendix)}\n`);
+  }
+
+  return {
+    mainTyp: parts.join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt,
+    extraIssues: ctx.extraIssues,
+    szuMeta,
+  };
+}
