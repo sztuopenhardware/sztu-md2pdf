@@ -74,6 +74,10 @@ class Flow(unittest.TestCase):
             self.assertIn(6, toc_targets)
             self.assertIn(7, toc_targets)
             self.assertIn(8, toc_targets)
+            pitches = self._toc_line_pitches(reader.pages[4])
+            self.assertTrue(len(pitches) >= 5)
+            for dy in pitches:
+                self.assertAlmostEqual(dy, 24.15, delta=0.25)
             self.assertIn("表 1", full_text)
             self.assertIn("(1.1)", full_text)
             self.assertIn("附录 1", full_text)
@@ -86,7 +90,12 @@ class Flow(unittest.TestCase):
             rep = run(BASE / "examples/thesis.md", out, reading=True)
             self.assertEqual(rep["font_mode"], "reading-not-for-submission")
             self.assertEqual(rep["typesetter_warnings"], [])
-            self.assertEqual(len(PdfReader(out / "thesis.pdf").pages), 12)
+            reader = PdfReader(out / "thesis.pdf")
+            self.assertEqual(len(reader.pages), 12)
+            pitches = self._toc_line_pitches(reader.pages[4])
+            self.assertTrue(len(pitches) >= 5)
+            for dy in pitches:
+                self.assertAlmostEqual(dy, 24.15, delta=0.25)
 
     def test_front_override(self):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
@@ -104,6 +113,19 @@ class Flow(unittest.TestCase):
             self.assertEqual(pages[2].strip(), "")
             self.assertIn("I", pages[3])
             self.assertNotIn("诚信声明", "\n".join(pages))
+
+    def _toc_line_pitches(self, page):
+        ys = []
+        def visitor(text, cm, tm, font_dict, font_size):
+            if text.strip():
+                ys.append(cm[5] + tm[5])
+        page.extract_text(visitor_text=visitor)
+        ys.sort(reverse=True)
+        rows = []
+        for y in ys:
+            if not rows or abs(rows[-1] - y) > 2.0:
+                rows.append(y)
+        return [round(rows[i] - rows[i + 1], 2) for i in range(1, len(rows) - 1)]
 
     def _link_targets(self, reader, page_idx):
         targets = []

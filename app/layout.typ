@@ -202,7 +202,14 @@
       ]
     ]
   ]
-  set par(first-line-indent: 0pt, leading: 0.9em, spacing: 0pt)
+  set text(
+    font: sztu-fonts.宋体,
+    size: 字号.四号,
+    weight: "regular",
+    top-edge: 14pt * 0.85,
+    bottom-edge: -14pt * 0.15,
+  )
+  set par(first-line-indent: 0pt, leading: 10.15pt, spacing: 10.15pt)
   show outline.entry: it => {
     let loc = it.element.location()
     let in-app = sztu-in-appendix.at(loc)
@@ -217,15 +224,14 @@
       []
     }
     block(
-      above: 0pt,
-      below: 0pt,
-      inset: (left: indent-len, top: 0.32em, bottom: 0.32em),
+      above: 10.15pt,
+      below: 10.15pt,
+      inset: (left: indent-len),
       width: 100%,
       breakable: false,
     )[
       #place(top + left)[#metadata("toc-item") <sztu-toc-item>]
-      #set text(font: sztu-fonts.宋体, size: 字号.四号, weight: "regular")
-      #link(loc)[#pfx#it.body()#h(0.25em)#box(width: 1fr, repeat(gap: 0.16em)[.])#h(0.2em)#it.page()]
+      #link(loc)[#pfx#it.body()#h(0.25em)#box(width: 1fr, { set text(top-edge: 8pt, bottom-edge: 0pt); repeat(gap: 0.16em)[.] })#h(0.2em)#it.page()]
     ]
   }
   outline(title: none, depth: 3)
