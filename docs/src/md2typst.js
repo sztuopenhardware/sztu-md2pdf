@@ -157,33 +157,41 @@ function parseSupervisor(meta, key, titleKey, defaultPair) {
       return [parts[0], parts.slice(1).join(" ")];
     }
   }
+  const explicitTitle = metaStr(meta, titleKey);
+  if (explicitTitle) return [defaultPair[0], explicitTitle];
   return defaultPair;
 }
 
-function parseDateExpr(val) {
+function formatSztuDate(val) {
   const s = String(val || "").trim();
-  if (!s) return "datetime.today()";
+  if (!s) {
+    const now = new Date();
+    return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日`;
+  }
   const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
   if (m) {
     const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
     const dt = new Date(Date.UTC(y, mo - 1, d));
     if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
-      return `datetime(year: ${y}, month: ${mo}, day: ${d})`;
+      return `${y} 年 ${mo} 月 ${d} 日`;
     }
   }
-  return typstStr(s);
+  return s;
 }
 
-export function extractSzuInfo(meta) {
+export function extractSztuInfo(meta) {
   let titleLines = [];
   for (const item of metaList(meta, "title")) {
-    titleLines.push(...item.split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
+    for (const part of item.replaceAll("\\\\", "\n").split(/\r?\n/)) {
+      const p = part.trim();
+      if (p) titleLines.push(p);
+    }
   }
-  if (!titleLines.length) titleLines = ["深圳大学本科毕业论文"];
-  else if (titleLines.length > 2) titleLines = [titleLines[0], titleLines.slice(1).join(" ")];
+  if (!titleLines.length) titleLines = ["深圳技术大学本科毕业论文"];
+  else if (titleLines.length > 2) titleLines = [titleLines[0], titleLines.slice(1).join("")];
+  const titleSingle = titleLines.join("");
 
-  const sup = parseSupervisor(meta, "supervisor", "supervisor-title", ["指导教师", ""]);
-  const supIi = parseSupervisor(meta, "supervisor-ii", "supervisor-ii-title", []);
+  const [supName, supTitle] = parseSupervisor(meta, "supervisor", "supervisor-title", ["指导教师", ""]);
 
   const kwZh = [];
   for (const item of metaList(meta, "keywords", "keywords-zh")) {
@@ -196,28 +204,21 @@ export function extractSzuInfo(meta) {
 
   const fields = [
     `title: ${typstArray(titleLines)}`,
-    `title-en: ${typstStr(metaStr(meta, "title-en", "title_en") || "Shenzhen University Undergraduate Thesis")}`,
+    `title-single: ${typstStr(titleSingle)}`,
+    `title-en: ${typstStr(metaStr(meta, "title-en", "title_en") || "Shenzhen Technology University Undergraduate Thesis")}`,
     `author: ${typstStr(metaStr(meta, "author") || "姓名")}`,
-    `author-en: ${typstStr(metaStr(meta, "author-en", "author_en") || "Author Name")}`,
     `student-id: ${typstStr(metaStr(meta, "student-id", "student_id") || "2022000000")}`,
     `department: ${typstStr(metaStr(meta, "department", "college") || "学院名称")}`,
-    `department-en: ${typstStr(metaStr(meta, "department-en", "department_en") || "College Name")}`,
-    `major: ${typstStr(metaStr(meta, "major") || "专业名称")}`,
-    `major-en: ${typstStr(metaStr(meta, "major-en", "major_en") || "Major Name")}`,
-    `supervisor: ${typstArray(sup)}`,
-    `supervisor-en: ${typstStr(metaStr(meta, "supervisor-en", "supervisor_en") || "Supervisor Name")}`,
-    `supervisor-ii: ${typstArray(supIi)}`,
-    `supervisor-ii-en: ${typstStr(metaStr(meta, "supervisor-ii-en", "supervisor_ii_en") || "")}`,
-    `submit-date: ${parseDateExpr(metaStr(meta, "submit-date", "submit_date", "date"))}`,
+    `major: ${typstStr(metaStr(meta, "major", "priormajor") || "专业名称")}`,
+    `supervisor: ${typstStr(supName)}`,
+    `supervisor-title: ${typstStr(supTitle)}`,
+    `submit-date: ${typstStr(formatSztuDate(metaStr(meta, "submit-date", "submit_date", "date")))}`,
   ];
-  const grade = metaStr(meta, "grade");
-  if (grade) fields.push(`grade: ${typstStr(grade)}`);
 
   return {
-    title: titleLines.join(" "),
+    title: titleSingle,
     infoTyp: `(\n  ${fields.join(",\n  ")},\n)`,
-    twoside: metaBool(meta, "twoside", false),
-    anonymous: metaBool(meta, "anonymous", false),
+    anonymous: metaBool(meta, "anonymous", false) || metaBool(meta, "blind-review", false),
     keywordsZh: kwZh,
     keywordsEn: kwEn,
   };
@@ -468,7 +469,7 @@ function formatCitationSuperscript(inner, refNums) {
   if (single) {
     const n = parseInt(single[1], 10);
     if (refNums.has(n)) {
-      return `#super[#link(<szu-ref-${n}>)[\\[${n}\\]]]`;
+      return `#super[#link(<sztu-ref-${n}>)[\\[${n}\\]]]`;
     }
   }
   const body = text
@@ -477,7 +478,7 @@ function formatCitationSuperscript(inner, refNums) {
     .replace(/~/g, "\\~")
     .replace(/\d+/g, (m) => {
       const n = parseInt(m, 10);
-      return refNums.has(n) ? `#link(<szu-ref-${n}>)[${n}]` : m;
+      return refNums.has(n) ? `#link(<sztu-ref-${n}>)[${n}]` : m;
     });
   return `#super[${body}]`;
 }
@@ -658,7 +659,7 @@ function renderGridTableTypst(tbl, caption, ctx) {
     for (const row of tbl.headerRows) {
       lines.push(`    table.header(${row.map(emitCell).join(", ")},),`);
     }
-    lines.push("    table.hline(),");
+    lines.push("    table.hline(stroke: 0.6pt),");
   }
   for (const row of tbl.bodyRows) {
     lines.push(`    ${row.map(emitCell).join(", ")},`);
@@ -725,7 +726,7 @@ function renderPipeTableTypst(tbl, caption, ctx) {
   for (const row of tbl.headerRows) {
     lines.push(`    table.header(${row.map((c) => `[${c}]`).join(", ")},),`);
   }
-  if (tbl.headerRows.length) lines.push("    table.hline(),");
+  if (tbl.headerRows.length) lines.push("    table.hline(stroke: 0.6pt),");
   for (const row of tbl.bodyRows) {
     lines.push(`    ${row.map((c) => `[${c}]`).join(", ")},`);
   }
@@ -749,7 +750,7 @@ function stripLeadingLabel(inlineContent, regex) {
   return inlineContent.slice(m[0].length);
 }
 
-export function buildTypstDocument({ source, reading, attachments, layoutTyp, hasFrontPdf }) {
+export function buildTypstDocument({ source, reading, hasZhongsong = false, attachments, layoutTyp, hasFrontPdf }) {
   const { meta, body } = parseFrontmatter(source);
   if ("chapters" in meta) {
     throw new Error("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。");
@@ -764,7 +765,7 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
     }
   }
 
-  const szuMeta = extractSzuInfo(meta);
+  const sztuMeta = extractSztuInfo(meta);
   const attachmentsMap = new Map();
   attachments.forEach((a, idx) => {
     if (a.mime || a.ext === "svg") {
@@ -967,8 +968,8 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
         if (kwMatch) {
           const parsed = kwMatch[1].split(/[;；]/).map((x) => x.trim()).filter(Boolean);
           if (parsed.length) {
-            if (isZh) szuMeta.keywordsZh = parsed;
-            else szuMeta.keywordsEn = parsed;
+            if (isZh) sztuMeta.keywordsZh = parsed;
+            else sztuMeta.keywordsEn = parsed;
           }
           continue;
         }
@@ -995,7 +996,7 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
           const n = parseInt(mRef[1], 10);
           if (!emittedRefLabels.has(n)) {
             emittedRefLabels.add(n);
-            pushToSection(`#box[]<szu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
+            pushToSection(`#box[]<sztu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
             continue;
           }
         }
@@ -1011,42 +1012,41 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
   }
 
   const preamble = [
-    `#let szu-reading = ${reading ? "true" : "false"}`,
-    `#let szu-twoside = ${szuMeta.twoside ? "true" : "false"}`,
-    `#let szu-anonymous = ${szuMeta.anonymous ? "true" : "false"}`,
-    `#let szu-has-bib = ${bibAtt ? "true" : "false"}`,
-    `#let szu-info = ${szuMeta.infoTyp}`,
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let sztu-has-zhongsong = ${!reading && hasZhongsong ? "true" : "false"}`,
+    `#let sztu-anonymous = ${sztuMeta.anonymous ? "true" : "false"}`,
+    `#let sztu-has-bib = ${bibAtt ? "true" : "false"}`,
+    `#let sztu-info = ${sztuMeta.infoTyp}`,
     "",
   ].join("\n");
 
   const joinSec = (arr) => arr.join("\n\n");
   const parts = [preamble, layoutTyp];
   if (!hasFrontPdf) {
-    parts.push("#cover()\n#decl-page()\n");
+    parts.push("#sztu-cover()\n#sztu-declaration()\n");
   }
-  parts.push("#show: preface\n#outline-page()\n");
-  if (present.has("zh")) {
-    parts.push(`#abstract(keywords: ${typstArray(szuMeta.keywordsZh)})[\n${joinSec(sections.zh)}\n]\n`);
+  parts.push("#sztu-toc()\n");
+  if (present.has("zh") || present.has("en")) {
+    parts.push("#{\n  show: sztu-abstract-pages");
+    if (present.has("zh")) {
+      parts.push(`  sztu-abstract-cn(keywords: ${typstArray(sztuMeta.keywordsZh)})[\n${joinSec(sections.zh)}\n  ]`);
+    }
+    if (present.has("en")) {
+      parts.push(`  sztu-abstract-en(keywords: ${typstArray(sztuMeta.keywordsEn)})[\n${joinSec(sections.en)}\n  ]`);
+    }
+    parts.push("}\n");
   }
-  parts.push(
-    "#show: szu-mainmatter\n" +
-      "#set table(stroke: none, inset: (x: 7pt, y: 2.5pt))\n" +
-      "#show table: it => block(stroke: (top: 0.8pt, bottom: 0.8pt), it)\n" +
-      `${joinSec(sections.body)}\n`
-  );
+  parts.push(`#show: sztu-mainmatter\n${joinSec(sections.body)}\n`);
   if (bibAtt) {
-    parts.push("#bilingual-bibliography(full: false)\n");
+    parts.push("#sztu-bibliography()\n");
   } else if (present.has("ref")) {
-    parts.push(`#szu-manual-references[\n${joinSec(sections.ref)}\n]\n`);
+    parts.push(`#sztu-manual-references[\n${joinSec(sections.ref)}\n]\n`);
   }
   if (present.has("ack")) {
-    parts.push(`#acknowledgement[\n${joinSec(sections.ack)}\n]\n`);
-  }
-  if (present.has("en")) {
-    parts.push(`#abstract-en(keywords: ${typstArray(szuMeta.keywordsEn)})[\n${joinSec(sections.en)}\n]\n`);
+    parts.push(`#sztu-acknowledgement[\n${joinSec(sections.ack)}\n]\n`);
   }
   if (present.has("appendix")) {
-    parts.push(`#show: appendix\n${joinSec(sections.appendix)}\n`);
+    parts.push(`#show: sztu-appendix\n${joinSec(sections.appendix)}\n`);
   }
 
   return {
@@ -1054,6 +1054,6 @@ export function buildTypstDocument({ source, reading, attachments, layoutTyp, ha
     usedAssets: ctx.usedAssets,
     bibAtt,
     extraIssues: ctx.extraIssues,
-    szuMeta,
+    sztuMeta,
   };
 }

@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
         if mode not in ("school","reading"):raise ValueError("未知字体模式。")
         if mode=="school" and FONT_MISSING:raise ValueError("缺少学校模板字体："+", ".join(FONT_MISSING)+"。可切换「阅读稿」。")
         if not source.strip():raise ValueError("稿件为空。")
-        with tempfile.TemporaryDirectory(prefix="szu-paper-") as temp:
+        with tempfile.TemporaryDirectory(prefix="sztu-paper-") as temp:
             root=Path(temp);src=root/"input";src.mkdir()
             spec=ingest(data.get("attachments",[]),src);spec["reading"]=mode=="reading"
             (src/"draft.md").write_text(source,encoding="utf8");(root/"spec.json").write_bytes(dump(spec))

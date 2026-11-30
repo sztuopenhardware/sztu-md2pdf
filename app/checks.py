@@ -63,8 +63,8 @@ def examine(source):
         if t.type == "heading_open":
             title=tokens[j+1].content.strip()
             n=int(t.tag[1:])
-            if n>4 or n>(levels[-1] if levels else 0)+1:
-                issue("HEAD",i+1,"请确认标题层级："+title,level="error")
+            if n>3 or n>(levels[-1] if levels else 0)+1:
+                issue("HEAD",i+1,"请确认标题层级（SZTU 模板最多支持三级标题）："+title,level="error")
             levels.append(n)
             if n==1:
                 area=section_name(title)
@@ -122,12 +122,12 @@ def examine(source):
     for a,name in (("zh","摘要"),("en","Abstract"),("ack","致谢")):
         if a not in seen: issue("CHECK",None,"未发现独立一级标题："+name)
         elif a in ("zh","en") and a not in keys: issue("CHECK",None,name+"：未识别关键词标签，请人工确认。")
-    szu_rank={"zh":0,"body":1,"ref":2,"ack":3,"en":4,"appendix":5}
-    trad_rank={"zh":0,"en":1,"body":2,"ref":3,"ack":4,"appendix":5}
-    szu_ok=list(map(szu_rank.get,seen))==sorted(map(szu_rank.get,seen))
-    trad_ok=list(map(trad_rank.get,seen))==sorted(map(trad_rank.get,seen))
-    if not (szu_ok or trad_ok):
-        issue("CHECK",None,"本模板需要按中文摘要、正文章、参考文献、致谢、Abstract、附录排列（也兼容前置 Abstract）。",level="error")
-    elif trad_ok and not szu_ok and "en" in seen:
-        issue("CHECK",None,"检测到英文摘要位于正文之前；导出深圳大学本科 PDF 时将按模板规范置于致谢之后。")
+    sztu_rank={"zh":0,"en":1,"body":2,"ref":3,"ack":4,"appendix":5}
+    alt_rank={"zh":0,"body":1,"ref":2,"ack":3,"en":4,"appendix":5}
+    sztu_ok=list(map(sztu_rank.get,seen))==sorted(map(sztu_rank.get,seen))
+    alt_ok=list(map(alt_rank.get,seen))==sorted(map(alt_rank.get,seen))
+    if not (sztu_ok or alt_ok):
+        issue("CHECK",None,"本模板需要按中文摘要、Abstract、正文章、参考文献、致谢、附录排列（也兼容后置 Abstract）。",level="error")
+    elif alt_ok and not sztu_ok and "en" in seen:
+        issue("CHECK",None,"检测到英文摘要位于致谢之后；导出深圳技术大学本科 PDF 时将按模板规范置于中文摘要之后、正文之前。")
     return "".join(lines), issues

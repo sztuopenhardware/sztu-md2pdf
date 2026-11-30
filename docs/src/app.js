@@ -14,7 +14,7 @@ const src = $("source");
 const frame = $("preview");
 const MAX_MD = 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
-const STORAGE_KEY = "thesis-desk-pages-v1";
+const STORAGE_KEY = "thesis-desk-sztu-pages-v1";
 
 const files = new Map();
 const urls = [];
@@ -28,6 +28,7 @@ let building = false;
 let lastUndo = null;
 let schoolFontBuffers = [];
 let schoolFontLabel = "";
+let schoolHasZhongsong = false;
 
 const safe = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({
@@ -242,7 +243,7 @@ function assetsPane() {
   el.append(
     tag(
       "p",
-      `可添加 PNG、JPG、WebP、SVG 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳大学封面与诚信声明；上传前置 PDF 时将直接替代）。按唯一文件名匹配文中相对路径，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
+      `可添加 PNG、JPG、WebP、SVG 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按唯一文件名匹配文中相对路径，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
     )
   );
   for (const [k, f] of files) {
@@ -335,6 +336,7 @@ async function build() {
       mode,
       attachments: [...files.values()],
       schoolFontBuffers,
+      hasZhongsong: schoolHasZhongsong,
       onEvent: (msg) => {
         if (v !== rev) return;
         $("log").textContent += msg + "\n";
@@ -412,6 +414,7 @@ $("fontFiles").onchange = async (e) => {
     const res = await loadManualFontFiles([...e.target.files]);
     if (res.buffers.length) {
       schoolFontBuffers = res.buffers;
+      schoolHasZhongsong = Boolean(res.hasZhongsong);
       schoolFontLabel = `${res.names.length} 个文件`;
       setFont();
       note(`已导入字体文件：${res.names.join("、")}`);
@@ -434,6 +437,7 @@ action("authLocalFonts", async () => {
   const res = await loadLocalSystemFonts();
   if (!res.buffers.length) throw new Error("未读取到所需学校字体，请尝试「导入字体文件」或切换「阅读稿」。");
   schoolFontBuffers = res.buffers;
+  schoolHasZhongsong = Boolean(res.hasZhongsong);
   schoolFontLabel = res.foundFamilies.join("、");
   setFont();
   if (res.missingFamilies.length) {
@@ -451,7 +455,7 @@ action("save", () => {
 });
 
 action("rules", () => {
-  const d = dbox("深圳大学本科模板规则与自动化边界");
+  const d = dbox("深圳技术大学本科模板规则与自动化边界");
   for (const r of initData.rulesJson.rules) {
     const row = tag("div", undefined, "entry");
     row.append(tag("strong", `${r.id} · ${r.mode} · ${r.page} `), tag("span", r.rule));

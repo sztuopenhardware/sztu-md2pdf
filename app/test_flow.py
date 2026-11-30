@@ -1,7 +1,7 @@
 import json, tempfile, unittest, contextlib, io
 from pathlib import Path
 from checks import examine
-from workflow import run, BASE, PKG_PATH, PROFILE
+from workflow import run, BASE, PROFILE
 from pypdf import PdfReader
 import typst
 
@@ -26,14 +26,14 @@ class Flow(unittest.TestCase):
                 self.assertEqual(examine(text)[0], text)
 
     def test_keywords(self):
-        s = "# 摘要\n\n【关键词】 传感; 测量\n\n# 结论\n\n# Abstract\n\n【Key words】 sensor；reading\n"
+        s = "# 摘要\n\n【关键词】 传感; 测量\n\n# Abstract\n\n【Key words】 sensor；reading\n\n# 结论\n"
         self.assertIn("传感；测量", examine(s)[0])
         self.assertIn("sensor; reading", examine(s)[0])
         with_comma = s.replace("传感; 测量", "测量，估计; 反馈")
         self.assertIn("测量，估计; 反馈", examine(with_comma)[0])
 
     def test_missing_structure(self):
-        for h in ["### 跳级", "## 起始", "# 1. 重复", "# 章\n\n## 节\n\n### 小节\n\n#### 条\n\n##### 五级超限", "# 摘要\n\n# 致谢\n\n# 正文"]:
+        for h in ["### 跳级", "## 起始", "# 1. 重复", "# 章\n\n## 节\n\n### 小节\n\n#### 四级超限", "# 摘要\n\n# 致谢\n\n# 正文"]:
             with self.subTest(h=h):
                 self.assertTrue(any(x["level"] == "error" for x in examine(h + "\n")[1]))
 
@@ -56,10 +56,18 @@ class Flow(unittest.TestCase):
             self.assertEqual(len(pages), 9)
             self.assertEqual(len(rep["events"]), 7)
             full_text = "\n".join(pages)
-            self.assertIn("本 科 毕 业 论 文", pages[0])
-            self.assertIn("诚信声明", pages[1])
-            self.assertIn("第一章", full_text)
-            self.assertIn("附录 A", full_text)
+            self.assertIn("深圳技术大学", pages[0])
+            self.assertIn("本科毕业论文（设计）", pages[0])
+            self.assertIn("2026 年 5 月 20 日", pages[0])
+            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[1])
+            self.assertIn("目", pages[2])
+            self.assertIn("I", pages[3])
+            self.assertIn("II", pages[4])
+            self.assertIn("深圳技术大学本科毕业论文—微结构位移测量的重复性分析", pages[5])
+            self.assertIn("第 1 页，共", pages[5])
+            self.assertIn("表 1", full_text)
+            self.assertIn("(1.1)", full_text)
+            self.assertIn("附录 1", full_text)
             with self.assertRaises(ValueError):
                 run(src, out)
 
@@ -75,7 +83,7 @@ class Flow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
             tmp = Path(t)
             front_pdf = tmp / "front.pdf"
-            front_pdf.write_bytes(typst.compile(b'#set page(paper: "a4")\nCUSTOM_FRONT_PAGE\n', package_path=str(PKG_PATH)))
+            front_pdf.write_bytes(typst.compile(b'#set page(paper: "a4")\nCUSTOM_FRONT_PAGE\n'))
             out = tmp / "out"
             rep = run(BASE / "examples/thesis.md", out, front=front_pdf, reading=True)
             self.assertFalse(rep["pdf"]["auto_front"])
@@ -109,11 +117,11 @@ class Flow(unittest.TestCase):
             reader = PdfReader(out / "thesis.pdf")
             pages = [p.extract_text() or "" for p in reader.pages]
             self.assertIn("displacement", " ".join(pages).lower())
-            body_idx = next(i for i, txt in enumerate(pages) if "引用测试" in txt and "目录" not in txt)
-            bib_idx = next(i for i, txt in enumerate(pages) if "Demonstration Data Only" in txt)
+            body_idx = next(i for i, txt in enumerate(pages) if "以下是虚构" in txt)
+            bib_idx = next(i for i, txt in enumerate(pages) if "Demonstration Data Only" in " ".join(txt.split()))
             self.assertIn(bib_idx, self._link_targets(reader, body_idx))
 
-    def test_citation_links(self):
+    def test_citation_links_and_legacy_abstract_order(self):
         md = (
             "---\n"
             "title: 手工引文跳转测试\n"
@@ -142,8 +150,11 @@ class Flow(unittest.TestCase):
             self.assertEqual(rep["typesetter_warnings"], [])
             reader = PdfReader(out / "thesis.pdf")
             pages = [p.extract_text() or "" for p in reader.pages]
+            zh_idx = next(i for i, txt in enumerate(pages) if "测试摘要" in txt)
+            en_idx = next(i for i, txt in enumerate(pages) if "citation; link" in txt)
             body_idx = next(i for i, txt in enumerate(pages) if "单一引用" in txt)
             ref_idx = next(i for i, txt in enumerate(pages) if "文献一" in txt)
+            self.assertTrue(zh_idx < en_idx < body_idx < ref_idx)
             targets = self._link_targets(reader, body_idx)
             self.assertEqual(targets.count(ref_idx), 5)
 

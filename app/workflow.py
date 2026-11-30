@@ -1,11 +1,11 @@
-"""Offline Markdown -> inspection / repair -> Pandoc AST -> Typst (modern-szu-thesis) -> audited PDF."""
+"""Offline Markdown -> inspection / repair -> Pandoc AST -> Typst (SZTU-Thesis-Latex-Template port) -> audited PDF."""
 import argparse, datetime, difflib, hashlib, json, re, shutil, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from checks import examine, section_name
 
 BASE = Path(__file__).resolve().parent
-PKG_PATH = BASE / "packages"
+ASSETS_DIR = BASE / "assets"
 PROFILE = json.loads((BASE / "rules.json").read_text(encoding="utf8"))
 NAMES = {r["id"]: r for r in PROFILE["rules"]}
 SCHOOL_FONTS = {"Times New Roman", "Arial", "Courier New", "SimSun", "SimHei", "KaiTi", "FangSong"}
@@ -80,7 +80,7 @@ def meta_bool(meta, *keys, default=False):
         if s in ("false", "no", "0"): return False
     return default
 
-def parse_supervisor(meta, keys, title_key=None, default_pair=None):
+def parse_supervisor(meta, keys, title_key=None, default_pair=("指导教师", "")):
     for k in keys:
         v = meta.get(k)
         if not v: continue
@@ -95,34 +95,40 @@ def parse_supervisor(meta, keys, title_key=None, default_pair=None):
                 return (raw, meta_str(meta, title_key))
             parts = raw.split(None, 1)
             return (parts[0], parts[1] if len(parts) > 1 else "")
+    if title_key and meta_str(meta, title_key):
+        return (default_pair[0], meta_str(meta, title_key))
     return default_pair
 
-def parse_date_expr(val):
+def format_sztu_date(val):
     val = val.strip()
-    if not val: return "datetime.today()"
+    if not val:
+        today = datetime.date.today()
+        return f"{today.year} 年 {today.month} 月 {today.day} 日"
     m = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", val)
     if m:
         y, mo, d = map(int, m.groups())
         try:
             datetime.date(y, mo, d)
-            return f"datetime(year: {y}, month: {mo}, day: {d})"
+            return f"{y} 年 {mo} 月 {d} 日"
         except ValueError:
             pass
-    return typst_str(val)
+    return val
 
-def extract_szu_info(meta):
+def extract_sztu_info(meta):
     raw_title = meta_list(meta, "title")
     title_lines = []
     for item in raw_title:
-        title_lines.extend([ln.strip() for ln in item.splitlines() if ln.strip()])
+        for part in item.replace("\\\\", "\n").splitlines():
+            p = part.strip()
+            if p:
+                title_lines.append(p)
     if not title_lines:
-        title_lines = ["深圳大学本科毕业论文"]
+        title_lines = ["深圳技术大学本科毕业论文"]
     elif len(title_lines) > 2:
-        title_lines = [title_lines[0], " ".join(title_lines[1:])]
-    title = " ".join(title_lines)
+        title_lines = [title_lines[0], "".join(title_lines[1:])]
+    title_single = "".join(title_lines)
 
-    sup = parse_supervisor(meta, ("supervisor",), title_key="supervisor-title", default_pair=("指导教师", ""))
-    sup_ii = parse_supervisor(meta, ("supervisor-ii",), title_key="supervisor-ii-title", default_pair=())
+    sup_name, sup_title = parse_supervisor(meta, ("supervisor",), title_key="supervisor-title")
 
     kw_zh = []
     for item in meta_list(meta, "keywords", "keywords-zh"):
@@ -133,30 +139,22 @@ def extract_szu_info(meta):
 
     fields = [
         f"title: {typst_array(title_lines)}",
-        f"title-en: {typst_str(meta_str(meta, 'title-en', 'title_en', default='Shenzhen University Undergraduate Thesis'))}",
+        f"title-single: {typst_str(title_single)}",
+        f"title-en: {typst_str(meta_str(meta, 'title-en', 'title_en', default='Shenzhen Technology University Undergraduate Thesis'))}",
         f"author: {typst_str(meta_str(meta, 'author', default='姓名'))}",
-        f"author-en: {typst_str(meta_str(meta, 'author-en', 'author_en', default='Author Name'))}",
         f"student-id: {typst_str(meta_str(meta, 'student-id', 'student_id', default='2022000000'))}",
         f"department: {typst_str(meta_str(meta, 'department', 'college', default='学院名称'))}",
-        f"department-en: {typst_str(meta_str(meta, 'department-en', 'department_en', default='College Name'))}",
-        f"major: {typst_str(meta_str(meta, 'major', default='专业名称'))}",
-        f"major-en: {typst_str(meta_str(meta, 'major-en', 'major_en', default='Major Name'))}",
-        f"supervisor: {typst_array(sup)}",
-        f"supervisor-en: {typst_str(meta_str(meta, 'supervisor-en', 'supervisor_en', default='Supervisor Name'))}",
-        f"supervisor-ii: {typst_array(sup_ii)}",
-        f"supervisor-ii-en: {typst_str(meta_str(meta, 'supervisor-ii-en', 'supervisor_ii_en', default=''))}",
-        f"submit-date: {parse_date_expr(meta_str(meta, 'submit-date', 'submit_date', 'date'))}",
+        f"major: {typst_str(meta_str(meta, 'major', 'priormajor', default='专业名称'))}",
+        f"supervisor: {typst_str(sup_name)}",
+        f"supervisor-title: {typst_str(sup_title)}",
+        f"submit-date: {typst_str(format_sztu_date(meta_str(meta, 'submit-date', 'submit_date', 'date')))}",
     ]
-    grade = meta_str(meta, "grade")
-    if grade:
-        fields.append(f"grade: {typst_str(grade)}")
 
     info_typ = "(\n  " + ",\n  ".join(fields) + ",\n)"
     return dict(
-        title=title,
+        title=title_single,
         info_typ=info_typ,
-        twoside=meta_bool(meta, "twoside", default=False),
-        anonymous=meta_bool(meta, "anonymous", default=False),
+        anonymous=meta_bool(meta, "anonymous", "blind-review", default=False),
         keywords_zh=kw_zh,
         keywords_en=kw_en,
     )
@@ -237,10 +235,10 @@ def format_citation_superscript(text, ref_nums):
     if m_single:
         n = int(m_single.group(1))
         if n in ref_nums:
-            return f"#super[#link(<szu-ref-{n}>)[\\[{n}\\]]]"
+            return f"#super[#link(<sztu-ref-{n}>)[\\[{n}\\]]]"
     def repl_num(m):
         n = int(m.group(0))
-        return f"#link(<szu-ref-{n}>)[{n}]" if n in ref_nums else str(n)
+        return f"#link(<sztu-ref-{n}>)[{n}]" if n in ref_nums else str(n)
     body = text.replace("[", "\\[").replace("]", "\\]").replace("~", "\\~")
     body = re.sub(r"\d+", repl_num, body)
     return f"#super[{body}]"
@@ -263,7 +261,7 @@ def segment(doc, base, dest, bib, assets=None):
     if any(k in meta for k in ("include-before", "include-after", "header-includes", "abstract", "csl")):
         raise ValueError("不执行元数据中的插入内容或隐式样式；摘要请写为一级标题，参考文献使用 --bib。")
 
-    szu_meta = extract_szu_info(meta)
+    sztu_meta = extract_sztu_info(meta)
     issues = []
     cited = False
     seen_ids = set()
@@ -347,18 +345,18 @@ def segment(doc, base, dest, bib, assets=None):
                     n = int(m_ref.group(1))
                     if n not in ref_nums:
                         ref_nums.add(n)
-                        block["c"].insert(0, {"t": "RawInline", "c": ["typst", f"#box[]<szu-ref-{n}>"]})
+                        block["c"].insert(0, {"t": "RawInline", "c": ["typst", f"#box[]<sztu-ref-{n}>"]})
         if ref_nums:
             for sec in ("zh", "en", "body", "ack", "appendix"):
                 sections[sec] = rewrite_citation_superscripts(sections[sec], ref_nums)
 
-    zh_blocks, kw_zh = process_abstract_blocks(sections["zh"], zh=True, fallback_keywords=szu_meta["keywords_zh"])
-    en_blocks, kw_en = process_abstract_blocks(sections["en"], zh=False, fallback_keywords=szu_meta["keywords_en"])
+    zh_blocks, kw_zh = process_abstract_blocks(sections["zh"], zh=True, fallback_keywords=sztu_meta["keywords_zh"])
+    en_blocks, kw_en = process_abstract_blocks(sections["en"], zh=False, fallback_keywords=sztu_meta["keywords_en"])
     sections["zh"] = zh_blocks
     sections["en"] = en_blocks
-    szu_meta["keywords_zh"] = kw_zh
-    szu_meta["keywords_en"] = kw_en
-    return szu_meta, sections, present, issues
+    sztu_meta["keywords_zh"] = kw_zh
+    sztu_meta["keywords_en"] = kw_en
+    return sztu_meta, sections, present, issues
 
 def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, assets=None, reading=False):
     start = time.perf_counter(); src = Path(src).resolve(); out = Path(out).resolve()
@@ -409,10 +407,10 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             if c.returncode or c.stderr.strip(): raise ValueError("Pandoc: " + c.stderr.strip())
             return c.stdout
 
-        event("4/6", "Pandoc 解析全文、核对本地资源、按深大本科模板组装排版源")
+        event("4/6", "Pandoc 解析全文、核对本地资源、按深技大本科模板组装排版源")
         doc = json.loads(convert(fixed, "-f", "markdown-smart", "-t", "json"))
         bib_path = Path(bib).resolve() if bib else None
-        szu_meta, sections, present, extra = segment(doc, src.parent, out, bib_path, assets)
+        sztu_meta, sections, present, extra = segment(doc, src.parent, out, bib_path, assets)
         for r, msg in extra:
             remaining.append(dict(rule=r, line=None, before=msg, after=None, level="review"))
 
@@ -423,60 +421,66 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             return convert(jd(sub_doc), "-f", "json", "-t", "typst", "--syntax-highlighting=none", "--wrap=none").strip()
 
         zh_typ = sec_to_typst(sections["zh"])
+        en_typ = sec_to_typst(sections["en"])
         body_typ = sec_to_typst(sections["body"])
         ref_typ = sec_to_typst(sections["ref"])
         ack_typ = sec_to_typst(sections["ack"])
-        en_typ = sec_to_typst(sections["en"])
         app_typ = sec_to_typst(sections["appendix"])
+
+        paths = ([str(Path(font_dir).resolve())] if font_dir else []) + ([str(BASE / "fonts")] if reading else [])
+        families = set(typst.Fonts(include_system_fonts=not reading, font_paths=paths).families())
+        required = READING_FONTS if reading else SCHOOL_FONTS
+        missing = sorted(required - families)
+        if missing: raise ValueError("缺少字体（可用 --font-dir）：" + ", ".join(missing))
+        has_zhongsong = (not reading) and ("STZhongsong" in families)
+
+        if not front:
+            banner = ASSETS_DIR / "school_title.pdf"
+            if not banner.is_file():
+                raise ValueError("缺少学校封面横幅资源：app/assets/school_title.pdf")
+            (out / "assets").mkdir(exist_ok=True)
+            shutil.copyfile(banner, out / "assets" / "school_title.pdf")
 
         template = (BASE / "layout.typ").read_text(encoding="utf8")
         preamble = "\n".join([
-            f"#let szu-reading = {'true' if reading else 'false'}",
-            f"#let szu-twoside = {'true' if szu_meta['twoside'] else 'false'}",
-            f"#let szu-anonymous = {'true' if szu_meta['anonymous'] else 'false'}",
-            f"#let szu-has-bib = {'true' if bib_path else 'false'}",
-            f"#let szu-info = {szu_meta['info_typ']}",
+            f"#let sztu-reading = {'true' if reading else 'false'}",
+            f"#let sztu-has-zhongsong = {'true' if has_zhongsong else 'false'}",
+            f"#let sztu-anonymous = {'true' if sztu_meta['anonymous'] else 'false'}",
+            f"#let sztu-has-bib = {'true' if bib_path else 'false'}",
+            f"#let sztu-info = {sztu_meta['info_typ']}",
             "",
         ])
         report["font_mode"] = "reading-not-for-submission" if reading else "school"
 
         parts = [preamble, template]
         if not front:
-            parts.append("#cover()\n#decl-page()\n")
-        parts.append("#show: preface\n#outline-page()\n")
-        if "zh" in present:
-            parts.append(f"#abstract(keywords: {typst_array(szu_meta['keywords_zh'])})[\n{zh_typ}\n]\n")
-        parts.append(
-            "#show: szu-mainmatter\n"
-            "#set table(stroke: none, inset: (x: 7pt, y: 2.5pt))\n"
-            "#show table: it => block(stroke: (top: 0.8pt, bottom: 0.8pt), it)\n"
-            f"{body_typ}\n"
-        )
+            parts.append("#sztu-cover()\n#sztu-declaration()\n")
+        parts.append("#sztu-toc()\n")
+        if "zh" in present or "en" in present:
+            parts.append("#{\n  show: sztu-abstract-pages")
+            if "zh" in present:
+                parts.append(f"  sztu-abstract-cn(keywords: {typst_array(sztu_meta['keywords_zh'])})[\n{zh_typ}\n  ]")
+            if "en" in present:
+                parts.append(f"  sztu-abstract-en(keywords: {typst_array(sztu_meta['keywords_en'])})[\n{en_typ}\n  ]")
+            parts.append("}\n")
+        parts.append(f"#show: sztu-mainmatter\n{body_typ}\n")
         if bib_path:
-            parts.append("#bilingual-bibliography(full: false)\n")
+            parts.append("#sztu-bibliography()\n")
         elif "ref" in present:
-            parts.append(f"#szu-manual-references[\n{ref_typ}\n]\n")
+            parts.append(f"#sztu-manual-references[\n{ref_typ}\n]\n")
         if "ack" in present:
-            parts.append(f"#acknowledgement[\n{ack_typ}\n]\n")
-        if "en" in present:
-            parts.append(f"#abstract-en(keywords: {typst_array(szu_meta['keywords_en'])})[\n{en_typ}\n]\n")
+            parts.append(f"#sztu-acknowledgement[\n{ack_typ}\n]\n")
         if "appendix" in present:
-            parts.append(f"#show: appendix\n{app_typ}\n")
+            parts.append(f"#show: sztu-appendix\n{app_typ}\n")
 
         write(out / "layout.generated.typ", "\n".join(parts))
 
-        event("5/6", "Typst 按 modern-szu-thesis 排版 PDF；检查必需字体")
-        paths = ([str(Path(font_dir).resolve())] if font_dir else []) + ([str(BASE / "fonts")] if reading else [])
-        families = set(typst.Fonts(include_system_fonts=not reading, font_paths=paths).families())
-        required = READING_FONTS if reading else SCHOOL_FONTS
-        missing = sorted(required - families)
-        if missing: raise ValueError("缺少字体（可用 --font-dir）：" + ", ".join(missing))
+        event("5/6", "Typst 按 SZTU 本科模板排版 PDF；检查必需字体")
         data, warnings = typst.compile_with_warnings(
             str(out / "layout.generated.typ"),
             root=str(out),
             font_paths=paths,
             ignore_system_fonts=reading,
-            package_path=str(PKG_PATH),
         )
         report["typesetter_warnings"] = [str(w) for w in warnings]
         if warnings: raise ValueError("排版器警告，未发布：" + "; ".join(report["typesetter_warnings"]))
@@ -485,14 +489,14 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
         from io import BytesIO
         reader = PdfReader(BytesIO(data))
         pages = [p.extract_text() or "" for p in reader.pages]
-        if not any(re.search(r"(?:^|\n)\s*1\s*(?:\n|$)", p) for p in pages):
-            raise ValueError("找不到正文第 1 页页码。")
+        if not any(re.search(r"第\s*1\s*页\s*[，,]\s*共\s*\d+\s*页", p) for p in pages):
+            raise ValueError("找不到正文「第 1 页，共 N 页」页码。")
         if bib_path:
             in_refs = False; refpages = []
             for page in pages:
                 lines = [re.sub(r"\s+", "", s) for s in page.splitlines()]
                 if "参考文献" in lines: in_refs = True
-                if "致谢" in lines or "ABSTRACT" in lines or any(ln.startswith("附录") for ln in lines): in_refs = False
+                if "致谢" in lines or any(ln.startswith("附录") for ln in lines): in_refs = False
                 if in_refs: refpages.append(page)
             if not refpages or re.search(r"https?://|\b10\.\d{4,9}/", "\n".join(refpages), re.I):
                 remaining.append(dict(rule="REF", level="review", line=None, before="请核查文后 DOI/网址（命中或未能定位文后区域）；.bib 未修改。", after=None))
@@ -515,7 +519,7 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             "sha256": hashlib.sha256(data).hexdigest(),
         }
         if not front:
-            remaining.append(dict(rule="COVER", line=None, before="已由模板自动生成深圳大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。", after=None, level="review"))
+            remaining.append(dict(rule="COVER", line=None, before="已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。", after=None, level="review"))
         report["status"] = "built-needs-review"
         (out / "thesis.pdf").write_bytes(data)
         event("done", f"已输出 {len(final.pages)} 页；保留人工复核清单")

@@ -1,13 +1,23 @@
-#import "@preview/modern-szu-thesis:0.4.0": documentclass, indent, 字号, fakebold
+// SZTU Undergraduate Thesis Typst Layout (1:1 port of SZTU-ACM/SZTU-Thesis-Latex-Template, GPL-3.0)
 
-#let horizontalrule = line(length: 100%, stroke: 0.5pt)
+#let 字号 = (
+  二号: 22pt,
+  小二: 18pt,
+  三号: 16pt,
+  小三: 15pt,
+  四号: 14pt,
+  小四: 12pt,
+  五号: 10.5pt,
+  小五: 9pt,
+)
 
-#let szu-fonts = if szu-reading {
+#let sztu-fonts = if sztu-reading {
   (
     宋体: "Noto Serif SC",
     黑体: "Noto Serif SC",
     楷体: "Noto Serif SC",
     仿宋: "Noto Serif SC",
+    中宋: "Noto Serif SC",
     等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
   )
 } else {
@@ -16,45 +26,329 @@
     黑体: ((name: "Arial", covers: "latin-in-cjk"), "SimHei"),
     楷体: ((name: "Times New Roman", covers: "latin-in-cjk"), "KaiTi"),
     仿宋: ((name: "Times New Roman", covers: "latin-in-cjk"), "FangSong"),
+    中宋: if sztu-has-zhongsong {
+      ((name: "Times New Roman", covers: "latin-in-cjk"), "STZhongsong")
+    } else {
+      ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun")
+    },
     等宽: ((name: "Courier New", covers: "latin-in-cjk"), "SimHei"),
   )
 }
 
-#let (
-  twoside, doc, preface, mainmatter, appendix,
-  cover, decl-page, abstract, abstract-en, bilingual-bibliography,
-  outline-page, acknowledgement,
-) = documentclass(
-  doctype: "bachelor",
-  twoside: szu-twoside,
-  anonymous: szu-anonymous,
-  fonts: szu-fonts,
-  info: szu-info,
-  bibliography: if szu-has-bib { bibliography.with("sources.bib") } else { none },
-)
+#let fakebold(font: auto, size: auto, body) = {
+  set text(font: font) if font != auto
+  set text(size: size) if size != auto
+  set text(weight: "bold")
+  show regex("[\p{script=Han}！-･〇-〰—]+"): it => context text(
+    weight: "regular",
+    stroke: 0.02857em + text.fill,
+    it,
+  )
+  body
+}
 
-#let szu-mainmatter = mainmatter.with(
-  heading-font: (
-    szu-fonts.黑体,
-    szu-fonts.黑体,
-    szu-fonts.宋体,
-    szu-fonts.宋体,
-    szu-fonts.宋体,
-    szu-fonts.宋体,
-    szu-fonts.宋体,
-  ),
-)
+#let justify-label(s, width: 5em) = {
+  let parts = s.clusters()
+  box(width: width)[#parts.join(h(1fr))]
+}
 
-#let szu-manual-references(body) = [
-  #pagebreak()
-  #hide(heading(level: 1, outlined: true, "参考文献", numbering: none))
-  #v(-3em)
-  #set par(first-line-indent: 0pt)
-  #fakebold(font: szu-fonts.楷体, size: 字号.五号)[参考文献]
-  #set par(spacing: 1em, leading: 1em)
-  #set text(lang: "zh", font: szu-fonts.楷体, size: 字号.小五)
-  #body
+#let horizontalrule = line(length: 100%, stroke: 0.5pt)
+
+#set page(
+  paper: "a4",
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31mm, right: 31mm),
+  header: none,
+  footer: none,
+)
+#set text(font: sztu-fonts.宋体, size: 字号.小四, lang: "zh", region: "cn")
+#set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: true))
+#show strong: it => fakebold(it.body)
+#show raw.where(block: true): it => {
+  set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.6em)
+  set text(font: sztu-fonts.等宽, size: 10pt)
+  it
+}
+#show raw.where(block: false): set text(font: sztu-fonts.等宽)
+
+#let sztu-header = align(center)[
+  #text(font: sztu-fonts.宋体, size: 字号.小五)[深圳技术大学本科毕业论文—#sztu-info.title-single]
+  #v(-0.65em)
+  #line(length: 100%, stroke: 1pt)
 ]
 
-#show: doc
-#set text(font: szu-fonts.宋体)
+#let sztu-cover() = {
+  set page(header: none, footer: none)
+  set par(first-line-indent: 0pt, justify: false)
+  let val(k) = {
+    if sztu-anonymous and k in ("author", "student-id", "supervisor", "supervisor-title") {
+      ""
+    } else {
+      sztu-info.at(k, default: "")
+    }
+  }
+  let cover-row(label-text, key) = (
+    align(left)[#text(font: sztu-fonts.黑体, size: 字号.三号)[#justify-label(label-text, width: 5 * 字号.三号)]],
+    block(width: 14.5 * 字号.三号, stroke: (bottom: 0.8pt), inset: (bottom: 3pt))[
+      #align(center)[#fakebold(font: sztu-fonts.楷体, size: 字号.三号)[#val(key)]]
+    ],
+  )
+
+  v(0.2cm)
+  align(center)[#image("assets/school_title.pdf", width: 75%)]
+  v(0.2cm)
+  align(center)[#fakebold(font: sztu-fonts.宋体, size: 字号.二号)[本科毕业论文（设计）]]
+  v(2.0cm)
+
+  align(center)[
+    #grid(
+      columns: (auto, auto),
+      column-gutter: 0.5em,
+      align: (left + top, center + top),
+      [#v(0.25em)#fakebold(font: sztu-fonts.黑体, size: 字号.三号)[题目：]],
+      stack(
+        spacing: 0.55em,
+        ..sztu-info.title.map(line => block(
+          width: 15.6 * 字号.二号,
+          stroke: (bottom: 0.8pt),
+          inset: (bottom: 3pt),
+        )[
+          #align(center)[#fakebold(font: sztu-fonts.楷体, size: 字号.二号)[#line]]
+        ]),
+      ),
+    )
+  ]
+
+  v(2.6cm)
+  align(center)[
+    #grid(
+      columns: (5.2 * 字号.三号, 14.5 * 字号.三号),
+      column-gutter: 0.6em,
+      row-gutter: 0.9em,
+      align: (left + bottom, center + bottom),
+      ..cover-row("姓名", "author"),
+      ..cover-row("学院", "department"),
+      ..cover-row("专业", "major"),
+      ..cover-row("学号", "student-id"),
+      ..cover-row("指导教师", "supervisor"),
+      ..cover-row("职称", "supervisor-title"),
+      ..cover-row("提交日期", "submit-date"),
+    )
+  ]
+}
+
+#let sztu-declaration() = {
+  pagebreak()
+  set page(header: none, footer: none)
+  v(2.5cm)
+  align(center)[
+    #par(first-line-indent: 0pt)[
+      #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[深圳技术大学本科毕业论文（设计）诚信声明]
+    ]
+  ]
+  v(2.0cm)
+  {
+    set text(font: sztu-fonts.宋体, size: 字号.四号)
+    set par(justify: true, leading: 1.05em, spacing: 1.0em, first-line-indent: (amount: 2em, all: true))
+    [本人郑重声明：所呈交的毕业论文（设计），题目《#sztu-info.title-single》 是本人在指导教师的指导下，独立进行研究工作所取得的成果。对本文的研究做出重要贡献的个人和集体，均已在文中以明确方式注明。除此之外，本论文不包含任何其他个人或集体已经发表或撰写过的作品成果。本人完全意识到本声明的法律结果。]
+  }
+  v(4.0cm)
+  {
+    set text(font: sztu-fonts.宋体, size: 字号.四号)
+    set par(first-line-indent: 0pt, leading: 1.2em)
+    align(right)[
+      毕业论文（设计）作者签名：#h(6em) \
+      日期：#h(4em) 年 #h(2em) 月 #h(2em) 日
+    ]
+  }
+}
+
+#let sztu-toc() = {
+  pagebreak(weak: true)
+  set page(header: none, footer: none)
+  align(center)[
+    #par(first-line-indent: 0pt)[
+      #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[目#h(1em)录]
+    ]
+  ]
+  v(0.8cm)
+  set par(first-line-indent: 0pt, leading: 0.9em, spacing: 0.65em)
+  set outline.entry(fill: repeat([.], gap: 0.4em))
+  show outline.entry: it => block(above: 0.65em, below: 0pt)[
+    #text(font: sztu-fonts.宋体, size: 字号.四号, weight: "regular", it)
+  ]
+  outline(
+    title: none,
+    depth: 3,
+    indent: n => if n == 0 { 0em } else if n == 1 { 1.75em } else { 3.25em },
+  )
+}
+
+#let sztu-abstract-pages(body) = {
+  pagebreak(weak: true)
+  counter(page).update(1)
+  set page(
+    numbering: "I",
+    header: sztu-header,
+    footer: align(center)[#text(font: sztu-fonts.宋体, size: 字号.小五)[#context counter(page).display("I")]],
+  )
+  body
+}
+
+#let sztu-abstract-cn(keywords: (), body) = {
+  pagebreak(weak: true)
+  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘要]))
+  align(center)[
+    #par(first-line-indent: 0pt, leading: 0.9em)[
+      #fakebold(font: sztu-fonts.中宋, size: 字号.二号)[#sztu-info.title.join(linebreak())]
+    ]
+  ]
+  v(0.5cm)
+  {
+    set text(font: sztu-fonts.楷体, size: 字号.小四)
+    set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: false))
+    [#fakebold(font: sztu-fonts.楷体, size: 字号.四号)[【摘#h(1em)要】]#h(0.25em)#body]
+  }
+  v(0.5cm)
+  par(first-line-indent: 0pt, justify: false)[
+    #fakebold(font: sztu-fonts.楷体, size: 字号.四号)[【关键词】]#h(0.25em)#text(font: sztu-fonts.楷体, size: 字号.小四)[#keywords.join("；")]
+  ]
+}
+
+#let sztu-abstract-en(keywords: (), body) = {
+  pagebreak(weak: true)
+  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[Abstract]))
+  align(center)[
+    #par(first-line-indent: 0pt, leading: 0.9em)[
+      #text(font: sztu-fonts.宋体, size: 字号.二号, weight: "bold", lang: "en", hyphenate: false)[#sztu-info.title-en]
+    ]
+  ]
+  v(0.5cm)
+  {
+    set text(font: sztu-fonts.宋体, size: 字号.小四, lang: "en")
+    set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: false))
+    [#fakebold(font: sztu-fonts.宋体, size: 字号.四号)[【Abstract】 ]#body]
+  }
+  v(0.5cm)
+  par(first-line-indent: 0pt, justify: false)[
+    #fakebold(font: sztu-fonts.宋体, size: 字号.四号)[【Key words】 ]#text(font: sztu-fonts.宋体, size: 字号.小四, lang: "en")[#keywords.join("; ")]
+  ]
+}
+
+#let sztu-in-appendix = state("sztu-in-appendix", false)
+
+#let sztu-mainmatter(body) = {
+  pagebreak(weak: true)
+  counter(page).update(1)
+  counter(heading).update(0)
+  sztu-in-appendix.update(false)
+  set page(
+    numbering: "1",
+    header: sztu-header,
+    footer: align(center)[
+      #text(font: sztu-fonts.宋体, size: 字号.小五)[
+        #context [第 #counter(page).display("1") 页，共 #counter(page).final().first() 页]
+      ]
+    ],
+  )
+  set heading(numbering: "1.1")
+  show heading: set par(first-line-indent: 0pt)
+  show heading.where(level: 1): it => {
+    pagebreak(weak: true)
+    counter(figure.where(kind: image)).update(0)
+    counter(figure.where(kind: table)).update(0)
+    counter(math.equation).update(0)
+    block(above: 0.2em, below: 0.9em, width: 100%)[
+      #align(center)[
+        #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[
+          #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
+        ]
+      ]
+    ]
+  }
+  show heading.where(level: 2): it => block(above: 0.9em, below: 0.6em, width: 100%)[
+    #fakebold(font: sztu-fonts.黑体, size: 字号.三号)[
+      #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
+    ]
+  ]
+  show heading.where(level: 3): it => block(above: 0.7em, below: 0.45em, width: 100%)[
+    #fakebold(font: sztu-fonts.黑体, size: 字号.小三)[
+      #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
+    ]
+  ]
+
+  show figure: set par(first-line-indent: 0pt)
+  show figure.where(kind: image): set block(breakable: false)
+  show figure.where(kind: table): set block(breakable: true)
+  show figure.where(kind: table): set figure.caption(position: top)
+  show figure.where(kind: image): set figure.caption(position: bottom)
+  set figure(numbering: n => {
+    let app = sztu-in-appendix.get()
+    let chs = counter(heading).get()
+    let ch = if chs.len() > 0 { chs.first() } else { 0 }
+    let prefix = if app { "附录" + str(ch) } else { str(ch) }
+    prefix + "-" + str(n)
+  })
+  show figure.caption: it => context {
+    let app = sztu-in-appendix.get()
+    let chs = counter(heading).at(here())
+    let ch = if chs.len() > 0 { chs.first() } else { 0 }
+    let prefix = if app { "附录" + str(ch) } else { str(ch) }
+    let num = it.counter.display("1")
+    let lbl = if it.kind == table { "表" } else if it.kind == image { "图" } else { it.supplement }
+    align(center)[
+      #text(font: sztu-fonts.宋体, size: 字号.五号)[#lbl #(prefix + "-" + num)#h(1em)#it.body]
+    ]
+  }
+
+  set table(stroke: (x, y) => if y == 0 { (bottom: 0.6pt) }, inset: (x: 7pt, y: 4pt))
+  show table: set text(font: sztu-fonts.宋体, size: 字号.五号)
+  show table: set par(first-line-indent: 0pt, leading: 0.75em, spacing: 0.5em)
+  show table: it => block(stroke: (top: 1.1pt, bottom: 1.1pt), it)
+
+  set math.equation(numbering: n => {
+    let app = sztu-in-appendix.get()
+    let chs = counter(heading).get()
+    let ch = if chs.len() > 0 { chs.first() } else { 0 }
+    let prefix = if app { "附录" + str(ch) } else { str(ch) }
+    "(" + prefix + "." + str(n) + ")"
+  })
+
+  set list(indent: 1.5em, body-indent: 0.5em)
+  set enum(indent: 1.5em, body-indent: 0.5em)
+  show list: set par(first-line-indent: 0pt)
+  show enum: set par(first-line-indent: 0pt)
+  show quote: set par(first-line-indent: 0pt)
+
+  body
+}
+
+#let sztu-bibliography() = {
+  heading(level: 1, numbering: none, outlined: true)[参考文献]
+  set par(first-line-indent: 0pt, spacing: 0.8em, leading: 0.85em)
+  set text(font: sztu-fonts.楷体, size: 字号.五号)
+  bibliography("sources.bib", title: none, style: "gb-7714-2015-numeric")
+}
+
+#let sztu-manual-references(body) = {
+  heading(level: 1, numbering: none, outlined: true)[参考文献]
+  set par(first-line-indent: 0pt, spacing: 0.8em, leading: 0.85em)
+  set text(font: sztu-fonts.楷体, size: 字号.五号)
+  body
+}
+
+#let sztu-acknowledgement(body) = {
+  heading(level: 1, numbering: none, outlined: true)[致谢]
+  set text(font: sztu-fonts.宋体, size: 字号.小四)
+  set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: true))
+  body
+}
+
+#let sztu-appendix(body) = {
+  sztu-in-appendix.update(true)
+  counter(heading).update(0)
+  set heading(numbering: (..nums) => {
+    let a = nums.pos()
+    if a.len() == 1 { "附录" + str(a.first()) } else { "附录" + a.map(str).join(".") }
+  })
+  body
+}

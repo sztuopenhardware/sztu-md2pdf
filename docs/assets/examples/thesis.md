@@ -4,16 +4,12 @@ title:
   - 重复性分析
 title-en: Repeatability Analysis of Microstructure Displacement Measurement
 author: 张三
-author-en: Zhang San
 student-id: "2022000001"
-department: 机电与控制工程学院
-department-en: College of Mechatronics and Control Engineering
-major: 机械设计制造及其自动化
-major-en: Mechanical Engineering
+department: 中德智能制造学院
+major: 物联网工程
 supervisor:
   - 李四
-  - 教授
-supervisor-en: Prof. Li Si
+  - 助理教授
 submit-date: 2026-05-20
 ---
 
@@ -22,6 +18,12 @@ submit-date: 2026-05-20
 【摘要】本示例用一组说明性数据展示微米单位的处理方法，不作为真实实验结论。
 
 【关键词】 位移测量; 重复性; 微结构
+
+# Abstract
+
+【Abstract】This example illustrates the formatting of displacement measurements under the Shenzhen Technology University undergraduate thesis template.
+
+【Key words】 displacement；repeatability;microstructure
 
 # 测量方法
 
@@ -55,14 +57,8 @@ $$
 
 感谢参与本示例复核的同学。
 
-# Abstract
-
-【Abstract】This example illustrates the formatting of displacement measurements.
-
-【Key words】 displacement；repeatability;microstructure
-
 # 附录 实验原始数据
 
 ## 原始读数说明
 
-本附录用于验证深圳大学本科论文附录编号（如「附录 A」及「附录 A 原始读数说明」）的自动排版效果。
+本附录用于验证深圳技术大学本科论文附录编号（如「附录1」及「附录1.1 原始读数说明」）的自动排版效果。

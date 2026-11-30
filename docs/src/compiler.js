@@ -14,7 +14,7 @@ export const SCHOOL_FONT_FAMILIES = [
 ];
 
 let wasmModulePromise = null;
-let packagesPromise = null;
+let schoolTitlePdfPromise = null;
 let openFontsPromise = null;
 let layoutTypPromise = null;
 let rulesPromise = null;
@@ -71,23 +71,11 @@ async function getLayoutTyp() {
   return layoutTypPromise;
 }
 
-async function getPackagesMap() {
-  if (!packagesPromise) {
-    packagesPromise = (async () => {
-      const mResp = await fetch("./packages/manifest.json");
-      if (!mResp.ok) throw new Error("无法加载 Typst 包清单");
-      const keys = await mResp.json();
-      const map = new Map();
-      await Promise.all(
-        keys.map(async (key) => {
-          const bytes = await fetchBytes(`./packages/${key}.tar.gz`);
-          map.set(key, bytes);
-        })
-      );
-      return map;
-    })();
+async function getSchoolTitlePdf() {
+  if (!schoolTitlePdfPromise) {
+    schoolTitlePdfPromise = fetchBytes("./assets/school_title.pdf");
   }
-  return packagesPromise;
+  return schoolTitlePdfPromise;
 }
 
 async function getOpenFonts() {
@@ -102,42 +90,11 @@ async function getOpenFonts() {
   return openFontsPromise;
 }
 
-class LocalPackageRegistry {
-  constructor(am, packagesMap) {
-    this.am = am;
-    this.packagesMap = packagesMap;
-    this.cache = new Map();
-  }
-
-  resolve(spec, context) {
-    if (spec.namespace !== "preview") return undefined;
-    const key = `${spec.name}-${spec.version}`;
-    if (this.cache.has(key)) return this.cache.get(key)();
-    const data = this.packagesMap.get(key);
-    if (!data) return undefined;
-    const previewDir = `/@memory/packages/${spec.namespace}/${spec.name}/${spec.version}`;
-    const entries = [];
-    context.untar(data, (path, fileData, mtime) => {
-      const clean = String(path).replace(/^\.\//, "");
-      entries.push([`${previewDir}/${clean}`, fileData, new Date(mtime || 0)]);
-    });
-    const writeFn = () => {
-      for (const [p, d, m] of entries) {
-        this.am.insertFile(p, d, m);
-      }
-      return previewDir;
-    };
-    this.cache.set(key, writeFn);
-    return writeFn();
-  }
-}
-
 async function getCompiler(mode, schoolFontBuffers) {
   const {
     createTypstCompiler,
     MemoryAccessModel,
     withAccessModel,
-    withPackageRegistry,
     loadFonts,
   } = getTypstModule();
 
@@ -159,10 +116,9 @@ async function getCompiler(mode, schoolFontBuffers) {
     return compilerCache.get(cacheKey);
   }
 
-  const [wasmModule, packagesMap] = await Promise.all([getWasmModule(), getPackagesMap()]);
+  const wasmModule = await getWasmModule();
   const am = new MemoryAccessModel();
   am.isFile = (path) => am.mData.has(path);
-  const registry = new LocalPackageRegistry(am, packagesMap);
 
   const compiler = createTypstCompiler();
   await compiler.init({
@@ -170,7 +126,6 @@ async function getCompiler(mode, schoolFontBuffers) {
     beforeBuild: [
       loadFonts(fontBuffers, { assets: false }),
       withAccessModel(am),
-      withPackageRegistry(registry),
     ],
   });
 
@@ -182,11 +137,18 @@ export function supportsLocalFontsApi() {
   return typeof window !== "undefined" && typeof window.queryLocalFonts === "function";
 }
 
+function bufferContainsZhongsong(bytes) {
+  const textLatin = new TextDecoder("latin1").decode(bytes);
+  if (textLatin.includes("STZhongsong")) return true;
+  const target = "STZhongsong".split("").join("\0");
+  return textLatin.includes(target);
+}
+
 export async function loadLocalSystemFonts() {
   if (!supportsLocalFontsApi()) {
     throw new Error("当前浏览器不支持 Local Font Access API，请使用「导入字体文件」或切换「阅读稿」。");
   }
-  const wanted = new Set(SCHOOL_FONT_FAMILIES);
+  const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong"]);
   const localFonts = await window.queryLocalFonts();
   const foundFamilies = new Set();
   const buffers = [];
@@ -200,6 +162,7 @@ export async function loadLocalSystemFonts() {
   return {
     foundFamilies: [...foundFamilies],
     missingFamilies,
+    hasZhongsong: foundFamilies.has("STZhongsong"),
     buffers,
   };
 }
@@ -207,14 +170,19 @@ export async function loadLocalSystemFonts() {
 export async function loadManualFontFiles(fileList) {
   const buffers = [];
   const names = [];
+  let hasZhongsong = false;
   for (const f of fileList) {
     if (!/\.(ttf|otf|ttc)$/i.test(f.name)) {
       throw new Error("仅支持 .ttf / .otf / .ttc 字体文件：" + f.name);
     }
-    buffers.push(new Uint8Array(await f.arrayBuffer()));
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (/zhongsong|hwzs/i.test(f.name) || bufferContainsZhongsong(bytes)) {
+      hasZhongsong = true;
+    }
+    buffers.push(bytes);
     names.push(f.name);
   }
-  return { names, buffers };
+  return { names, buffers, hasZhongsong };
 }
 
 function formatDiag(d) {
@@ -224,7 +192,7 @@ function formatDiag(d) {
   return `${sev}${loc ? ` (${loc})` : ""}: ${d.message || JSON.stringify(d)}`;
 }
 
-export async function buildPdf({ source, mode, attachments, schoolFontBuffers, onEvent }) {
+export async function buildPdf({ source, mode, attachments, schoolFontBuffers, hasZhongsong = false, onEvent }) {
   const started = performance.now();
   const events = [];
   const emit = (stage, msg) => {
@@ -263,12 +231,13 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, o
     throw err;
   }
 
-  emit("4/6", "解析全文、核对本地附件并按 modern-szu-thesis 组装排版源");
+  emit("4/6", "解析全文、核对本地附件并按 SZTU 本科模板组装排版源");
   const layoutTyp = await getLayoutTyp();
   const frontAtt = attachments.find((a) => a.ext === "pdf") || null;
   const { mainTyp, usedAssets, bibAtt, extraIssues } = buildTypstDocument({
     source: fixed,
     reading: mode === "reading",
+    hasZhongsong: mode === "school" && hasZhongsong,
     attachments,
     layoutTyp,
     hasFrontPdf: Boolean(frontAtt),
@@ -277,10 +246,14 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, o
     remaining.push({ rule, line: null, before: msg, after: null, level: "review" });
   }
 
-  emit("5/6", "Typst WASM 引擎编译 PDF（首次需加载字体与内置包）");
+  emit("5/6", "Typst WASM 引擎编译 PDF（首次需加载字体与封面资源）");
   const compiler = await getCompiler(mode, schoolFontBuffers);
   compiler.resetShadow();
   compiler.addSource("/main.typ", mainTyp);
+  if (!frontAtt) {
+    const titleBytes = await getSchoolTitlePdf();
+    compiler.mapShadow("/assets/school_title.pdf", titleBytes);
+  }
   for (const [assetKey, att] of usedAssets.entries()) {
     compiler.mapShadow(`/assets/${assetKey}`, att.bytes);
   }
@@ -335,7 +308,7 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, o
     remaining.push({
       rule: "COVER",
       line: null,
-      before: "已由模板自动生成深圳大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。",
+      before: "已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。",
       after: null,
       level: "review",
     });

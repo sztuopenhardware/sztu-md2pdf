@@ -2,16 +2,12 @@
 title: 引文链路测试
 title-en: Citation Pipeline Test
 author: 张三
-author-en: Zhang San
 student-id: "2022000002"
-department: 机电与控制工程学院
-department-en: College of Mechatronics and Control Engineering
-major: 机械设计制造及其自动化
-major-en: Mechanical Engineering
+department: 大数据与互联网学院
+major: 物联网工程
 supervisor:
   - 李四
-  - 教授
-supervisor-en: Prof. Li Si
+  - 助理教授
 submit-date: 2026-05-20
 ---
 

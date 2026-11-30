@@ -1,5 +1,5 @@
 """Sync and bundle self-hosted static assets into docs/ for GitHub Pages WASM deployment."""
-import json, shutil, tarfile, time, urllib.request
+import json, shutil, time, urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -50,6 +50,7 @@ def main():
     assets_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(APP / "layout.typ", assets_dir / "layout.typ")
     shutil.copy2(APP / "rules.json", assets_dir / "rules.json")
+    shutil.copy2(APP / "assets" / "school_title.pdf", assets_dir / "school_title.pdf")
 
     examples_out = assets_dir / "examples"
     examples_out.mkdir(parents=True, exist_ok=True)
@@ -64,23 +65,10 @@ def main():
     for fn, url in FONT_DOWNLOADS.items():
         download_file(url, fonts_dir / fn)
 
-    # 3. Pack vendored Typst packages -> docs/packages/<name>-<version>.tar.gz
-    pkg_out = DOCS / "packages"
-    pkg_out.mkdir(parents=True, exist_ok=True)
-    manifest = []
-    preview_root = APP / "packages" / "preview"
-    for pkg_dir in sorted(p for p in preview_root.iterdir() if p.is_dir()):
-        for ver_dir in sorted(v for v in pkg_dir.iterdir() if v.is_dir()):
-            key = f"{pkg_dir.name}-{ver_dir.name}"
-            manifest.append(key)
-            tgz = pkg_out / f"{key}.tar.gz"
-            with tarfile.open(tgz, "w:gz") as tf:
-                for f in sorted(ver_dir.rglob("*")):
-                    if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc":
-                        rel = f.relative_to(ver_dir).as_posix()
-                        tf.add(f, arcname=rel)
-            print(f"Packed {tgz.relative_to(BASE)} ({tgz.stat().st_size} bytes)")
-    (pkg_out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # 3. Clean stale Typst packages directory if present (pure Typst needs zero packages)
+    stale_pkg_out = DOCS / "packages"
+    if stale_pkg_out.exists():
+        shutil.rmtree(stale_pkg_out)
 
     # 4. Download pinned browser vendor files + KaTeX woff2 fonts
     vendor_dir = DOCS / "vendor"

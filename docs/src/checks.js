@@ -119,8 +119,8 @@ export function examine(source) {
       const title = (tokens[j + 1]?.content || "").trim();
       const n = parseInt(t.tag.slice(1), 10);
       const prevLevel = levels.length ? levels[levels.length - 1] : 0;
-      if (n > 4 || n > prevLevel + 1) {
-        issue("HEAD", i + 1, "请确认标题层级：" + title, null, "error");
+      if (n > 3 || n > prevLevel + 1) {
+        issue("HEAD", i + 1, "请确认标题层级（SZTU 模板最多支持三级标题）：" + title, null, "error");
       }
       levels.push(n);
       if (n === 1) {
@@ -211,16 +211,16 @@ export function examine(source) {
     }
   }
 
-  const szuRank = { zh: 0, body: 1, ref: 2, ack: 3, en: 4, appendix: 5 };
-  const tradRank = { zh: 0, en: 1, body: 2, ref: 3, ack: 4, appendix: 5 };
+  const sztuRank = { zh: 0, en: 1, body: 2, ref: 3, ack: 4, appendix: 5 };
+  const altRank = { zh: 0, body: 1, ref: 2, ack: 3, en: 4, appendix: 5 };
   const isSorted = (arr) => arr.every((v, idx) => idx === 0 || arr[idx - 1] <= v);
-  const szuOk = isSorted(seen.map((s) => szuRank[s]));
-  const tradOk = isSorted(seen.map((s) => tradRank[s]));
+  const sztuOk = isSorted(seen.map((s) => sztuRank[s]));
+  const altOk = isSorted(seen.map((s) => altRank[s]));
 
-  if (!(szuOk || tradOk)) {
-    issue("CHECK", null, "本模板需要按中文摘要、正文章、参考文献、致谢、Abstract、附录排列（也兼容前置 Abstract）。", null, "error");
-  } else if (tradOk && !szuOk && seen.includes("en")) {
-    issue("CHECK", null, "检测到英文摘要位于正文之前；导出深圳大学本科 PDF 时将按模板规范置于致谢之后。");
+  if (!(sztuOk || altOk)) {
+    issue("CHECK", null, "本模板需要按中文摘要、Abstract、正文章、参考文献、致谢、附录排列（也兼容后置 Abstract）。", null, "error");
+  } else if (altOk && !sztuOk && seen.includes("en")) {
+    issue("CHECK", null, "检测到英文摘要位于致谢之后；导出深圳技术大学本科 PDF 时将按模板规范置于中文摘要之后、正文之前。");
   }
 
   return [lines.join(""), issues];

@@ -8,7 +8,7 @@ files.extend(base/"app"/n for n in ("bootstrap.py","server.py","workflow.py","ch
 files.extend(base/"app/web"/n for n in ("index.html","style.css","app.js"))
 files.extend(base/"app/fonts"/n for n in ("NotoSerifSC.ttf","OFL.txt"))
 files.extend(base/"app/examples"/n for n in ("thesis.md","references.bib","citation-test.md"))
-files.extend(f for f in (base/"app/packages").rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix!=".pyc")
+files.append(base/"app/assets/school_title.pdf")
 files.append(base/"qa/browser_test.py")
 if not args.source:
     assert (base/"runtime/python.exe").is_file()
