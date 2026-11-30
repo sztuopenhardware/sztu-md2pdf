@@ -103,13 +103,13 @@ def format_sztu_date(val):
     val = val.strip()
     if not val:
         today = datetime.date.today()
-        return f"{today.year} 年 {today.month} 月 {today.day} 日"
+        return f"{today.year}年{today.month}月{today.day}日"
     m = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", val)
     if m:
         y, mo, d = map(int, m.groups())
         try:
             datetime.date(y, mo, d)
-            return f"{y} 年 {mo} 月 {d} 日"
+            return f"{y}年{mo}月{d}日"
         except ValueError:
             pass
     return val
@@ -433,6 +433,7 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
         missing = sorted(required - families)
         if missing: raise ValueError("缺少字体（可用 --font-dir）：" + ", ".join(missing))
         has_zhongsong = (not reading) and ("STZhongsong" in families)
+        has_calibri = (not reading) and ("Calibri" in families)
 
         if not front:
             banner = ASSETS_DIR / "school_title.pdf"
@@ -445,6 +446,7 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
         preamble = "\n".join([
             f"#let sztu-reading = {'true' if reading else 'false'}",
             f"#let sztu-has-zhongsong = {'true' if has_zhongsong else 'false'}",
+            f"#let sztu-has-calibri = {'true' if has_calibri else 'false'}",
             f"#let sztu-anonymous = {'true' if sztu_meta['anonymous'] else 'false'}",
             f"#let sztu-has-bib = {'true' if bib_path else 'false'}",
             f"#let sztu-info = {sztu_meta['info_typ']}",

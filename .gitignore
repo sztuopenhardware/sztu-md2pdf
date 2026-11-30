@@ -1,5 +1,6 @@
 runtime/
 test/
+template/
 __pycache__/
 *.pyc
 .venv/

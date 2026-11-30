@@ -1,4 +1,4 @@
-import json, tempfile, unittest, contextlib, io
+import json, re, tempfile, unittest, contextlib, io
 from pathlib import Path
 from checks import examine
 from workflow import run, BASE, PROFILE
@@ -58,7 +58,7 @@ class Flow(unittest.TestCase):
             full_text = "\n".join(pages)
             self.assertIn("深圳技术大学", pages[0])
             self.assertIn("本科毕业论文（设计）", pages[0])
-            self.assertIn("2026 年 5 月 20 日", pages[0])
+            self.assertIn("2026年5月20日", re.sub(r"\s+", "", pages[0]))
             self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[1])
             self.assertIn("目", pages[2])
             self.assertIn("I", pages[3])
@@ -157,6 +157,37 @@ class Flow(unittest.TestCase):
             self.assertTrue(zh_idx < en_idx < body_idx < ref_idx)
             targets = self._link_targets(reader, body_idx)
             self.assertEqual(targets.count(ref_idx), 5)
+
+    def test_long_single_line_cover_title(self):
+        md = (
+            "---\n"
+            "title: 基于FPGA的信号发生与测量装置的设计与实现\n"
+            "author: 陈尚耀\n"
+            "department: 中德智能制造学院\n"
+            "major: 电子科学与技术\n"
+            'student-id: "202200102135"\n'
+            "supervisor: [陈宇龙, 助理教授]\n"
+            "submit-date: 2026-05-30\n"
+            "---\n\n"
+            "# 摘要\n\n"
+            "【摘要】测试长题目封面折行与日期排版。\n\n"
+            "【关键词】 封面; 版式\n\n"
+            "# 绪论\n\n"
+            "正文。\n"
+        )
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            tmp = Path(t)
+            src = tmp / "long_cover.md"
+            src.write_text(md, encoding="utf8")
+            out = tmp / "out"
+            rep = run(src, out)
+            self.assertEqual(rep["typesetter_warnings"], [])
+            pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
+            self.assertEqual(len(pages), 5)
+            p0 = re.sub(r"\s+", "", pages[0])
+            self.assertIn("基于FPGA的信号发生与测量装置的设计与实现", p0)
+            self.assertIn("2026年5月30日", p0)
+            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[1])
 
     def test_handled_failures(self):
         cases = [("# A\n\n### C", "行号"), ("# 引用\n\n如 [@no]。", "--bib"), ("# 图\n\n![遗失](img.png)", "本地图片")]

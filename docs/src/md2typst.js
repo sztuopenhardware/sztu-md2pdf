@@ -166,14 +166,14 @@ function formatSztuDate(val) {
   const s = String(val || "").trim();
   if (!s) {
     const now = new Date();
-    return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日`;
+    return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
   }
   const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
   if (m) {
     const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
     const dt = new Date(Date.UTC(y, mo - 1, d));
     if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
-      return `${y} 年 ${mo} 月 ${d} 日`;
+      return `${y}年${mo}月${d}日`;
     }
   }
   return s;
@@ -750,7 +750,7 @@ function stripLeadingLabel(inlineContent, regex) {
   return inlineContent.slice(m[0].length);
 }
 
-export function buildTypstDocument({ source, reading, hasZhongsong = false, attachments, layoutTyp, hasFrontPdf }) {
+export function buildTypstDocument({ source, reading, hasZhongsong = false, hasCalibri = false, attachments, layoutTyp, hasFrontPdf }) {
   const { meta, body } = parseFrontmatter(source);
   if ("chapters" in meta) {
     throw new Error("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。");
@@ -1014,6 +1014,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, atta
   const preamble = [
     `#let sztu-reading = ${reading ? "true" : "false"}`,
     `#let sztu-has-zhongsong = ${!reading && hasZhongsong ? "true" : "false"}`,
+    `#let sztu-has-calibri = ${!reading && hasCalibri ? "true" : "false"}`,
     `#let sztu-anonymous = ${sztuMeta.anonymous ? "true" : "false"}`,
     `#let sztu-has-bib = ${bibAtt ? "true" : "false"}`,
     `#let sztu-info = ${sztuMeta.infoTyp}`,

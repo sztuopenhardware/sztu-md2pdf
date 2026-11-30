@@ -9,7 +9,7 @@
       "id": "COVER",
       "page": "前置",
       "mode": "排版+复核",
-      "rule": "默认根据 YAML 元数据（title、author、department、major、student-id、supervisor、supervisor-title、submit-date）自动生成深圳技术大学本科封面（含校名横幅）；上传外部纵向 A4 PDF 时将直接替代前置页。"
+      "rule": "默认按「封面模板.docx」版式与 YAML 元数据（title、author、department、major、student-id、supervisor、supervisor-title、submit-date）自动生成深圳技术大学本科封面（109.27mm 校名横幅、1.5pt 字距、行内紧贴下划线题目、固定 12mm 行高信息表、0.5pt 细底线及 YYYY年M月D日 日期）；上传外部纵向 A4 PDF 时将直接替代前置页。"
     },
     {
       "id": "DECL",

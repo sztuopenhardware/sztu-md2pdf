@@ -137,10 +137,10 @@ export function supportsLocalFontsApi() {
   return typeof window !== "undefined" && typeof window.queryLocalFonts === "function";
 }
 
-function bufferContainsZhongsong(bytes) {
+function bufferContainsFamily(bytes, family) {
   const textLatin = new TextDecoder("latin1").decode(bytes);
-  if (textLatin.includes("STZhongsong")) return true;
-  const target = "STZhongsong".split("").join("\0");
+  if (textLatin.includes(family)) return true;
+  const target = family.split("").join("\0");
   return textLatin.includes(target);
 }
 
@@ -148,7 +148,7 @@ export async function loadLocalSystemFonts() {
   if (!supportsLocalFontsApi()) {
     throw new Error("当前浏览器不支持 Local Font Access API，请使用「导入字体文件」或切换「阅读稿」。");
   }
-  const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong"]);
+  const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong", "Calibri"]);
   const localFonts = await window.queryLocalFonts();
   const foundFamilies = new Set();
   const buffers = [];
@@ -163,6 +163,7 @@ export async function loadLocalSystemFonts() {
     foundFamilies: [...foundFamilies],
     missingFamilies,
     hasZhongsong: foundFamilies.has("STZhongsong"),
+    hasCalibri: foundFamilies.has("Calibri"),
     buffers,
   };
 }
@@ -171,18 +172,22 @@ export async function loadManualFontFiles(fileList) {
   const buffers = [];
   const names = [];
   let hasZhongsong = false;
+  let hasCalibri = false;
   for (const f of fileList) {
     if (!/\.(ttf|otf|ttc)$/i.test(f.name)) {
       throw new Error("仅支持 .ttf / .otf / .ttc 字体文件：" + f.name);
     }
     const bytes = new Uint8Array(await f.arrayBuffer());
-    if (/zhongsong|hwzs/i.test(f.name) || bufferContainsZhongsong(bytes)) {
+    if (/zhongsong|hwzs/i.test(f.name) || bufferContainsFamily(bytes, "STZhongsong")) {
       hasZhongsong = true;
+    }
+    if (/calibri/i.test(f.name) || bufferContainsFamily(bytes, "Calibri")) {
+      hasCalibri = true;
     }
     buffers.push(bytes);
     names.push(f.name);
   }
-  return { names, buffers, hasZhongsong };
+  return { names, buffers, hasZhongsong, hasCalibri };
 }
 
 function formatDiag(d) {
@@ -192,7 +197,7 @@ function formatDiag(d) {
   return `${sev}${loc ? ` (${loc})` : ""}: ${d.message || JSON.stringify(d)}`;
 }
 
-export async function buildPdf({ source, mode, attachments, schoolFontBuffers, hasZhongsong = false, onEvent }) {
+export async function buildPdf({ source, mode, attachments, schoolFontBuffers, hasZhongsong = false, hasCalibri = false, onEvent }) {
   const started = performance.now();
   const events = [];
   const emit = (stage, msg) => {
@@ -238,6 +243,7 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
     source: fixed,
     reading: mode === "reading",
     hasZhongsong: mode === "school" && hasZhongsong,
+    hasCalibri: mode === "school" && hasCalibri,
     attachments,
     layoutTyp,
     hasFrontPdf: Boolean(frontAtt),

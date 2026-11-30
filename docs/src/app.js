@@ -29,6 +29,7 @@ let lastUndo = null;
 let schoolFontBuffers = [];
 let schoolFontLabel = "";
 let schoolHasZhongsong = false;
+let schoolHasCalibri = false;
 
 const safe = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({
@@ -337,6 +338,7 @@ async function build() {
       attachments: [...files.values()],
       schoolFontBuffers,
       hasZhongsong: schoolHasZhongsong,
+      hasCalibri: schoolHasCalibri,
       onEvent: (msg) => {
         if (v !== rev) return;
         $("log").textContent += msg + "\n";
@@ -415,6 +417,7 @@ $("fontFiles").onchange = async (e) => {
     if (res.buffers.length) {
       schoolFontBuffers = res.buffers;
       schoolHasZhongsong = Boolean(res.hasZhongsong);
+      schoolHasCalibri = Boolean(res.hasCalibri);
       schoolFontLabel = `${res.names.length} 个文件`;
       setFont();
       note(`已导入字体文件：${res.names.join("、")}`);
@@ -438,6 +441,7 @@ action("authLocalFonts", async () => {
   if (!res.buffers.length) throw new Error("未读取到所需学校字体，请尝试「导入字体文件」或切换「阅读稿」。");
   schoolFontBuffers = res.buffers;
   schoolHasZhongsong = Boolean(res.hasZhongsong);
+  schoolHasCalibri = Boolean(res.hasCalibri);
   schoolFontLabel = res.foundFamilies.join("、");
   setFont();
   if (res.missingFamilies.length) {

@@ -16,6 +16,7 @@
     宋体: "Noto Serif SC",
     黑体: "Noto Serif SC",
     楷体: "Noto Serif SC",
+    封面楷体: "Noto Serif SC",
     仿宋: "Noto Serif SC",
     中宋: "Noto Serif SC",
     等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
@@ -25,6 +26,11 @@
     宋体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun"),
     黑体: ((name: "Arial", covers: "latin-in-cjk"), "SimHei"),
     楷体: ((name: "Times New Roman", covers: "latin-in-cjk"), "KaiTi"),
+    封面楷体: if sztu-has-calibri {
+      ((name: "Calibri", covers: "latin-in-cjk"), "KaiTi")
+    } else {
+      ((name: "Times New Roman", covers: "latin-in-cjk"), "KaiTi")
+    },
     仿宋: ((name: "Times New Roman", covers: "latin-in-cjk"), "FangSong"),
     中宋: if sztu-has-zhongsong {
       ((name: "Times New Roman", covers: "latin-in-cjk"), "STZhongsong")
@@ -76,54 +82,53 @@
   #line(length: 100%, stroke: 1pt)
 ]
 
-#let sztu-cover() = {
-  set page(header: none, footer: none)
-  set par(first-line-indent: 0pt, justify: false)
-  let val(k) = {
+#let sztu-cover() = page(
+  paper: "a4",
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+  header: none,
+  footer: none,
+)[
+  #set par(first-line-indent: 0pt, justify: false)
+  #let val(k) = {
     if sztu-anonymous and k in ("author", "student-id", "supervisor", "supervisor-title") {
       ""
     } else {
       sztu-info.at(k, default: "")
     }
   }
-  let cover-row(label-text, key) = (
-    align(left)[#text(font: sztu-fonts.黑体, size: 字号.三号)[#justify-label(label-text, width: 5 * 字号.三号)]],
-    block(width: 14.5 * 字号.三号, stroke: (bottom: 0.8pt), inset: (bottom: 3pt))[
-      #align(center)[#fakebold(font: sztu-fonts.楷体, size: 字号.三号)[#val(key)]]
+  #let cover-row(label-text, key) = (
+    align(left + bottom)[
+      #pad(x: 1.9mm, bottom: 2.5pt)[
+        #text(font: sztu-fonts.黑体, size: 字号.三号, tracking: 1.5pt)[
+          #justify-label(label-text, width: 29.78mm)
+        ]
+      ]
+    ],
+    box(width: 84.54mm, height: 12mm, stroke: (bottom: 0.5pt))[
+      #align(center + bottom)[
+        #pad(x: 1.9mm, bottom: 2.5pt)[
+          #text(tracking: 1.5pt)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.三号)[#val(key)]]
+        ]
+      ]
     ],
   )
 
-  v(0.2cm)
-  align(center)[#image("assets/school_title.pdf", width: 75%)]
-  v(0.2cm)
-  align(center)[#fakebold(font: sztu-fonts.宋体, size: 字号.二号)[本科毕业论文（设计）]]
-  v(2.0cm)
+  #align(center)[#image("assets/school_title.pdf", width: 109.27mm)]
+  #v(15.6pt)
+  #align(center)[#fakebold(font: sztu-fonts.宋体, size: 字号.二号)[本科毕业论文（设计）]]
+  #v(31mm)
 
-  align(center)[
-    #grid(
-      columns: (auto, auto),
-      column-gutter: 0.5em,
-      align: (left + top, center + top),
-      [#v(0.25em)#fakebold(font: sztu-fonts.黑体, size: 字号.三号)[题目：]],
-      stack(
-        spacing: 0.55em,
-        ..sztu-info.title.map(line => block(
-          width: 15.6 * 字号.二号,
-          stroke: (bottom: 0.8pt),
-          inset: (bottom: 3pt),
-        )[
-          #align(center)[#fakebold(font: sztu-fonts.楷体, size: 字号.二号)[#line]]
-        ]),
-      ),
-    )
+  #align(center)[
+    #set par(leading: 0.95em)
+    #set text(tracking: 1.5pt)
+    #fakebold(font: sztu-fonts.黑体, size: 字号.三号)[题目]#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[：]#underline(offset: 3.5pt, stroke: 0.8pt, evade: false)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[#sztu-info.title.join(linebreak())]]
   ]
 
-  v(2.6cm)
-  align(center)[
+  #v(1fr)
+  #align(center)[
     #grid(
-      columns: (5.2 * 字号.三号, 14.5 * 字号.三号),
-      column-gutter: 0.6em,
-      row-gutter: 0.9em,
+      columns: (33.58mm, 84.54mm),
+      rows: 12mm,
       align: (left + bottom, center + bottom),
       ..cover-row("姓名", "author"),
       ..cover-row("学院", "department"),
@@ -134,10 +139,11 @@
       ..cover-row("提交日期", "submit-date"),
     )
   ]
-}
+  #v(24mm)
+]
 
 #let sztu-declaration() = {
-  pagebreak()
+  pagebreak(weak: true)
   set page(header: none, footer: none)
   v(2.5cm)
   align(center)[
