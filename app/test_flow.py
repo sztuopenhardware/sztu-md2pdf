@@ -52,19 +52,28 @@ class Flow(unittest.TestCase):
             self.assertEqual(src.read_bytes(), data)
             self.assertEqual(rep["typesetter_warnings"], [])
             self.assertTrue(rep["pdf"]["auto_front"])
-            pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
-            self.assertEqual(len(pages), 9)
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            self.assertEqual(len(pages), 12)
             self.assertEqual(len(rep["events"]), 7)
             full_text = "\n".join(pages)
             self.assertIn("深圳技术大学", pages[0])
             self.assertIn("本科毕业论文（设计）", pages[0])
             self.assertIn("2026年5月20日", re.sub(r"\s+", "", pages[0]))
-            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[1])
-            self.assertIn("目", pages[2])
-            self.assertIn("I", pages[3])
-            self.assertIn("II", pages[4])
-            self.assertIn("深圳技术大学本科毕业论文—微结构位移测量的重复性分析", pages[5])
-            self.assertIn("第 1 页，共", pages[5])
+            self.assertEqual(pages[1].strip(), "")
+            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[2])
+            self.assertEqual(pages[3].strip(), "")
+            self.assertIn("目", pages[4])
+            self.assertIn("1.", pages[4])
+            self.assertEqual(pages[5].strip(), "")
+            self.assertIn("I", pages[6])
+            self.assertIn("II", pages[7])
+            self.assertIn("深圳技术大学本科毕业论文—微结构位移测量的重复性分析", pages[8])
+            self.assertIn("第 1 页，共", pages[8])
+            toc_targets = self._link_targets(reader, 4)
+            self.assertIn(6, toc_targets)
+            self.assertIn(7, toc_targets)
+            self.assertIn(8, toc_targets)
             self.assertIn("表 1", full_text)
             self.assertIn("(1.1)", full_text)
             self.assertIn("附录 1", full_text)
@@ -77,7 +86,7 @@ class Flow(unittest.TestCase):
             rep = run(BASE / "examples/thesis.md", out, reading=True)
             self.assertEqual(rep["font_mode"], "reading-not-for-submission")
             self.assertEqual(rep["typesetter_warnings"], [])
-            self.assertEqual(len(PdfReader(out / "thesis.pdf").pages), 9)
+            self.assertEqual(len(PdfReader(out / "thesis.pdf").pages), 12)
 
     def test_front_override(self):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
@@ -89,12 +98,16 @@ class Flow(unittest.TestCase):
             self.assertFalse(rep["pdf"]["auto_front"])
             self.assertEqual(rep["pdf"]["front_pages"], 1)
             pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
-            self.assertEqual(len(pages), 8)
+            self.assertEqual(len(pages), 9)
             self.assertIn("CUSTOM_FRONT_PAGE", pages[0])
+            self.assertIn("目", pages[1])
+            self.assertEqual(pages[2].strip(), "")
+            self.assertIn("I", pages[3])
             self.assertNotIn("诚信声明", "\n".join(pages))
 
     def _link_targets(self, reader, page_idx):
         targets = []
+        named = reader.named_destinations
         for a in reader.pages[page_idx].get("/Annots") or []:
             obj = a.get_object()
             if obj.get("/Subtype") != "/Link":
@@ -102,11 +115,15 @@ class Flow(unittest.TestCase):
             dest = obj.get("/Dest") or (obj.get("/A") and obj["/A"].get_object().get("/D"))
             if hasattr(dest, "get_object"):
                 dest = dest.get_object()
-            if isinstance(dest, list) and dest:
+            if isinstance(dest, str) and dest in named and hasattr(named[dest], "page"):
+                ref_obj = named[dest].page.get_object()
+            elif isinstance(dest, list) and dest and hasattr(dest[0], "get_object"):
                 ref_obj = dest[0].get_object()
-                t_idx = next((i for i, pg in enumerate(reader.pages) if pg.get_object() == ref_obj), None)
-                if t_idx is not None:
-                    targets.append(t_idx)
+            else:
+                continue
+            t_idx = next((i for i, pg in enumerate(reader.pages) if pg.get_object() == ref_obj), None)
+            if t_idx is not None:
+                targets.append(t_idx)
         return targets
 
     def test_bibliography(self):
@@ -183,11 +200,63 @@ class Flow(unittest.TestCase):
             rep = run(src, out)
             self.assertEqual(rep["typesetter_warnings"], [])
             pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
-            self.assertEqual(len(pages), 5)
+            self.assertEqual(len(pages), 8)
             p0 = re.sub(r"\s+", "", pages[0])
             self.assertIn("基于FPGA的信号发生与测量装置的设计与实现", p0)
             self.assertIn("2026年5月30日", p0)
-            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[1])
+            self.assertEqual(pages[1].strip(), "")
+            self.assertIn("深圳技术大学本科毕业论文（设计）诚信声明", pages[2])
+            self.assertEqual(pages[3].strip(), "")
+            self.assertIn("目", pages[4])
+            self.assertEqual(pages[5].strip(), "")
+            self.assertIn("I", pages[6])
+
+    def test_toc_even_pages_no_trailing_blank(self):
+        parts = [
+            "---",
+            "title: 偶数页目录无补白测试",
+            "---",
+            "",
+            "# 摘要",
+            "",
+            "【摘要】测试摘要。",
+            "",
+            "【关键词】 目录; 偶数页",
+            "",
+            "# Abstract",
+            "",
+            "【Abstract】Test.",
+            "",
+            "【Key words】 toc; even",
+            "",
+        ]
+        chap_names = ["绪论", "相关理论基础", "系统硬件设计", "系统软件设计"]
+        for ch, cname in enumerate(chap_names, 1):
+            parts.append(f"# {cname}\n\n正文内容。\n")
+            for sec in range(1, 4):
+                parts.append(f"## 核心模块分析 {ch}-{sec}\n\n小节内容。\n")
+                for sub in range(1, 3):
+                    parts.append(f"### 实现细节 {ch}-{sec}-{sub}\n\n细节。\n")
+        md = "\n".join(parts)
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            tmp = Path(t)
+            src = tmp / "even_toc.md"
+            src.write_text(md, encoding="utf8")
+            out = tmp / "out"
+            rep = run(src, out, reading=True)
+            self.assertEqual(rep["typesetter_warnings"], [])
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            self.assertEqual(pages[1].strip(), "")
+            self.assertIn("诚信声明", pages[2])
+            self.assertEqual(pages[3].strip(), "")
+            self.assertIn("目", pages[4])
+            self.assertIn("绪论", pages[4])
+            self.assertIn("4.3.2 实现细节 4-3-2", pages[5])
+            self.assertIn("测试摘要", pages[6])
+            self.assertIn("I", pages[6])
+            self.assertTrue(len(self._link_targets(reader, 4)) > 0)
+            self.assertTrue(len(self._link_targets(reader, 5)) > 0)
 
     def test_handled_failures(self):
         cases = [("# A\n\n### C", "行号"), ("# 引用\n\n如 [@no]。", "--bib"), ("# 图\n\n![遗失](img.png)", "本地图片")]

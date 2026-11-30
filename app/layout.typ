@@ -82,111 +82,162 @@
   #line(length: 100%, stroke: 1pt)
 ]
 
-#let sztu-cover() = page(
+#let sztu-in-appendix = state("sztu-in-appendix", false)
+
+#let sztu-blank-page() = page(
   paper: "a4",
-  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31mm, right: 31mm),
   header: none,
   footer: none,
-)[
-  #set par(first-line-indent: 0pt, justify: false)
-  #let val(k) = {
-    if sztu-anonymous and k in ("author", "student-id", "supervisor", "supervisor-title") {
-      ""
-    } else {
-      sztu-info.at(k, default: "")
+)[]
+
+#let sztu-cover() = {
+  page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+    header: none,
+    footer: none,
+  )[
+    #set par(first-line-indent: 0pt, justify: false)
+    #let val(k) = {
+      if sztu-anonymous and k in ("author", "student-id", "supervisor", "supervisor-title") {
+        ""
+      } else {
+        sztu-info.at(k, default: "")
+      }
     }
-  }
-  #let cover-row(label-text, key) = (
-    align(left + bottom)[
-      #pad(x: 1.9mm, bottom: 2.5pt)[
-        #text(font: sztu-fonts.黑体, size: 字号.三号, tracking: 1.5pt)[
-          #justify-label(label-text, width: 29.78mm)
-        ]
-      ]
-    ],
-    box(width: 84.54mm, height: 12mm, stroke: (bottom: 0.5pt))[
-      #align(center + bottom)[
+    #let cover-row(label-text, key) = (
+      align(left + bottom)[
         #pad(x: 1.9mm, bottom: 2.5pt)[
-          #text(tracking: 1.5pt)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.三号)[#val(key)]]
+          #text(font: sztu-fonts.黑体, size: 字号.三号, tracking: 1.5pt)[
+            #justify-label(label-text, width: 29.78mm)
+          ]
         ]
-      ]
-    ],
-  )
-
-  #align(center)[#image("assets/school_title.pdf", width: 109.27mm)]
-  #v(15.6pt)
-  #align(center)[#fakebold(font: sztu-fonts.宋体, size: 字号.二号)[本科毕业论文（设计）]]
-  #v(31mm)
-
-  #align(center)[
-    #set par(leading: 0.95em)
-    #set text(tracking: 1.5pt)
-    #fakebold(font: sztu-fonts.黑体, size: 字号.三号)[题目]#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[：]#underline(offset: 3.5pt, stroke: 0.8pt, evade: false)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[#sztu-info.title.join(linebreak())]]
-  ]
-
-  #v(1fr)
-  #align(center)[
-    #grid(
-      columns: (33.58mm, 84.54mm),
-      rows: 12mm,
-      align: (left + bottom, center + bottom),
-      ..cover-row("姓名", "author"),
-      ..cover-row("学院", "department"),
-      ..cover-row("专业", "major"),
-      ..cover-row("学号", "student-id"),
-      ..cover-row("指导教师", "supervisor"),
-      ..cover-row("职称", "supervisor-title"),
-      ..cover-row("提交日期", "submit-date"),
+      ],
+      box(width: 84.54mm, height: 12mm, stroke: (bottom: 0.5pt))[
+        #align(center + bottom)[
+          #pad(x: 1.9mm, bottom: 2.5pt)[
+            #text(tracking: 1.5pt)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.三号)[#val(key)]]
+          ]
+        ]
+      ],
     )
+
+    #align(center)[#image("assets/school_title.pdf", width: 109.27mm)]
+    #v(15.6pt)
+    #align(center)[#fakebold(font: sztu-fonts.宋体, size: 字号.二号)[本科毕业论文（设计）]]
+    #v(31mm)
+
+    #align(center)[
+      #set par(leading: 0.95em)
+      #set text(tracking: 1.5pt)
+      #fakebold(font: sztu-fonts.黑体, size: 字号.三号)[题目]#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[：]#underline(offset: 3.5pt, stroke: 0.8pt, evade: false)[#fakebold(font: sztu-fonts.封面楷体, size: 字号.二号)[#sztu-info.title.join(linebreak())]]
+    ]
+
+    #v(1fr)
+    #align(center)[
+      #grid(
+        columns: (33.58mm, 84.54mm),
+        rows: 12mm,
+        align: (left + bottom, center + bottom),
+        ..cover-row("姓名", "author"),
+        ..cover-row("学院", "department"),
+        ..cover-row("专业", "major"),
+        ..cover-row("学号", "student-id"),
+        ..cover-row("指导教师", "supervisor"),
+        ..cover-row("职称", "supervisor-title"),
+        ..cover-row("提交日期", "submit-date"),
+      )
+    ]
+    #v(24mm)
   ]
-  #v(24mm)
-]
+  sztu-blank-page()
+}
 
 #let sztu-declaration() = {
-  pagebreak(weak: true)
-  set page(header: none, footer: none)
-  v(2.5cm)
-  align(center)[
-    #par(first-line-indent: 0pt)[
-      #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[深圳技术大学本科毕业论文（设计）诚信声明]
+  page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31mm, right: 31mm),
+    header: none,
+    footer: none,
+  )[
+    #v(2.5cm)
+    #align(center)[
+      #par(first-line-indent: 0pt)[
+        #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[深圳技术大学本科毕业论文（设计）诚信声明]
+      ]
     ]
+    #v(2.0cm)
+    #{
+      set text(font: sztu-fonts.宋体, size: 字号.四号)
+      set par(justify: true, leading: 1.05em, spacing: 1.0em, first-line-indent: (amount: 2em, all: true))
+      [本人郑重声明：所呈交的毕业论文（设计），题目《#sztu-info.title-single》 是本人在指导教师的指导下，独立进行研究工作所取得的成果。对本文的研究做出重要贡献的个人和集体，均已在文中以明确方式注明。除此之外，本论文不包含任何其他个人或集体已经发表或撰写过的作品成果。本人完全意识到本声明的法律结果。]
+    }
+    #v(4.0cm)
+    #{
+      set text(font: sztu-fonts.宋体, size: 字号.四号)
+      set par(first-line-indent: 0pt, leading: 1.2em)
+      align(right)[
+        毕业论文（设计）作者签名：#h(6em) \
+        日期：#h(4em) 年 #h(2em) 月 #h(2em) 日
+      ]
+    }
   ]
-  v(2.0cm)
-  {
-    set text(font: sztu-fonts.宋体, size: 字号.四号)
-    set par(justify: true, leading: 1.05em, spacing: 1.0em, first-line-indent: (amount: 2em, all: true))
-    [本人郑重声明：所呈交的毕业论文（设计），题目《#sztu-info.title-single》 是本人在指导教师的指导下，独立进行研究工作所取得的成果。对本文的研究做出重要贡献的个人和集体，均已在文中以明确方式注明。除此之外，本论文不包含任何其他个人或集体已经发表或撰写过的作品成果。本人完全意识到本声明的法律结果。]
-  }
-  v(4.0cm)
-  {
-    set text(font: sztu-fonts.宋体, size: 字号.四号)
-    set par(first-line-indent: 0pt, leading: 1.2em)
-    align(right)[
-      毕业论文（设计）作者签名：#h(6em) \
-      日期：#h(4em) 年 #h(2em) 月 #h(2em) 日
-    ]
-  }
+  sztu-blank-page()
 }
 
 #let sztu-toc() = {
+  set page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+    header: none,
+    footer: none,
+  )
   pagebreak(weak: true)
-  set page(header: none, footer: none)
-  align(center)[
-    #par(first-line-indent: 0pt)[
-      #fakebold(font: sztu-fonts.黑体, size: 字号.小二)[目#h(1em)录]
+  block(above: 0pt, below: 15.6pt, inset: (top: 12pt), width: 100%)[
+    #place(top + left)[#metadata("toc-start") <sztu-toc-start>]
+    #align(center)[
+      #par(first-line-indent: 0pt)[
+        #fakebold(font: sztu-fonts.黑体, size: 字号.三号)[目#h(0.8em)录]
+      ]
     ]
   ]
-  v(0.8cm)
-  set par(first-line-indent: 0pt, leading: 0.9em, spacing: 0.65em)
-  set outline.entry(fill: repeat([.], gap: 0.4em))
-  show outline.entry: it => block(above: 0.65em, below: 0pt)[
-    #text(font: sztu-fonts.宋体, size: 字号.四号, weight: "regular", it)
-  ]
-  outline(
-    title: none,
-    depth: 3,
-    indent: n => if n == 0 { 0em } else if n == 1 { 1.75em } else { 3.25em },
-  )
+  set par(first-line-indent: 0pt, leading: 0.9em, spacing: 0pt)
+  show outline.entry: it => {
+    let loc = it.element.location()
+    let in-app = sztu-in-appendix.at(loc)
+    let indent-len = if it.level == 1 { 0pt } else if it.level == 2 { 21pt } else { 42pt }
+    let pfx = if it.element.numbering != none {
+      if it.level == 1 and not in-app {
+        [#it.prefix(). ]
+      } else {
+        [#it.prefix() ]
+      }
+    } else {
+      []
+    }
+    block(
+      above: 0pt,
+      below: 0pt,
+      inset: (left: indent-len, top: 0.32em, bottom: 0.32em),
+      width: 100%,
+      breakable: false,
+    )[
+      #place(top + left)[#metadata("toc-item") <sztu-toc-item>]
+      #set text(font: sztu-fonts.宋体, size: 字号.四号, weight: "regular")
+      #link(loc)[#pfx#it.body()#h(0.25em)#box(width: 1fr, repeat(gap: 0.16em)[.])#h(0.2em)#it.page()]
+    ]
+  }
+  outline(title: none, depth: 3)
+  context {
+    let start-pg = query(<sztu-toc-start>).first().location().page()
+    let items = query(<sztu-toc-item>)
+    let end-pg = if items.len() > 0 { items.last().location().page() } else { start-pg }
+    let toc-pages = end-pg - start-pg + 1
+    if calc.rem(toc-pages, 2) == 1 {
+      sztu-blank-page()
+    }
+  }
 }
 
 #let sztu-abstract-pages(body) = {
@@ -202,7 +253,7 @@
 
 #let sztu-abstract-cn(keywords: (), body) = {
   pagebreak(weak: true)
-  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘要]))
+  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘#h(0.6em)要]))
   align(center)[
     #par(first-line-indent: 0pt, leading: 0.9em)[
       #fakebold(font: sztu-fonts.中宋, size: 字号.二号)[#sztu-info.title.join(linebreak())]
@@ -239,8 +290,6 @@
     #fakebold(font: sztu-fonts.宋体, size: 字号.四号)[【Key words】 ]#text(font: sztu-fonts.宋体, size: 字号.小四, lang: "en")[#keywords.join("; ")]
   ]
 }
-
-#let sztu-in-appendix = state("sztu-in-appendix", false)
 
 #let sztu-mainmatter(body) = {
   pagebreak(weak: true)
@@ -343,7 +392,7 @@
 }
 
 #let sztu-acknowledgement(body) = {
-  heading(level: 1, numbering: none, outlined: true)[致谢]
+  heading(level: 1, numbering: none, outlined: true)[致#h(0.6em)谢]
   set text(font: sztu-fonts.宋体, size: 字号.小四)
   set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: true))
   body

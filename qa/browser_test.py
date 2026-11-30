@@ -25,7 +25,7 @@ with sync_playwright() as pw:
         page.locator("#mode").select_option(mode)
         with page.expect_download(timeout=45000) as dl:page.locator("#build").click()
         dl.value.save_as(out/(mode+".pdf"));assert (out/(mode+".pdf")).read_bytes().startswith(b"%PDF-")
-        assert "9 页" in page.locator("#resultTitle").inner_text()
+        assert "12 页" in page.locator("#resultTitle").inner_text()
     page.screenshot(path=str(out/"desktop.png"),full_page=True)
     page.locator("#source").fill("# 绪论\n\n### 跳级\n")
     page.locator("#build").click();page.get_by_text("未生成 PDF",exact=True).wait_for()
