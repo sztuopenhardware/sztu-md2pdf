@@ -288,59 +288,70 @@
       #text(font: tb-fonts.黑体, size: 字号.小四)[题目名称：#tb-info.at("title-single", default: "")]
     ]
 
-    #let row1 = [
-      #par(first-line-indent: 0pt)[
-        #text(font: tb-fonts.黑体, size: 字号.小四)[一、毕业论文(设计)基本内容与要求：]
-      ]
-      #if has-content {
-        set text(font: tb-fonts.宋体, size: 字号.小四)
-        set par(justify: true, leading: 0.85em, spacing: 0.55em, first-line-indent: (amount: 2em, all: true))
-        set list(indent: 2em, body-indent: 0.4em)
-        set enum(indent: 2em, body-indent: 0.4em)
-        show list: set par(first-line-indent: 0pt)
-        show enum: set par(first-line-indent: 0pt)
-        show quote: set par(first-line-indent: 0pt)
-        show figure: set par(first-line-indent: 0pt)
-        show table: it => {
-          set text(font: tb-fonts.宋体, size: 字号.五号)
-          set par(first-line-indent: 0pt, leading: 0.75em, spacing: 0.5em)
-          it
+    #let tb-section-head(title) = block(
+      above: 0pt,
+      below: 6.60pt,
+      sticky: true,
+      par(first-line-indent: 0pt, leading: 3.60pt, spacing: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[#title]
+      ],
+    )
+
+    #let row1 = {
+      set text(font: tb-fonts.宋体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+      set par(justify: true, leading: 3.60pt, spacing: 6.60pt, first-line-indent: 0pt)
+      [
+        #tb-section-head[一、毕业论文(设计)基本内容与要求：]
+        #if has-content {
+          set par(justify: true, leading: 3.60pt, spacing: 6.60pt, first-line-indent: (amount: 2em, all: true))
+          set list(indent: 2em, body-indent: 0.4em, spacing: 3.60pt)
+          set enum(indent: 2em, body-indent: 0.4em, spacing: 3.60pt)
+          show list: set par(first-line-indent: 0pt)
+          show enum: set par(first-line-indent: 0pt)
+          show quote: set par(first-line-indent: 0pt)
+          show figure: set par(first-line-indent: 0pt)
+          show table: it => {
+            set text(font: tb-fonts.宋体, size: 字号.五号, top-edge: "ascender", bottom-edge: "descender")
+            set par(first-line-indent: 0pt, leading: 0.75em, spacing: 0.5em)
+            it
+          }
+          content
+        } else {
+          v(55mm)
         }
-        content
-      } else {
-        v(55mm)
-      }
-    ]
-
-    #let row2 = [
-      #par(first-line-indent: 0pt)[
-        #text(font: tb-fonts.黑体, size: 字号.小四)[二、进度安排：]
       ]
-      #if has-schedule {
-        set text(font: tb-fonts.宋体, size: 字号.小四)
-        set par(justify: true, leading: 0.85em, spacing: 0.45em, first-line-indent: 0pt)
-        set list(indent: 0pt, body-indent: 0.35em)
-        set enum(indent: 0pt, body-indent: 0.35em)
-        schedule
-      } else {
-        v(45mm)
-      }
-    ]
+    }
 
-    #let row3 = [
-      #par(first-line-indent: 0pt)[
-        #text(font: tb-fonts.黑体, size: 字号.小四)[三、需收集的资料和指导性参考文献：]
+    #let row2 = {
+      set text(font: tb-fonts.宋体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+      set par(justify: true, leading: 3.60pt, spacing: 3.60pt, first-line-indent: 0pt)
+      [
+        #tb-section-head[二、进度安排：]
+        #if has-schedule {
+          set list(indent: 0pt, body-indent: 0.35em, spacing: 3.60pt)
+          set enum(indent: 0pt, body-indent: 0.35em, spacing: 3.60pt)
+          schedule
+        } else {
+          v(45mm)
+        }
       ]
-      #if has-references {
-        set text(font: tb-fonts.宋体, size: 字号.小四)
-        set par(justify: true, leading: 0.85em, spacing: 0.45em, first-line-indent: 0pt)
-        set list(indent: 0pt, body-indent: 0.35em)
-        set enum(indent: 0pt, body-indent: 0.35em)
-        references
-      } else {
-        v(45mm)
-      }
-    ]
+    }
+
+    #let row3 = {
+      set text(font: tb-fonts.宋体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+      set par(justify: true, leading: 3.60pt, spacing: 3.60pt, first-line-indent: 0pt)
+      [
+        #tb-section-head[三、需收集的资料和指导性参考文献：]
+        #if has-references {
+          set list(indent: 0pt, body-indent: 0.35em, spacing: 3.60pt)
+          set enum(indent: 0pt, body-indent: 0.35em, spacing: 3.60pt)
+          references
+        } else {
+          v(45mm)
+        }
+        #v(1fr)
+      ]
+    }
 
     #let r4-text(y, dx, body) = place(
       top + left,

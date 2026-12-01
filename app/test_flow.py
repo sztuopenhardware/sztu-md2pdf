@@ -483,5 +483,103 @@ class Flow(unittest.TestCase):
                 for x in xs_item[1:]:
                     self.assertAlmostEqual(x, xs_item[0], delta=0.25)
 
+    def _extract_hlines_topdown(self, page):
+        h = float(page.mediabox.height)
+        raw = page.get_contents().get_data().decode("latin1", errors="ignore")
+        stack = [(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)]
+
+        def mul(m1, m2):
+            a1, b1, c1, d1, e1, f1 = m1
+            a2, b2, c2, d2, e2, f2 = m2
+            return (
+                a1 * a2 + c1 * b2, b1 * a2 + d1 * b2,
+                a1 * c2 + c1 * d2, b1 * c2 + d1 * d2,
+                a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1,
+            )
+
+        def apply(m, x, y):
+            a, b, c, d, e, f = m
+            return a * x + c * y + e, b * x + d * y + f
+
+        tokens = re.findall(r"[\d.\-]+|[a-zA-Z*']+|\S", raw)
+        nums, pts, hlines = [], [], []
+        for tok in tokens:
+            if re.match(r"^-?\d+(?:\.\d+)?$", tok):
+                nums.append(float(tok))
+            else:
+                if tok == "q":
+                    stack.append(stack[-1])
+                elif tok == "Q" and len(stack) > 1:
+                    stack.pop()
+                elif tok == "cm" and len(nums) >= 6:
+                    stack[-1] = mul(stack[-1], tuple(nums[-6:]))
+                elif tok == "m" and len(nums) >= 2:
+                    pts = [apply(stack[-1], nums[-2], nums[-1])]
+                elif tok == "l" and len(nums) >= 2 and pts:
+                    p2 = apply(stack[-1], nums[-2], nums[-1])
+                    p1 = pts[-1]
+                    pts.append(p2)
+                    if abs(p1[1] - p2[1]) < 0.2 and abs(p1[0] - p2[0]) > 200.0:
+                        hlines.append(round(h - p1[1], 2))
+                nums.clear()
+        return sorted(set(hlines))
+
+    def test_taskbook_rows123_pitch_and_bottom_alignment(self):
+        for reading in (False, True):
+            with self.subTest(reading=reading, case="filled"), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/taskbook.md", out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                self.assertEqual(len(reader.pages), 5)
+
+                h3 = self._extract_hlines_topdown(reader.pages[2])
+                h4 = self._extract_hlines_topdown(reader.pages[3])
+                self.assertAlmostEqual(h3[-1], 769.89, delta=0.25)
+                self.assertLessEqual(abs(h4[-1] - h3[-1]), 0.25)
+
+                p3 = self._extract_page_lines(reader.pages[2])
+                p4 = self._extract_page_lines(reader.pages[3])
+                txt3 = ["".join(r[3] for r in ln) for ln in p3]
+                txt4 = ["".join(r[3] for r in ln) for ln in p4]
+
+                idx_r1 = next(i for i, s in enumerate(txt3) if "一、毕业论文" in s)
+                self.assertAlmostEqual(p3[idx_r1 + 1][0][0] - p3[idx_r1][0][0], 18.60, delta=0.25)
+                for i in range(idx_r1 + 1, len(p3) - 1):
+                    dy = p3[i + 1][0][0] - p3[i][0][0]
+                    self.assertTrue(
+                        abs(dy - 15.60) <= 0.25 or abs(dy - 18.60) <= 0.25,
+                        f"Unexpected P3 dy={dy:.2f} between {txt3[i]!r} and {txt3[i+1]!r}",
+                    )
+                self.assertTrue(any(abs((p3[i + 1][0][0] - p3[i][0][0]) - 15.60) <= 0.25 for i in range(idx_r1 + 1, len(p3) - 1)))
+
+                idx_r2 = next(i for i, s in enumerate(txt4) if "二、进度安排" in s)
+                idx_r3 = next(i for i, s in enumerate(txt4) if "三、需收集的资料" in s)
+                for i in range(0, idx_r2 - 1):
+                    dy = p4[i + 1][0][0] - p4[i][0][0]
+                    self.assertAlmostEqual(dy, 15.60, delta=0.25)
+
+                self.assertAlmostEqual(p4[idx_r2 + 1][0][0] - p4[idx_r2][0][0], 18.60, delta=0.25)
+                for i in range(idx_r2 + 1, idx_r3 - 1):
+                    dy = p4[i + 1][0][0] - p4[i][0][0]
+                    self.assertAlmostEqual(dy, 15.60, delta=0.25)
+
+                self.assertAlmostEqual(p4[idx_r3 + 1][0][0] - p4[idx_r3][0][0], 18.60, delta=0.25)
+                for i in range(idx_r3 + 1, len(p4) - 1):
+                    dy = p4[i + 1][0][0] - p4[i][0][0]
+                    self.assertAlmostEqual(dy, 15.60, delta=0.25)
+
+            with self.subTest(reading=reading, case="blank"), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                tmp = Path(t)
+                src = tmp / "blank.md"
+                src.write_text("---\ntitle: 空白模板验证\n---\n", encoding="utf8")
+                out = tmp / "out"
+                rep = run(src, out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                self.assertEqual(len(reader.pages), 4)
+                h3 = self._extract_hlines_topdown(reader.pages[2])
+                self.assertAlmostEqual(h3[-1], 769.89, delta=0.25)
+
 if __name__ == "__main__":
     unittest.main()
