@@ -1,4 +1,4 @@
-import json, re, tempfile, unittest, contextlib, io
+import json, math, re, tempfile, unittest, contextlib, io
 from pathlib import Path
 from checks import examine
 from workflow import run, BASE, PROFILE
@@ -580,6 +580,88 @@ class Flow(unittest.TestCase):
                 self.assertEqual(len(reader.pages), 4)
                 h3 = self._extract_hlines_topdown(reader.pages[2])
                 self.assertAlmostEqual(h3[-1], 769.89, delta=0.25)
+
+    def _extract_horizontal_strokes(self, page, min_len=5.0):
+        h = float(page.mediabox.height)
+        raw = page.get_contents().get_data().decode("latin1", errors="ignore")
+        stack = [(1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0)]
+
+        def mul(m1, m2):
+            a1, b1, c1, d1, e1, f1, lw = m1
+            a2, b2, c2, d2, e2, f2 = m2
+            return (
+                a1 * a2 + c1 * b2, b1 * a2 + d1 * b2,
+                a1 * c2 + c1 * d2, b1 * c2 + d1 * d2,
+                a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1,
+                lw,
+            )
+
+        def apply(m, x, y):
+            a, b, c, d, e, f, _ = m
+            return a * x + c * y + e, b * x + d * y + f
+
+        tokens = re.findall(r"[\d.\-]+|[a-zA-Z*']+|\S", raw)
+        nums, pts, cur_lines, cur_rects, out = [], [], [], [], []
+        for tok in tokens:
+            if re.match(r"^-?\d+(?:\.\d+)?$", tok):
+                nums.append(float(tok))
+            else:
+                if tok == "q":
+                    stack.append(stack[-1])
+                elif tok == "Q" and len(stack) > 1:
+                    stack.pop()
+                elif tok == "cm" and len(nums) >= 6:
+                    stack[-1] = mul(stack[-1], tuple(nums[-6:]))
+                elif tok == "w" and len(nums) >= 1:
+                    st = stack[-1]
+                    stack[-1] = (st[0], st[1], st[2], st[3], st[4], st[5], nums[-1])
+                elif tok == "m" and len(nums) >= 2:
+                    pts = [apply(stack[-1], nums[-2], nums[-1])]
+                elif tok == "l" and len(nums) >= 2 and pts:
+                    p2 = apply(stack[-1], nums[-2], nums[-1])
+                    cur_lines.append((pts[-1], p2))
+                    pts.append(p2)
+                elif tok == "re" and len(nums) >= 4:
+                    x, y, w, hh = nums[-4:]
+                    p1 = apply(stack[-1], x, y)
+                    p2 = apply(stack[-1], x + w, y + hh)
+                    cur_rects.append((min(p1[0], p2[0]), max(p1[0], p2[0]), min(h - p1[1], h - p2[1]), max(h - p1[1], h - p2[1])))
+                elif tok in ("S", "s", "B", "B*", "b", "b*"):
+                    st = stack[-1]
+                    eff_lw = st[6] * math.hypot(st[1], st[3])
+                    for p1, p2 in cur_lines:
+                        if abs(p1[1] - p2[1]) < 0.2 and abs(p1[0] - p2[0]) >= min_len:
+                            out.append((round(h - p1[1], 2), round(abs(p1[0] - p2[0]), 2), round(eff_lw, 3)))
+                    for x1, x2, y1, y2 in cur_rects:
+                        if (x2 - x1) >= min_len:
+                            out.append((round(y1, 2), round(x2 - x1, 2), round(eff_lw, 3)))
+                            out.append((round(y2, 2), round(x2 - x1, 2), round(eff_lw, 3)))
+                    pts, cur_lines, cur_rects = [], [], []
+                elif tok in ("f", "F", "f*", "n", "W", "W*"):
+                    pts, cur_lines, cur_rects = [], [], []
+                nums.clear()
+        return out
+
+    def test_taskbook_stroke_widths(self):
+        for reading in (False, True):
+            with self.subTest(reading=reading), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/taskbook.md", out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                self.assertEqual(len(reader.pages), 5)
+
+                p1_strokes = self._extract_horizontal_strokes(reader.pages[0], min_len=100.0)
+                self.assertEqual(len(p1_strokes), 8)
+                for y, ln, lw in p1_strokes:
+                    self.assertAlmostEqual(lw, 0.72, delta=0.02, msg=f"P1 stroke y={y} len={ln} lw={lw}")
+
+                for p_idx in (2, 3, 4):
+                    strokes = self._extract_horizontal_strokes(reader.pages[p_idx], min_len=5.0)
+                    self.assertGreater(len(strokes), 0)
+                    for y, ln, lw in strokes:
+                        self.assertAlmostEqual(lw, 0.50, delta=0.02, msg=f"P{p_idx+1} stroke y={y} len={ln} lw={lw}")
+                self.assertGreaterEqual(len(self._extract_horizontal_strokes(reader.pages[4], min_len=5.0)), 10)
 
 if __name__ == "__main__":
     unittest.main()

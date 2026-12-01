@@ -72,7 +72,7 @@
   #place(top + left, dy: -0.72em, box(
     width: 0.82em,
     height: 0.82em,
-    stroke: 0.55pt + black,
+    stroke: 0.5pt + black,
   )[
     #if checked {
       place(top + left, line(start: (18%, 52%), end: (42%, 78%), stroke: 0.9pt + black))
@@ -87,7 +87,7 @@
   box(
     width: width,
     height: h-val,
-    stroke: (bottom: 0.6pt + black),
+    stroke: (bottom: 0.5pt + black),
   )[
     #layout(bounds => {
       let max-w = bounds.width - 3mm
@@ -420,11 +420,11 @@
         r4-text(y2, 123.7pt)[国家级#tb-checkbox(source == "国家级")]
         r4-text(y2, 181.3pt)[省部级#tb-checkbox(source == "省部级")]
         r4-text(y2, 244.2pt)[其他：]
-        place(top + left, dx: 275.9pt, dy: y2 + 1.92pt, line(length: 78.5pt, stroke: 0.48pt + black))
+        place(top + left, dx: 275.9pt, dy: y2 + 1.92pt, line(length: 78.5pt, stroke: 0.5pt + black))
         r4-uline-val(tb-info.at("research-other", default: ""), y2, 276.9pt, 77.5pt, size: 字号.五号, min-size: 8pt, align-mode: left)
 
         r4-text(y3, 65.8pt)[项目编号：]
-        place(top + left, dx: 118.4pt, dy: y3 + 1.92pt, line(length: 236.0pt, stroke: 0.48pt + black))
+        place(top + left, dx: 118.4pt, dy: y3 + 1.92pt, line(length: 236.0pt, stroke: 0.5pt + black))
         r4-uline-val(tb-info.at("project-id", default: ""), y3, 119.4pt, 235.0pt, size: 字号.五号, min-size: 8pt, align-mode: left)
 
         r4-text(y4, 52.8pt)[2.]
@@ -443,7 +443,7 @@
         #set par(leading: 0pt, spacing: 0pt, first-line-indent: 0pt, justify: false)
         #text(font: tb-fonts.黑体, size: 字号.小四)[指导教师签名：]
       ]
-      #place(top + right, dy: y8 + 2.40pt, line(length: 85.04pt, stroke: 0.72pt + black))
+      #place(top + right, dy: y8 + 2.40pt, line(length: 85.04pt, stroke: 0.5pt + black))
       #{
         let sign = str(tb-info.at("supervisor-sign", default: ""))
         if sign != "" {
