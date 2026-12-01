@@ -306,7 +306,6 @@ def extract_taskbook_info(meta):
         "title": title_lines,
         "title-single": title_single,
         "year": meta_str(meta, "year", "cohort", "graduation-year", "grade"),
-        "code": meta_str(meta, "code", "doc-id", "task-id"),
         "department": meta_str(meta, "department", "college"),
         "major": meta_str(meta, "major", "priormajor"),
         "class-name": meta_str(meta, "class", "class-name", "class_name"),

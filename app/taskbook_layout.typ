@@ -173,7 +173,7 @@
   )[
     #set par(first-line-indent: 0pt, justify: false)
     #tb-at-baseline(92.66pt)[
-      #text(font: tb-fonts.宋体, size: 字号.四号)[编号(学号)：#tb-info.at("code", default: "")]
+      #text(font: tb-fonts.宋体, size: 字号.四号)[编号(学号)：#tb-info.at("student-id", default: "")]
     ]
     #tb-at-baseline(205.51pt)[
       #align(center)[#tb-fakebold(font: tb-fonts.行楷, size: 字号.大号)[深圳技术大学]]

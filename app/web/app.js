@@ -49,7 +49,7 @@ function renderTaskbookCard(m){
   return '<div class="tb-meta-card"><div class="tb-meta-head">任务书封面与选题信息预览</div><div class="tb-meta-grid">'
     +'<div class="tb-meta-full"><strong>题目：</strong>'+val(m["title-single"])+'</div>'
     +'<div><strong>届次：</strong>'+val(m.year?m.year+" 届":"")+'</div>'
-    +'<div><strong>编号(学号)：</strong>'+val(m.code)+'</div>'
+    +'<div><strong>编号(学号)：</strong>'+val(m["student-id"])+'</div>'
     +'<div><strong>学院：</strong>'+val(m.department)+'</div>'
     +'<div><strong>专业：</strong>'+val(m.major)+'</div>'
     +'<div><strong>班级：</strong>'+val(m["class-name"])+'</div>'

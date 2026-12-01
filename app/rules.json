@@ -137,7 +137,7 @@
       "id": "TB-COVER",
       "page": "第 1 页",
       "mode": "排版+复核",
-      "rule": "按「1 任务书.doc」版式与 YAML 元数据（title、year、department、major、class、student-id、author、supervisor，及可选 code）生成封面：左上角编号(学号)、华文行楷「深圳技术大学」（缺失时降级楷体）、黑体「本科毕业论文(设计)任务书」及届次、双行全宽下划线题目与三行两列信息栏。"
+      "rule": "按「1 任务书.doc」版式与 YAML 元数据（title、year、department、major、class、student-id、author、supervisor）生成封面：左上角编号(学号)自动填入 student-id，居中华文行楷「深圳技术大学」（缺失时降级楷体）、黑体「本科毕业论文(设计)任务书」及届次、双行全宽下划线题目与三行两列信息栏。"
     },
     {
       "id": "TB-NOTICE",

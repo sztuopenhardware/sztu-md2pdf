@@ -225,7 +225,6 @@ export function extractTaskbookInfo(meta) {
     title: titleLines,
     "title-single": titleSingle,
     year: metaStr(meta, "year", "cohort", "graduation-year", "grade"),
-    code: metaStr(meta, "code", "doc-id", "task-id"),
     department: metaStr(meta, "department", "college"),
     major: metaStr(meta, "major", "priormajor"),
     "class-name": metaStr(meta, "class", "class-name", "class_name"),

@@ -328,7 +328,6 @@ class Flow(unittest.TestCase):
             "---\n"
             "title: 科研项目测试任务书\n"
             "year: 2026\n"
-            "code: \"202300109999\"\n"
             "department: 集成电路与光电芯片学院\n"
             "major: 微电子科学与工程\n"
             "class: 微电子1班\n"
@@ -407,6 +406,12 @@ class Flow(unittest.TestCase):
                 self.assertEqual(len(p1_lines), len(expected_p1))
                 for ln, exp_top in zip(p1_lines, expected_p1):
                     self.assertAlmostEqual(ln[0][0], exp_top, delta=0.5)
+                row1_norm = re.sub(r"\s+", "", "".join(r[3] for r in p1_lines[0]))
+                self.assertEqual(row1_norm, "编号(学号)：202300102047")
+                for r in p1_lines[0]:
+                    self.assertAlmostEqual(r[2], 14.0, delta=0.1)
+                row7_norm = re.sub(r"\s+", "", "".join(r[3] for r in p1_lines[6]))
+                self.assertIn("202300102047", row7_norm)
                 dept_line = "".join(r[3] for r in p1_lines[5])
                 self.assertIn("中德智能制造学院", re.sub(r"\s+", "", dept_line))
                 for r in p1_lines[5]:
