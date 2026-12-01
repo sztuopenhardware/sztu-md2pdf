@@ -1,7 +1,7 @@
 import "../vendor/typst-main.bundle.js";
 import { PDFDocument } from "../vendor/pdf-lib.esm.min.js";
-import { examine } from "./checks.js";
-import { buildTaskbookTypstDocument, buildTypstDocument } from "./md2typst.js";
+import { examine } from "./checks.js?v=f0dfdabd";
+import { buildTaskbookTypstDocument, buildTypstDocument } from "./md2typst.js?v=f0dfdabd";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
@@ -16,10 +16,10 @@ export const SCHOOL_FONT_FAMILIES = [
 let wasmModulePromise = null;
 let schoolTitlePdfPromise = null;
 let openFontsPromise = null;
-let layoutTypPromise = null;
-let taskbookLayoutTypPromise = null;
 let rulesPromise = null;
+let lastVersionManifest = null;
 
+const textFallbackCache = new Map();
 const compilerCache = new Map();
 
 function getTypstModule() {
@@ -34,21 +34,54 @@ async function fetchBytes(url) {
   return new Uint8Array(await r.arrayBuffer());
 }
 
+async function fetchAssetVersions() {
+  try {
+    const r = await fetch("./assets/version.json", { cache: "no-cache" });
+    if (r.ok) {
+      const data = await r.json();
+      lastVersionManifest = data;
+      return data;
+    }
+  } catch {
+    // Offline or local dev without version.json: fall back to last manifest or empty
+  }
+  return lastVersionManifest || { build: "", assets: {} };
+}
+
+function withVersion(url, ver) {
+  return ver ? `${url}?v=${encodeURIComponent(ver)}` : url;
+}
+
+async function fetchFreshText(relAssetPath, label, manifestOverride = null) {
+  const manifest = manifestOverride || (await fetchAssetVersions());
+  const ver = manifest?.assets?.[relAssetPath] || "";
+  const url = withVersion(`./assets/${relAssetPath}`, ver);
+  try {
+    const r = await fetch(url, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`无法加载 ${label}（${r.status}）`);
+    const text = await r.text();
+    textFallbackCache.set(relAssetPath, { text, version: ver });
+    return { text, version: ver };
+  } catch (err) {
+    const cached = textFallbackCache.get(relAssetPath);
+    if (cached) return cached;
+    throw err;
+  }
+}
+
 export async function loadRulesAndExample() {
   if (!rulesPromise) {
     rulesPromise = (async () => {
-      const [rulesResp, exampleResp, taskbookResp] = await Promise.all([
-        fetch("./assets/rules.json"),
-        fetch("./assets/examples/thesis.md"),
-        fetch("./assets/examples/taskbook.md"),
+      const manifest = await fetchAssetVersions();
+      const [rulesRes, exampleRes, taskbookRes] = await Promise.all([
+        fetchFreshText("rules.json", "rules.json", manifest),
+        fetchFreshText("examples/thesis.md", "示例论文", manifest),
+        fetchFreshText("examples/taskbook.md", "任务书示例", manifest),
       ]);
-      if (!rulesResp.ok) throw new Error("无法加载 rules.json");
-      if (!exampleResp.ok) throw new Error("无法加载示例论文");
-      if (!taskbookResp.ok) throw new Error("无法加载任务书示例");
-      const thesisEx = await exampleResp.text();
-      const taskbookEx = await taskbookResp.text();
+      const thesisEx = exampleRes.text;
+      const taskbookEx = taskbookRes.text;
       return {
-        rulesJson: await rulesResp.json(),
+        rulesJson: JSON.parse(rulesRes.text),
         example: thesisEx,
         examples: { thesis: thesisEx, taskbook: taskbookEx },
       };
@@ -68,23 +101,11 @@ async function getWasmModule() {
 }
 
 async function getLayoutTyp() {
-  if (!layoutTypPromise) {
-    layoutTypPromise = fetch("./assets/layout.typ").then((r) => {
-      if (!r.ok) throw new Error("无法加载 layout.typ");
-      return r.text();
-    });
-  }
-  return layoutTypPromise;
+  return fetchFreshText("layout.typ", "layout.typ");
 }
 
 async function getTaskbookLayoutTyp() {
-  if (!taskbookLayoutTypPromise) {
-    taskbookLayoutTypPromise = fetch("./assets/taskbook_layout.typ").then((r) => {
-      if (!r.ok) throw new Error("无法加载 taskbook_layout.typ");
-      return r.text();
-    });
-  }
-  return taskbookLayoutTypPromise;
+  return fetchFreshText("taskbook_layout.typ", "taskbook_layout.typ");
 }
 
 async function getSchoolTitlePdf() {
@@ -260,8 +281,17 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
     throw err;
   }
 
-  emit("4/6", "解析全文、核对本地附件并按 SZTU 本科模板组装排版源");
   const isTaskbook = docType === "taskbook";
+  const { text: layoutTyp, version: tplVer } = isTaskbook
+    ? await getTaskbookLayoutTyp()
+    : await getLayoutTyp();
+  const tplTag = tplVer ? `（${tplVer}）` : "";
+  emit(
+    "4/6",
+    isTaskbook
+      ? `解析全文、核对本地附件并按 SZTU 任务书模板${tplTag}组装排版源`
+      : `解析全文、核对本地附件并按 SZTU 本科模板${tplTag}组装排版源`,
+  );
   const frontAtt = isTaskbook ? null : (attachments.find((a) => a.ext === "pdf") || null);
   const compiledDoc = isTaskbook
     ? buildTaskbookTypstDocument({
@@ -269,7 +299,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
         reading: mode === "reading",
         hasXingkai: mode === "school" && hasXingkai,
         attachments,
-        layoutTyp: await getTaskbookLayoutTyp(),
+        layoutTyp,
       })
     : buildTypstDocument({
         source: fixed,
@@ -277,7 +307,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
         hasZhongsong: mode === "school" && hasZhongsong,
         hasCalibri: mode === "school" && hasCalibri,
         attachments,
-        layoutTyp: await getLayoutTyp(),
+        layoutTyp,
         hasFrontPdf: Boolean(frontAtt),
       });
   const { mainTyp, usedAssets, bibAtt, extraIssues } = compiledDoc;
@@ -372,6 +402,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
   const report = {
     doc_type: docType,
     profile: isTaskbook ? "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板" : rulesJson.version,
+    template_version: tplVer || null,
     status: "built-needs-review",
     font_mode: mode === "reading" ? "reading-not-for-submission" : "school",
     runtime: "browser-wasm",

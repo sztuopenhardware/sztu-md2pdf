@@ -1,5 +1,5 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { extractTaskbookInfo, parseFrontmatter, preprocessMarkdown } from "./md2typst.js";
+import { extractTaskbookInfo, parseFrontmatter, preprocessMarkdown } from "./md2typst.js?v=f0dfdabd";
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({

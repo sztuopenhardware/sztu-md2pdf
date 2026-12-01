@@ -1,13 +1,13 @@
-import { examine, unifiedDiff } from "./checks.js";
-import { renderPreview } from "./preview.js";
-import { uriKey } from "./md2typst.js";
+import { examine, unifiedDiff } from "./checks.js?v=f0dfdabd";
+import { renderPreview } from "./preview.js?v=f0dfdabd";
+import { uriKey } from "./md2typst.js?v=f0dfdabd";
 import {
   buildPdf,
   loadLocalSystemFonts,
   loadManualFontFiles,
   loadRulesAndExample,
   supportsLocalFontsApi,
-} from "./compiler.js";
+} from "./compiler.js?v=f0dfdabd";
 
 const $ = (id) => document.getElementById(id);
 const src = $("source");

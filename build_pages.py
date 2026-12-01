@@ -1,5 +1,5 @@
 """Sync and bundle self-hosted static assets into docs/ for GitHub Pages WASM deployment."""
-import json, shutil, time, urllib.request
+import hashlib, json, re, shutil, time, urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -40,6 +40,78 @@ def download_file(url: str, dest: Path):
             print(f"Retry {attempt + 1} for {url}: {e}")
             time.sleep(1.5)
     raise RuntimeError(f"Failed to download {url}: {last_err}")
+
+LOCAL_IMPORT_RE = re.compile(
+    r'(["\']\./(?:checks|md2typst|preview|compiler)\.js)(?:\?v=[0-9a-f]+)?(["\'])'
+)
+MUTABLE_ASSETS = (
+    "layout.typ",
+    "taskbook_layout.typ",
+    "rules.json",
+    "examples/thesis.md",
+    "examples/taskbook.md",
+)
+
+
+def sha256_short(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:8]
+
+
+def stamp_docs_versions():
+    assets_dir = DOCS / "assets"
+    asset_hashes = {
+        rel: sha256_short((assets_dir / rel).read_bytes())
+        for rel in MUTABLE_ASSETS
+    }
+    css_ver = sha256_short((DOCS / "style.css").read_bytes())
+
+    src_dir = DOCS / "src"
+    js_files = sorted(src_dir.glob("*.js"))
+    js_hasher = hashlib.sha256()
+    raw_js = {}
+    for p in js_files:
+        txt = p.read_text(encoding="utf-8")
+        raw_js[p] = txt
+        canonical = LOCAL_IMPORT_RE.sub(r"\1\2", txt)
+        js_hasher.update(f"{p.name}\0".encode("utf-8"))
+        js_hasher.update(canonical.encode("utf-8"))
+    js_ver = js_hasher.hexdigest()[:8]
+
+    for p, txt in raw_js.items():
+        stamped = LOCAL_IMPORT_RE.sub(rf"\g<1>?v={js_ver}\g<2>", txt)
+        if stamped != txt:
+            p.write_text(stamped, encoding="utf-8")
+
+    index_path = DOCS / "index.html"
+    html = index_path.read_text(encoding="utf-8")
+    new_html = re.sub(
+        r'(href="style\.css)(?:\?v=[0-9a-f]+)?(")',
+        rf"\g<1>?v={css_ver}\g<2>",
+        html,
+    )
+    new_html = re.sub(
+        r'(src="src/app\.js)(?:\?v=[0-9a-f]+)?(")',
+        rf"\g<1>?v={js_ver}\g<2>",
+        new_html,
+    )
+    if new_html != html:
+        index_path.write_text(new_html, encoding="utf-8")
+
+    build_payload = json.dumps(
+        {"css": css_ver, "js": js_ver, "assets": asset_hashes},
+        sort_keys=True,
+    ).encode("utf-8")
+    manifest = {
+        "build": sha256_short(build_payload),
+        "css": css_ver,
+        "js": js_ver,
+        "assets": asset_hashes,
+    }
+    manifest_text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    manifest_path = assets_dir / "version.json"
+    if not manifest_path.is_file() or manifest_path.read_text(encoding="utf-8") != manifest_text:
+        manifest_path.write_text(manifest_text, encoding="utf-8")
+
 
 def main():
     DOCS.mkdir(parents=True, exist_ok=True)
@@ -85,6 +157,7 @@ def main():
             fn = name.split("/")[-1]
             download_file(f"https://cdn.jsdelivr.net/npm/katex@0.19.1{name}", vendor_dir / "katex" / "fonts" / fn)
 
+    stamp_docs_versions()
     print("build_pages.py completed successfully.")
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { sectionName, taskbookSectionName } from "./checks.js";
+import { sectionName, taskbookSectionName } from "./checks.js?v=f0dfdabd";
 
 export function uriKey(s) {
   try {
