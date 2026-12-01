@@ -431,5 +431,45 @@ class Flow(unittest.TestCase):
                 for cont_idx in (5, 7):
                     self.assertAlmostEqual(p2_lines[cont_idx][0][1], 110.16, delta=0.25)
 
+    def test_taskbook_row4_precision(self):
+        expected_dys = [18.00, 14.16, 13.68, 13.68, 13.44, 13.70, 13.68, 15.36]
+        for reading in (False, True):
+            with self.subTest(reading=reading), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/taskbook.md", out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                pg = next(p for p in reader.pages if "四、选题信息" in (p.extract_text() or ""))
+                lines = self._extract_page_lines(pg)
+                start_idx = next(i for i, ln in enumerate(lines) if "四、选题信息" in "".join(r[3] for r in ln))
+                r4 = lines[start_idx:start_idx + 9]
+                self.assertEqual(len(r4), 9)
+                self.assertIn("指导教师签名", "".join(r[3] for r in r4[-1]))
+                for idx in range(1, 9):
+                    dy = r4[idx][0][0] - r4[idx - 1][0][0]
+                    self.assertAlmostEqual(dy, expected_dys[idx - 1], delta=0.25)
+
+                def find_x(line_idx, prefix):
+                    for _, x, _, txt in r4[line_idx]:
+                        if txt.strip().startswith(prefix):
+                            return x
+                    self.fail(f"Missing {prefix!r} on row4 line {line_idx}")
+
+                xs_num = [find_x(2, "1."), find_x(4, "2."), find_x(5, "3.")]
+                for x in xs_num[1:]:
+                    self.assertAlmostEqual(x, xs_num[0], delta=0.25)
+
+                xs_item = [
+                    find_x(2, "科"),
+                    find_x(3, "项"),
+                    find_x(4, "实"),
+                    find_x(5, "自"),
+                    find_x(6, "教"),
+                    find_x(7, "学"),
+                    find_x(8, "师"),
+                ]
+                for x in xs_item[1:]:
+                    self.assertAlmostEqual(x, xs_item[0], delta=0.25)
+
 if __name__ == "__main__":
     unittest.main()
