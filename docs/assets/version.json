@@ -1,10 +1,10 @@
 {
-  "build": "dbd8fb31",
+  "build": "62103830",
   "css": "fba3299a",
   "js": "f0dfdabd",
   "assets": {
     "layout.typ": "a564e0a9",
-    "taskbook_layout.typ": "75fdd6fc",
+    "taskbook_layout.typ": "45412198",
     "rules.json": "ae3e8dfb",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "131935d9"

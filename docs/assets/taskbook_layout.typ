@@ -478,13 +478,49 @@
       }
       #v(6pt)
       #set par(first-line-indent: 0pt, justify: false)
-      #align(right)[
-        #text(font: tb-fonts.黑体, size: 字号.小四)[签名：]#tb-uline(tb-info.at("college-sign", default: ""), width: 32mm, align-mode: center, size: 字号.小四, height: 16pt)#h(10mm)
+      #block(width: 100%, height: 16pt)[
+        #place(top + right, dx: -85.04pt, dy: 12pt)[
+          #set text(top-edge: "baseline", bottom-edge: "baseline")
+          #set par(leading: 0pt, spacing: 0pt, first-line-indent: 0pt, justify: false)
+          #text(font: tb-fonts.黑体, size: 字号.小四)[签名：]
+        ]
+        #place(top + right, dy: 14.40pt, line(length: 85.04pt, stroke: 0.5pt + black))
+        #{
+          let csign = str(tb-info.at("college-sign", default: ""))
+          if csign != "" {
+            place(
+              top + right,
+              dy: 12pt,
+              box(width: 85.04pt)[
+                #set text(top-edge: "baseline", bottom-edge: "baseline")
+                #set par(leading: 0pt, spacing: 0pt, first-line-indent: 0pt, justify: false)
+                #align(center)[
+                  #context {
+                    let max-w = 85.04pt - 3mm
+                    let chosen = 字号.小四
+                    let cur = 字号.小四
+                    while cur >= 9pt {
+                      let m = measure(text(font: tb-fonts.宋体, size: cur)[#csign])
+                      if m.width <= max-w {
+                        chosen = cur
+                        break
+                      }
+                      cur = cur - 0.5pt
+                      chosen = cur
+                    }
+                    if chosen < 9pt { chosen = 9pt }
+                    text(font: tb-fonts.宋体, size: chosen)[#csign]
+                  }
+                ]
+              ],
+            )
+          }
+        }
       ]
       #v(8pt)
       #align(right)[
         #text(font: tb-fonts.宋体, size: 字号.小四)[
-          #tb-uline(tb-info.at("opinion-year", default: ""), width: 14mm, align-mode: center, size: 字号.小四, height: 16pt)年#tb-uline(tb-info.at("opinion-month", default: ""), width: 8mm, align-mode: center, size: 字号.小四, height: 16pt)月#tb-uline(tb-info.at("opinion-day", default: ""), width: 8mm, align-mode: center, size: 字号.小四, height: 16pt)日#h(6mm)
+          #tb-uline(tb-info.at("opinion-year", default: ""), width: 34.04pt, align-mode: center, size: 字号.小四, height: 16pt)年#tb-uline(tb-info.at("opinion-month", default: ""), width: 22.50pt, align-mode: center, size: 字号.小四, height: 16pt)月#tb-uline(tb-info.at("opinion-day", default: ""), width: 22.50pt, align-mode: center, size: 字号.小四, height: 16pt)日
         ]
       ]
     ]

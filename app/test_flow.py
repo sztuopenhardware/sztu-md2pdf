@@ -663,5 +663,119 @@ class Flow(unittest.TestCase):
                         self.assertAlmostEqual(lw, 0.50, delta=0.02, msg=f"P{p_idx+1} stroke y={y} len={ln} lw={lw}")
                 self.assertGreaterEqual(len(self._extract_horizontal_strokes(reader.pages[4], min_len=5.0)), 10)
 
+    def _extract_hline_segments(self, page, min_len=15.0, max_len=100.0):
+        h = float(page.mediabox.height)
+        raw = page.get_contents().get_data().decode("latin1", errors="ignore")
+        stack = [(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)]
+
+        def mul(m1, m2):
+            a1, b1, c1, d1, e1, f1 = m1
+            a2, b2, c2, d2, e2, f2 = m2
+            return (
+                a1 * a2 + c1 * b2, b1 * a2 + d1 * b2,
+                a1 * c2 + c1 * d2, b1 * c2 + d1 * d2,
+                a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1,
+            )
+
+        def apply(m, x, y):
+            a, b, c, d, e, f = m
+            return a * x + c * y + e, b * x + d * y + f
+
+        tokens = re.findall(r"[\d.\-]+|[a-zA-Z*']+|\S", raw)
+        nums, pts, segs = [], [], []
+        for tok in tokens:
+            if re.match(r"^-?\d+(?:\.\d+)?$", tok):
+                nums.append(float(tok))
+            else:
+                if tok == "q":
+                    stack.append(stack[-1])
+                elif tok == "Q" and len(stack) > 1:
+                    stack.pop()
+                elif tok == "cm" and len(nums) >= 6:
+                    stack[-1] = mul(stack[-1], tuple(nums[-6:]))
+                elif tok == "m" and len(nums) >= 2:
+                    pts = [apply(stack[-1], nums[-2], nums[-1])]
+                elif tok == "l" and len(nums) >= 2 and pts:
+                    p2 = apply(stack[-1], nums[-2], nums[-1])
+                    p1 = pts[-1]
+                    pts.append(p2)
+                    if abs(p1[1] - p2[1]) < 0.2 and min_len <= abs(p1[0] - p2[0]) <= max_len:
+                        x1, x2 = sorted([p1[0], p2[0]])
+                        segs.append((round(h - p1[1], 2), round(x1, 2), round(x2, 2)))
+                nums.clear()
+        return segs
+
+    def test_taskbook_row5_signature_and_date_alignment(self):
+        filled_md = (
+            "---\n"
+            "title: 签字对齐验证任务书\n"
+            "supervisor-sign: 张三\n"
+            "college-sign: 李四\n"
+            "opinion-date: 2026-12-01\n"
+            "---\n\n"
+            "# 基本内容与要求\n\n测试内容。\n\n"
+            "# 进度安排\n\n1. 第一阶段。\n\n"
+            "# 需收集的资料和指导性参考文献\n\n\\[1\\] 示例文献。\n"
+        )
+
+        def assert_last_page_alignment(pdf_path, expect_filled=False):
+            reader = PdfReader(pdf_path)
+            pg = next(p for p in reader.pages if "四、选题信息" in (p.extract_text() or ""))
+            self.assertIn("学院领导意见", pg.extract_text() or "")
+            if expect_filled:
+                norm = re.sub(r"\s+", "", pg.extract_text() or "")
+                for val in ("张三", "李四", "2026年12月1日"):
+                    self.assertIn(val, norm)
+
+            lines = self._extract_page_lines(pg)
+            flat = [item for ln in lines for item in ln]
+
+            def find_text_x(pred):
+                for _, x, _, txt in flat:
+                    if pred(txt.strip()):
+                        return x
+                self.fail("Expected text item not found on last page")
+
+            x_sup_sign = find_text_x(lambda s: s.startswith("指导教师签名"))
+            x_col_sign = find_text_x(lambda s: s == "签名：")
+            x_ri = find_text_x(lambda s: s == "日")
+
+            self.assertAlmostEqual(x_col_sign, x_sup_sign + 48.0, delta=0.25)
+
+            segs = self._extract_hline_segments(pg, min_len=15.0, max_len=100.0)
+            sig_lines = sorted(
+                [s for s in segs if abs((s[2] - s[1]) - 85.04) < 0.5],
+                key=lambda s: s[0],
+            )
+            self.assertEqual(len(sig_lines), 2, f"Expected 2 signature lines, got {sig_lines}")
+            r4_line, r5_line = sig_lines
+            self.assertAlmostEqual(r5_line[1], r4_line[1], delta=0.25)
+            self.assertAlmostEqual(r5_line[2], r4_line[2], delta=0.25)
+
+            date_lines = sorted(
+                [s for s in segs if s[0] > r5_line[0] + 10.0],
+                key=lambda s: s[1],
+            )
+            self.assertEqual(len(date_lines), 3, f"Expected 3 date underlines, got {date_lines}")
+            year_line = date_lines[0]
+            self.assertAlmostEqual(year_line[1], x_col_sign, delta=0.25)
+            self.assertAlmostEqual(x_ri + 12.0, r4_line[2], delta=0.25)
+
+        for reading in (False, True):
+            with self.subTest(reading=reading, case="blank"), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/taskbook.md", out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                assert_last_page_alignment(out / "thesis.pdf", expect_filled=False)
+
+            with self.subTest(reading=reading, case="filled"), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                tmp = Path(t)
+                src = tmp / "filled.md"
+                src.write_text(filled_md, encoding="utf8")
+                out = tmp / "out"
+                rep = run(src, out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                assert_last_page_alignment(out / "thesis.pdf", expect_filled=True)
+
 if __name__ == "__main__":
     unittest.main()
