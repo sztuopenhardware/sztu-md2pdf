@@ -1,0 +1,398 @@
+// SZTU Undergraduate Thesis Task Book Typst Layout (1:1 port of 1 任务书.doc)
+
+#let 字号 = (
+  大号: 36pt,
+  一号: 24pt,
+  二号: 22pt,
+  小二: 18pt,
+  三号: 16pt,
+  小三: 15pt,
+  四号: 14pt,
+  小四: 12pt,
+  五号: 10.5pt,
+  小五: 9pt,
+)
+
+#let tb-fonts = if sztu-reading {
+  (
+    宋体: "Noto Serif SC",
+    黑体: "Noto Serif SC",
+    行楷: "Noto Serif SC",
+    等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
+  )
+} else {
+  (
+    宋体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun"),
+    黑体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimHei"),
+    行楷: if sztu-has-xingkai {
+      ((name: "Times New Roman", covers: "latin-in-cjk"), "STXingkai")
+    } else {
+      ((name: "Times New Roman", covers: "latin-in-cjk"), "KaiTi")
+    },
+    等宽: ((name: "Courier New", covers: "latin-in-cjk"), "SimHei"),
+  )
+}
+
+#let tb-fakebold(font: auto, size: auto, body) = {
+  set text(font: font) if font != auto
+  set text(size: size) if size != auto
+  set text(weight: "bold")
+  show regex("[\p{script=Han}！-･〇-〰—]+"): it => context text(
+    weight: "regular",
+    stroke: 0.02857em + text.fill,
+    it,
+  )
+  body
+}
+
+#let tb-justify-label(s, width: 21mm) = {
+  let parts = s.clusters()
+  box(width: width)[#parts.join(h(1fr))]
+}
+
+#let horizontalrule = line(length: 100%, stroke: 0.5pt)
+
+#set page(
+  paper: "a4",
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.75mm, right: 31.75mm),
+  header: none,
+  footer: none,
+)
+#set text(font: tb-fonts.宋体, size: 字号.小四, lang: "zh", region: "cn")
+#set par(justify: true, leading: 0.85em, spacing: 0.65em, first-line-indent: 0pt)
+#show strong: it => tb-fakebold(it.body)
+#show raw.where(block: true): it => {
+  set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.6em)
+  set text(font: tb-fonts.等宽, size: 10pt)
+  it
+}
+#show raw.where(block: false): set text(font: tb-fonts.等宽)
+
+#let tb-checkbox(checked) = box(
+  width: 0.82em,
+  height: 0.82em,
+  stroke: 0.55pt + black,
+  baseline: 0.12em,
+)[
+  #if checked {
+    place(top + left, line(start: (18%, 52%), end: (42%, 78%), stroke: 0.9pt + black))
+    place(top + left, line(start: (42%, 78%), end: (84%, 22%), stroke: 0.9pt + black))
+  }
+]
+
+#let tb-uline(val, width: 30mm, align-mode: center, size: 字号.小四, min-size: 9pt, font: tb-fonts.宋体, height: auto) = {
+  let content-text = str(val)
+  let h-val = if height == auto { size * 1.45 } else { height }
+  box(
+    width: width,
+    height: h-val,
+    stroke: (bottom: 0.6pt + black),
+  )[
+    #layout(bounds => {
+      let max-w = bounds.width - 3mm
+      align(align-mode + bottom)[
+        #pad(x: 1.5mm, bottom: 2pt)[
+          #context {
+            let chosen = size
+            let cur = size
+            while cur >= min-size {
+              let m = measure(text(font: font, size: cur)[#content-text])
+              if m.width <= max-w {
+                chosen = cur
+                break
+              }
+              cur = cur - 0.5pt
+              chosen = cur
+            }
+            if chosen < min-size { chosen = min-size }
+            set par(first-line-indent: 0pt, justify: false)
+            text(font: font, size: chosen)[#content-text]
+          }
+        ]
+      ]
+    })
+  ]
+}
+
+#let tb-title-lines() = {
+  let lines = tb-info.at("title", default: ("",))
+  let line1 = if lines.len() >= 1 { lines.at(0) } else { "" }
+  let line2 = if lines.len() >= 2 { lines.at(1) } else { "" }
+
+  context {
+    let available = 146.5mm - measure(text(font: tb-fonts.黑体, size: 字号.三号)[题目：]).width - 4mm
+    let l1 = line1
+    let l2 = line2
+    if l2 == "" and l1 != "" {
+      let full-w = measure(text(font: tb-fonts.黑体, size: 字号.三号)[#l1]).width
+      if full-w > available {
+        let chars = l1.clusters()
+        let split-idx = chars.len()
+        for idx in range(1, chars.len() + 1) {
+          let sub = chars.slice(0, idx).join("")
+          if measure(text(font: tb-fonts.黑体, size: 字号.三号)[#sub]).width > available {
+            split-idx = idx - 1
+            break
+          }
+        }
+        if split-idx < 1 { split-idx = 1 }
+        l2 = chars.slice(split-idx).join("").trim()
+        l1 = chars.slice(0, split-idx).join("").trim()
+      }
+    }
+    grid(
+      columns: (auto, 1fr),
+      align: (left + bottom, center + bottom),
+      gutter: 0pt,
+      box(height: 28pt)[#align(left + bottom)[#pad(bottom: 2.5pt)[#text(font: tb-fonts.黑体, size: 字号.三号)[题目：]]]],
+      tb-uline(l1, width: 100%, align-mode: center, size: 字号.三号, min-size: 12pt, font: tb-fonts.黑体, height: 28pt),
+    )
+    v(10pt)
+    tb-uline(l2, width: 100%, align-mode: center, size: 字号.三号, min-size: 12pt, font: tb-fonts.黑体, height: 28pt)
+  }
+}
+
+#let sztu-taskbook-cover() = {
+  page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.75mm, right: 31.75mm),
+    header: none,
+    footer: none,
+  )[
+    #set par(first-line-indent: 0pt, justify: false)
+    #align(left)[
+      #text(font: tb-fonts.宋体, size: 字号.四号)[编号(学号)：#tb-info.at("code", default: "")]
+    ]
+    #v(28pt)
+    #align(center)[
+      #tb-fakebold(font: tb-fonts.行楷, size: 字号.大号)[深圳技术大学]
+    ]
+    #v(10pt)
+    #align(center)[
+      #tb-fakebold(font: tb-fonts.黑体, size: 字号.一号)[本科毕业论文(设计)任务书]
+    ]
+    #v(8pt)
+    #align(center)[
+      #let yr = tb-info.at("year", default: "")
+      #tb-fakebold(font: tb-fonts.黑体, size: 字号.四号)[
+        #if yr != "" [（ #yr 届）] else [（#h(3.2em)届）]
+      ]
+    ]
+    #v(34pt)
+
+    #tb-title-lines()
+
+    #v(44pt)
+    #let info-label(s) = box(height: 26pt)[
+      #align(left + bottom)[
+        #pad(bottom: 2pt)[
+          #text(font: tb-fonts.黑体, size: 字号.三号)[#tb-justify-label(s, width: 22.8mm)：]
+        ]
+      ]
+    ]
+    #let info-val(k, w) = tb-uline(
+      tb-info.at(k, default: ""),
+      width: w,
+      align-mode: center,
+      size: 字号.三号,
+      min-size: 10.5pt,
+      font: tb-fonts.宋体,
+      height: 26pt,
+    )
+    #grid(
+      columns: (27.2mm, 45.2mm, 2.5mm, 27.2mm, 44.4mm),
+      row-gutter: 24pt,
+      align: bottom,
+      info-label("学院"), info-val("department", 45.2mm), [], info-label("专业"), info-val("major", 44.4mm),
+      info-label("班级"), info-val("class-name", 45.2mm), [], info-label("学号"), info-val("student-id", 44.4mm),
+      info-label("学生姓名"), info-val("author", 45.2mm), [], info-label("指导教师"), info-val("supervisor", 44.4mm),
+    )
+  ]
+}
+
+#let sztu-taskbook-notice() = {
+  page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.75mm, right: 31.75mm),
+    header: none,
+    footer: none,
+  )[
+    #v(18pt)
+    #align(center)[
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.四号)[本科生毕业论文（设计）须知]
+      ]
+    ]
+    #v(16pt)
+    #{
+      set text(font: tb-fonts.宋体, size: 字号.小四)
+      set par(justify: true, leading: 0.95em, spacing: 0.85em, first-line-indent: 0pt)
+      let item(n, txt) = grid(
+        columns: (1.7em, 1fr),
+        column-gutter: 0pt,
+        [#n．], [#txt],
+      )
+      grid(
+        columns: (100%,),
+        row-gutter: 0.95em,
+        item("1", "努力学习、勤于实践、勇于创新，保质保量地完成任务书规定的内容。"),
+        item("2", "独立完成规定的工作任务，不弄虚作假，不抄袭别人的工作内容。"),
+        item("3", "实验时，爱护仪器设备，节约材料，严格遵守操作规程及实验室有关制度。"),
+        item("4", "毕业论文（设计）必须符合深圳技术大学本科生毕业论文（设计）撰写规范与要求，否则不能取得考核成绩。"),
+        item("5", "毕业论文（设计）成果、资料应于答辩结束后及时交给学院收存，学生不得擅自带离学校。经指导教师推荐可作为论文发表。"),
+        item("6", "妥善保存《深圳技术大学本科毕业论文（设计）任务书》。"),
+      )
+    }
+  ]
+}
+
+#let sztu-taskbook-table(content: [], schedule: [], references: [], opinion: [], has-content: false, has-schedule: false, has-references: false, has-opinion: false) = {
+  page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 29.84mm, right: 29.84mm),
+    header: none,
+    footer: none,
+  )[
+    #set table(stroke: 0.5pt + black, inset: (x: 2.5mm, y: 2.5mm))
+    #show link: set text(fill: black)
+    #let nature = tb-info.at("topic-nature", default: "")
+    #let source = tb-info.at("topic-source", default: "")
+
+    #let row0 = block(breakable: false, width: 100%)[
+      #set par(first-line-indent: 0pt)
+      #text(font: tb-fonts.黑体, size: 字号.小四)[题目名称：#tb-info.at("title-single", default: "")]
+      #v(10pt)
+    ]
+
+    #let row1 = [
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[毕业论文(设计)基本内容与要求：]
+      ]
+      #if has-content {
+        set text(font: tb-fonts.宋体, size: 字号.小四)
+        set par(justify: true, leading: 0.85em, spacing: 0.55em, first-line-indent: (amount: 2em, all: true))
+        set list(indent: 2em, body-indent: 0.4em)
+        set enum(indent: 2em, body-indent: 0.4em)
+        show list: set par(first-line-indent: 0pt)
+        show enum: set par(first-line-indent: 0pt)
+        show quote: set par(first-line-indent: 0pt)
+        show figure: set par(first-line-indent: 0pt)
+        show table: it => {
+          set text(font: tb-fonts.宋体, size: 字号.五号)
+          set par(first-line-indent: 0pt, leading: 0.75em, spacing: 0.5em)
+          it
+        }
+        content
+      } else {
+        v(55mm)
+      }
+    ]
+
+    #let row2 = [
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[二、进度安排：]
+      ]
+      #if has-schedule {
+        set text(font: tb-fonts.宋体, size: 字号.小四)
+        set par(justify: true, leading: 0.85em, spacing: 0.45em, first-line-indent: 0pt)
+        set list(indent: 0pt, body-indent: 0.35em)
+        set enum(indent: 0pt, body-indent: 0.35em)
+        schedule
+      } else {
+        v(45mm)
+      }
+    ]
+
+    #let row3 = [
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[三、需收集的资料和指导性参考文献：]
+      ]
+      #if has-references {
+        set text(font: tb-fonts.宋体, size: 字号.小四)
+        set par(justify: true, leading: 0.85em, spacing: 0.45em, first-line-indent: 0pt)
+        set list(indent: 0pt, body-indent: 0.35em)
+        set enum(indent: 0pt, body-indent: 0.35em)
+        references
+      } else {
+        v(45mm)
+      }
+    ]
+
+    #let row4 = block(breakable: false, width: 100%)[
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[四、选题信息：]
+      ]
+      #v(4pt)
+      #{
+        set text(font: tb-fonts.宋体, size: 字号.五号)
+        set par(first-line-indent: 0pt, justify: false, leading: 0.9em, spacing: 0.55em)
+        [选题性质：毕业设计 #tb-checkbox(nature == "毕业设计")#h(1.8em)毕业论文 #tb-checkbox(nature == "毕业论文")]
+        linebreak()
+        v(3pt)
+        [选题来源：1. 科研项目#h(1.2em)国家级 #tb-checkbox(source == "国家级")#h(1.2em)省部级 #tb-checkbox(source == "省部级")#h(1.2em)其他：#tb-uline(tb-info.at("research-other", default: ""), width: 28mm, align-mode: left, size: 字号.五号, min-size: 8.5pt, height: 14pt)]
+        linebreak()
+        v(3pt)
+        [#h(5.2em)项目编号：#tb-uline(tb-info.at("project-id", default: ""), width: 78mm, align-mode: left, size: 字号.五号, min-size: 8.5pt, height: 14pt)]
+        linebreak()
+        v(3pt)
+        [#h(4.5em)2. 实践项目 #tb-checkbox(source == "实践项目")]
+        linebreak()
+        v(3pt)
+        [#h(4.5em)3. 自拟题目]
+        linebreak()
+        v(3pt)
+        [#h(5.8em)教师自拟 #tb-checkbox(source == "教师自拟")]
+        linebreak()
+        v(3pt)
+        [#h(5.8em)学生自拟 #tb-checkbox(source == "学生自拟")]
+        linebreak()
+        v(2pt)
+        grid(
+          columns: (1fr, auto),
+          align: (left + bottom, right + bottom),
+          [#h(5.8em)师生共拟 #tb-checkbox(source == "师生共拟")],
+          [#text(font: tb-fonts.黑体, size: 字号.小四)[指导教师签名：]#tb-uline(tb-info.at("supervisor-sign", default: ""), width: 30mm, align-mode: center, size: 字号.小四, height: 16pt)],
+        )
+      }
+    ]
+
+    #let op-text = tb-info.at("college-opinion", default: "")
+    #let row5 = block(breakable: false, width: 100%)[
+      #par(first-line-indent: 0pt)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[学院领导意见：]
+      ]
+      #if has-opinion {
+        set text(font: tb-fonts.宋体, size: 字号.小四)
+        set par(justify: true, leading: 0.85em, spacing: 0.55em, first-line-indent: (amount: 2em, all: true))
+        opinion
+      } else if op-text != "" {
+        set text(font: tb-fonts.宋体, size: 字号.小四)
+        set par(justify: true, leading: 0.85em, first-line-indent: 2em)
+        [#op-text]
+      } else {
+        v(16mm)
+      }
+      #v(6pt)
+      #set par(first-line-indent: 0pt, justify: false)
+      #align(right)[
+        #text(font: tb-fonts.黑体, size: 字号.小四)[签名：]#tb-uline(tb-info.at("college-sign", default: ""), width: 32mm, align-mode: center, size: 字号.小四, height: 16pt)#h(10mm)
+      ]
+      #v(8pt)
+      #align(right)[
+        #text(font: tb-fonts.宋体, size: 字号.小四)[
+          #tb-uline(tb-info.at("opinion-year", default: ""), width: 14mm, align-mode: center, size: 字号.小四, height: 16pt)年#tb-uline(tb-info.at("opinion-month", default: ""), width: 8mm, align-mode: center, size: 字号.小四, height: 16pt)月#tb-uline(tb-info.at("opinion-day", default: ""), width: 8mm, align-mode: center, size: 字号.小四, height: 16pt)日#h(6mm)
+        ]
+      ]
+    ]
+
+    #table(
+      columns: (100%,),
+      row0,
+      row1,
+      row2,
+      row3,
+      row4,
+      row5,
+    )
+  ]
+}

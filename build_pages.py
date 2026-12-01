@@ -49,12 +49,13 @@ def main():
     assets_dir = DOCS / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(APP / "layout.typ", assets_dir / "layout.typ")
+    shutil.copy2(APP / "taskbook_layout.typ", assets_dir / "taskbook_layout.typ")
     shutil.copy2(APP / "rules.json", assets_dir / "rules.json")
     shutil.copy2(APP / "assets" / "school_title.pdf", assets_dir / "school_title.pdf")
 
     examples_out = assets_dir / "examples"
     examples_out.mkdir(parents=True, exist_ok=True)
-    for fn in ("thesis.md", "citation-test.md", "references.bib"):
+    for fn in ("thesis.md", "citation-test.md", "references.bib", "taskbook.md"):
         shutil.copy2(APP / "examples" / fn, examples_out / fn)
 
     # 2. Sync open-source fonts -> docs/fonts/

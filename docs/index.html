@@ -24,9 +24,9 @@
   <main class="wrap">
     <section class="intro">
       <div>
-        <div class="kicker">SZTU　/　深圳技术大学本科毕业论文（纯前端 WASM）</div>
+        <div class="kicker" id="kicker">SZTU　/　深圳技术大学本科毕业论文（纯前端 WASM）</div>
         <h1>论文编辑室</h1>
-        <p>全部检查与 Typst PDF 排版均在当前浏览器本地运行，按 SZTU-Thesis-Latex-Template 规范生成，不上传任何文稿与图片。</p>
+        <p id="introDesc">全部检查与 Typst PDF 排版均在当前浏览器本地运行，按 SZTU-Thesis-Latex-Template 规范生成，不上传任何文稿与图片。</p>
       </div>
       <div class="actions">
         <button id="open" class="secondary">导入 Markdown</button>
@@ -39,7 +39,12 @@
     <input type="file" id="fontFiles" accept=".ttf,.otf,.ttc" multiple hidden>
 
     <div class="shelf">
-      <div>
+      <div class="shelf-left">
+        <label for="docType" class="doc-type-label">文档类型</label>
+        <select id="docType" aria-label="选择文档类型">
+          <option value="thesis">本科毕业论文</option>
+          <option value="taskbook">毕业论文（设计）任务书</option>
+        </select>
         <span class="file-icon" aria-hidden="true">MD</span>
         <strong id="filename">示例论文.md</strong>
         <span id="draftState" class="muted"></span>
@@ -90,7 +95,7 @@
     </section>
 
     <footer>
-      <span>深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst) · GitHub Pages WASM 版</span>
+      <span id="footerSpec">深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst) · GitHub Pages WASM 版</span>
       <span>结构预览不代表最终分页，以导出 PDF 为准。</span>
     </footer>
   </main>

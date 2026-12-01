@@ -4,10 +4,10 @@ from pathlib import Path
 base=Path(__file__).resolve().parent
 p=argparse.ArgumentParser();p.add_argument("zip",type=Path);p.add_argument("--source",action="store_true");args=p.parse_args()
 files=[base/n for n in ("Start.cmd","README.md","package_project.py")]
-files.extend(base/"app"/n for n in ("bootstrap.py","server.py","workflow.py","checks.py","layout.typ","rules.json","requirements.txt","test_flow.py"))
+files.extend(base/"app"/n for n in ("bootstrap.py","server.py","workflow.py","checks.py","layout.typ","taskbook_layout.typ","rules.json","requirements.txt","test_flow.py"))
 files.extend(base/"app/web"/n for n in ("index.html","style.css","app.js"))
 files.extend(base/"app/fonts"/n for n in ("NotoSerifSC.ttf","OFL.txt"))
-files.extend(base/"app/examples"/n for n in ("thesis.md","references.bib","citation-test.md"))
+files.extend(base/"app/examples"/n for n in ("thesis.md","references.bib","citation-test.md","taskbook.md"))
 files.append(base/"app/assets/school_title.pdf")
 files.append(base/"qa/browser_test.py")
 if not args.source:

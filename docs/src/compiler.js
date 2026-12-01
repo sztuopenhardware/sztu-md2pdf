@@ -1,7 +1,7 @@
 import "../vendor/typst-main.bundle.js";
 import { PDFDocument } from "../vendor/pdf-lib.esm.min.js";
 import { examine } from "./checks.js";
-import { buildTypstDocument } from "./md2typst.js";
+import { buildTaskbookTypstDocument, buildTypstDocument } from "./md2typst.js";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
@@ -17,6 +17,7 @@ let wasmModulePromise = null;
 let schoolTitlePdfPromise = null;
 let openFontsPromise = null;
 let layoutTypPromise = null;
+let taskbookLayoutTypPromise = null;
 let rulesPromise = null;
 
 const compilerCache = new Map();
@@ -36,15 +37,20 @@ async function fetchBytes(url) {
 export async function loadRulesAndExample() {
   if (!rulesPromise) {
     rulesPromise = (async () => {
-      const [rulesResp, exampleResp] = await Promise.all([
+      const [rulesResp, exampleResp, taskbookResp] = await Promise.all([
         fetch("./assets/rules.json"),
         fetch("./assets/examples/thesis.md"),
+        fetch("./assets/examples/taskbook.md"),
       ]);
       if (!rulesResp.ok) throw new Error("无法加载 rules.json");
       if (!exampleResp.ok) throw new Error("无法加载示例论文");
+      if (!taskbookResp.ok) throw new Error("无法加载任务书示例");
+      const thesisEx = await exampleResp.text();
+      const taskbookEx = await taskbookResp.text();
       return {
         rulesJson: await rulesResp.json(),
-        example: await exampleResp.text(),
+        example: thesisEx,
+        examples: { thesis: thesisEx, taskbook: taskbookEx },
       };
     })();
   }
@@ -69,6 +75,16 @@ async function getLayoutTyp() {
     });
   }
   return layoutTypPromise;
+}
+
+async function getTaskbookLayoutTyp() {
+  if (!taskbookLayoutTypPromise) {
+    taskbookLayoutTypPromise = fetch("./assets/taskbook_layout.typ").then((r) => {
+      if (!r.ok) throw new Error("无法加载 taskbook_layout.typ");
+      return r.text();
+    });
+  }
+  return taskbookLayoutTypPromise;
 }
 
 async function getSchoolTitlePdf() {
@@ -148,7 +164,7 @@ export async function loadLocalSystemFonts() {
   if (!supportsLocalFontsApi()) {
     throw new Error("当前浏览器不支持 Local Font Access API，请使用「导入字体文件」或切换「阅读稿」。");
   }
-  const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong", "Calibri"]);
+  const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong", "Calibri", "STXingkai"]);
   const localFonts = await window.queryLocalFonts();
   const foundFamilies = new Set();
   const buffers = [];
@@ -164,6 +180,7 @@ export async function loadLocalSystemFonts() {
     missingFamilies,
     hasZhongsong: foundFamilies.has("STZhongsong"),
     hasCalibri: foundFamilies.has("Calibri"),
+    hasXingkai: foundFamilies.has("STXingkai"),
     buffers,
   };
 }
@@ -173,6 +190,7 @@ export async function loadManualFontFiles(fileList) {
   const names = [];
   let hasZhongsong = false;
   let hasCalibri = false;
+  let hasXingkai = false;
   for (const f of fileList) {
     if (!/\.(ttf|otf|ttc)$/i.test(f.name)) {
       throw new Error("仅支持 .ttf / .otf / .ttc 字体文件：" + f.name);
@@ -184,10 +202,13 @@ export async function loadManualFontFiles(fileList) {
     if (/calibri/i.test(f.name) || bufferContainsFamily(bytes, "Calibri")) {
       hasCalibri = true;
     }
+    if (/xingkai|stxk/i.test(f.name) || bufferContainsFamily(bytes, "STXingkai")) {
+      hasXingkai = true;
+    }
     buffers.push(bytes);
     names.push(f.name);
   }
-  return { names, buffers, hasZhongsong, hasCalibri };
+  return { names, buffers, hasZhongsong, hasCalibri, hasXingkai };
 }
 
 function formatDiag(d) {
@@ -197,7 +218,7 @@ function formatDiag(d) {
   return `${sev}${loc ? ` (${loc})` : ""}: ${d.message || JSON.stringify(d)}`;
 }
 
-export async function buildPdf({ source, mode, attachments, schoolFontBuffers, hasZhongsong = false, hasCalibri = false, onEvent }) {
+export async function buildPdf({ source, mode, docType = "thesis", attachments, schoolFontBuffers, hasZhongsong = false, hasCalibri = false, hasXingkai = false, onEvent }) {
   const started = performance.now();
   const events = [];
   const emit = (stage, msg) => {
@@ -208,6 +229,9 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
 
   if (mode !== "reading" && mode !== "school") {
     throw new Error("未知字体模式。");
+  }
+  if (docType !== "thesis" && docType !== "taskbook") {
+    throw new Error("未知文档类型。");
   }
   const utf8Bytes = new TextEncoder().encode(source);
   if (utf8Bytes.byteLength > 1024 * 1024) {
@@ -222,10 +246,10 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
   const { rulesJson } = await loadRulesAndExample();
 
   emit("2/6", "解析段落、检查规则和行号");
-  const [fixed, foundBefore] = examine(cleanSource);
+  const [fixed, foundBefore] = examine(cleanSource, docType);
 
   emit("3/6", "生成安全修复副本并复检幂等性");
-  const [again, remaining] = examine(fixed);
+  const [again, remaining] = examine(fixed, docType);
   if (again !== fixed) {
     throw new Error("修复幂等性检查失败。");
   }
@@ -237,26 +261,35 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
   }
 
   emit("4/6", "解析全文、核对本地附件并按 SZTU 本科模板组装排版源");
-  const layoutTyp = await getLayoutTyp();
-  const frontAtt = attachments.find((a) => a.ext === "pdf") || null;
-  const { mainTyp, usedAssets, bibAtt, extraIssues } = buildTypstDocument({
-    source: fixed,
-    reading: mode === "reading",
-    hasZhongsong: mode === "school" && hasZhongsong,
-    hasCalibri: mode === "school" && hasCalibri,
-    attachments,
-    layoutTyp,
-    hasFrontPdf: Boolean(frontAtt),
-  });
+  const isTaskbook = docType === "taskbook";
+  const frontAtt = isTaskbook ? null : (attachments.find((a) => a.ext === "pdf") || null);
+  const compiledDoc = isTaskbook
+    ? buildTaskbookTypstDocument({
+        source: fixed,
+        reading: mode === "reading",
+        hasXingkai: mode === "school" && hasXingkai,
+        attachments,
+        layoutTyp: await getTaskbookLayoutTyp(),
+      })
+    : buildTypstDocument({
+        source: fixed,
+        reading: mode === "reading",
+        hasZhongsong: mode === "school" && hasZhongsong,
+        hasCalibri: mode === "school" && hasCalibri,
+        attachments,
+        layoutTyp: await getLayoutTyp(),
+        hasFrontPdf: Boolean(frontAtt),
+      });
+  const { mainTyp, usedAssets, bibAtt, extraIssues } = compiledDoc;
   for (const [rule, msg] of extraIssues) {
     remaining.push({ rule, line: null, before: msg, after: null, level: "review" });
   }
 
-  emit("5/6", "Typst WASM 引擎编译 PDF（首次需加载字体与封面资源）");
+  emit("5/6", "Typst WASM 引擎编译 PDF（首次需加载字体与模板资源）");
   const compiler = await getCompiler(mode, schoolFontBuffers);
   compiler.resetShadow();
   compiler.addSource("/main.typ", mainTyp);
-  if (!frontAtt) {
+  if (!isTaskbook && !frontAtt) {
     const titleBytes = await getSchoolTitlePdf();
     compiler.mapShadow("/assets/school_title.pdf", titleBytes);
   }
@@ -300,6 +333,9 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
 
   const finalDoc = await PDFDocument.load(finalBytes);
   const pageCount = finalDoc.getPageCount();
+  if (isTaskbook && pageCount < 3) {
+    throw new Error("任务书 PDF 页数异常（少于 3 页）。");
+  }
   for (let i = 0; i < pageCount; i++) {
     const { width, height } = finalDoc.getPage(i).getSize();
     if (Math.abs(width - 595.28) > 2 || Math.abs(height - 841.89) > 2) {
@@ -310,11 +346,19 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
     throw new Error("成品超过 48 MiB，请压缩图片。");
   }
 
-  if (!frontAtt) {
+  if (!isTaskbook && !frontAtt) {
     remaining.push({
       rule: "COVER",
       line: null,
       before: "已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。",
+      after: null,
+      level: "review",
+    });
+  } else if (isTaskbook) {
+    remaining.push({
+      rule: "TB-COVER",
+      line: null,
+      before: "已按深圳技术大学任务书模板生成封面、须知页与任务书主表；打印提交前请核对学院、学号、选题勾选及签字栏。",
       after: null,
       level: "review",
     });
@@ -324,15 +368,17 @@ export async function buildPdf({ source, mode, attachments, schoolFontBuffers, h
   events.push({ stage: "done", message: `已输出 ${pageCount} 页；保留人工复核清单`, elapsed_s: seconds });
   onEvent?.(`[done] +${seconds.toFixed(2)}s  已输出 ${pageCount} 页；保留人工复核清单`);
 
+  const activeRules = isTaskbook ? (rulesJson.taskbook_rules || []) : rulesJson.rules;
   const report = {
-    profile: rulesJson.version,
+    doc_type: docType,
+    profile: isTaskbook ? "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板" : rulesJson.version,
     status: "built-needs-review",
     font_mode: mode === "reading" ? "reading-not-for-submission" : "school",
     runtime: "browser-wasm",
     events,
     findings_before: foundBefore,
     remaining,
-    manual: rulesJson.rules.filter((r) => ["人工", "复核", "排版"].some((k) => r.mode.includes(k))),
+    manual: activeRules.filter((r) => ["人工", "复核", "排版"].some((k) => r.mode.includes(k))),
     typesetter_warnings: [],
     pdf: {
       pages: pageCount,

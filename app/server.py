@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import unquote, urlsplit
 import pypandoc, typst
-from workflow import BASE, PROFILE, SCHOOL_FONTS, run, textof
+from workflow import BASE, PROFILE, SCHOOL_FONTS, extract_taskbook_info, run, textof
 from checks import examine
 
 FONTSET=SCHOOL_FONTS
@@ -33,10 +33,12 @@ def pandoc(s,*args):
     p=subprocess.run([pypandoc.get_pandoc_path(),"--sandbox",*args],input=s,encoding="utf8",capture_output=True,timeout=12)
     if p.returncode: raise ValueError(p.stderr[:1000] or "Markdown 解析失败。")
     return p.stdout
-def preview(source):
+def preview(source,doc_type="thesis"):
     # Do not evaluate or include arbitrary source HTML, links, extensions or user attributes.
     doc=json.loads(pandoc(source,"-f","markdown","-t","json"))
-    title=textof(doc["meta"].get("title",{}));doc["meta"]={}; images=[]
+    raw_meta=doc.get("meta",{});title=textof(raw_meta.get("title",{}))
+    tb_meta=extract_taskbook_info(raw_meta)["info"] if doc_type=="taskbook" else None
+    doc["meta"]={}; images=[]
     def clean(n):
         if isinstance(n,list):
             if len(n)==3 and isinstance(n[0],str) and isinstance(n[1],list) and isinstance(n[2],list):
@@ -53,7 +55,9 @@ def preview(source):
         return {k:clean(v) for k,v in n.items()}
     doc["blocks"]=clean(doc["blocks"])
     markup=pandoc(json.dumps(doc,ensure_ascii=False),"-f","json","-t","html5","--mathml","--wrap=none","--syntax-highlighting=none")
-    return dict(html=markup,title=title,images=images)
+    res=dict(html=markup,title=title,images=images)
+    if tb_meta is not None:res["taskbook_meta"]=tb_meta
+    return res
 def ingest(entries, folder):
     if not isinstance(entries,list) or len(entries)>99:raise ValueError("一次最多 99 个附件。")
     assets={}; extras={};total=0;names=set()
@@ -96,7 +100,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e: return self.send({"error":str(e)},403)
         if self.path in FILES:
             name=FILES[self.path];return self.send((BASE/"web"/name).read_bytes(),typ={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}[Path(name).suffix])
-        if self.path=="/api/init":return self.send(dict(example=(BASE/"examples/thesis.md").read_text(encoding="utf8"),missing=FONT_MISSING,rules=PROFILE["rules"]))
+        if self.path=="/api/init":
+            ex_thesis=(BASE/"examples/thesis.md").read_text(encoding="utf8")
+            ex_tb=(BASE/"examples/taskbook.md").read_text(encoding="utf8")
+            return self.send(dict(example=ex_thesis,examples={"thesis":ex_thesis,"taskbook":ex_tb},missing=FONT_MISSING,rules=PROFILE["rules"],taskbook_rules=PROFILE.get("taskbook_rules",[])))
         self.send({"error":"不存在"},404)
     def do_POST(self):
         try: self.guards(True)
@@ -107,28 +114,30 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict):raise ValueError("需要 JSON 对象。")
             source=src_text(data)
+            doc_type=data.get("doc_type","thesis")
+            if doc_type not in ("thesis","taskbook"):raise ValueError("未知文档类型。")
             if self.path=="/api/preview":
                 if not PREVIEW.acquire(timeout=2):return self.send({"error":"预览繁忙，请稍后重试。"},429)
-                try:return self.send(preview(source))
+                try:return self.send(preview(source,doc_type))
                 finally:PREVIEW.release()
             if self.path=="/api/check":
-                fixed,findings=examine(source)
+                fixed,findings=examine(source,doc_type=doc_type)
                 diff="".join(difflib.unified_diff(source.splitlines(True),fixed.splitlines(True),fromfile="原稿",tofile="修订稿"))
                 return self.send(dict(fixed=fixed,issues=findings,diff=diff))
             if self.path!="/api/build":return self.send({"error":"不存在"},404)
             if not BUILD.acquire(False):return self.send({"error":"已有任务在排版，请稍后重试。"},429)
-            try:self.build(data,source)
+            try:self.build(data,source,doc_type)
             finally:BUILD.release()
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError): pass
         except Exception as e:self.send({"error":str(e)[:1800]},400)
-    def build(self,data,source):
+    def build(self,data,source,doc_type="thesis"):
         mode=data.get("mode","school")
         if mode not in ("school","reading"):raise ValueError("未知字体模式。")
         if mode=="school" and FONT_MISSING:raise ValueError("缺少学校模板字体："+", ".join(FONT_MISSING)+"。可切换「阅读稿」。")
         if not source.strip():raise ValueError("稿件为空。")
         with tempfile.TemporaryDirectory(prefix="sztu-paper-") as temp:
             root=Path(temp);src=root/"input";src.mkdir()
-            spec=ingest(data.get("attachments",[]),src);spec["reading"]=mode=="reading"
+            spec=ingest(data.get("attachments",[]),src);spec["reading"]=mode=="reading";spec["doc_type"]=doc_type
             (src/"draft.md").write_text(source,encoding="utf8");(root/"spec.json").write_bytes(dump(spec))
             self.head(200,"application/x-ndjson");self.end_headers()
             def stream(**row):
@@ -156,7 +165,7 @@ def main():
     if len(sys.argv)>1 and sys.argv[1]=="--worker":
         root=Path(sys.argv[2]);spec=json.loads((root/"spec.json").read_text(encoding="utf8"));src=root/"input"
         opt={k:src/v for k,v in spec["extras"].items()}
-        try:run(src/"draft.md",root/"out",assets=AssetMap(spec["assets"]),bib=opt.get(".bib"),front=opt.get(".pdf"),reading=spec["reading"])
+        try:run(src/"draft.md",root/"out",assets=AssetMap(spec["assets"]),bib=opt.get(".bib"),front=opt.get(".pdf"),reading=spec["reading"],doc_type=spec.get("doc_type","thesis"))
         except Exception as e:print(str(e),flush=True);sys.exit(2)
         return
     p=argparse.ArgumentParser();p.add_argument("--port",type=int,default=18746);p.add_argument("--no-browser",action="store_true");a=p.parse_args()

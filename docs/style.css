@@ -23,7 +23,9 @@ button:focus-visible,.button:focus-visible,select:focus-visible,textarea:focus-v
 .primary{color:white;background:var(--green);border-color:var(--green)}
 .primary:hover{background:#0b523d}
 .shelf{background:#fff;border:1px solid var(--line);border-bottom:0;padding:10px 14px;border-radius:8px 8px 0 0;min-height:53px}
-.shelf>div:first-child{min-width:0;overflow-wrap:anywhere}
+.shelf-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.doc-type-label{font-size:13px;font-weight:600;color:var(--muted)}
+.shelf select{padding:5px 24px 5px 10px;border-color:#9cc2ac;background:#f5faf7;font-weight:600;color:#124e3d}
 .file-icon{font:700 12px/1 monospace;color:var(--green);background:#e3efe8;padding:5px}
 .muted,.bar span,footer{color:var(--muted);font-size:13px}
 .tools,.font-controls{gap:6px}

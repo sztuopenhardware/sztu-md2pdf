@@ -1,5 +1,5 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { parseFrontmatter, preprocessMarkdown } from "./md2typst.js";
+import { extractTaskbookInfo, parseFrontmatter, preprocessMarkdown } from "./md2typst.js";
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -60,7 +60,7 @@ function renderKatex(tex, displayMode) {
   return `<code>${escapeHtml(tex)}</code>`;
 }
 
-export function renderPreview(source) {
+export function renderPreview(source, docType = "thesis") {
   let meta = {};
   let body = source;
   try {
@@ -72,6 +72,7 @@ export function renderPreview(source) {
     body = source;
   }
   const title = Array.isArray(meta.title) ? meta.title.join(" ") : String(meta.title || "").trim();
+  const taskbookMeta = docType === "taskbook" ? extractTaskbookInfo(meta).info : null;
 
   const { text: preText, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
 
@@ -186,5 +187,5 @@ export function renderPreview(source) {
   // Attach pipe table captions written as following ': 表题' paragraph
   html = html.replace(/<\/table>\s*<p>:\s*([^<]+)<\/p>/g, (_, cap) => `<caption>${cap.trim()}</caption></table>`);
 
-  return { html, title, images };
+  return { html, title, images, taskbookMeta };
 }

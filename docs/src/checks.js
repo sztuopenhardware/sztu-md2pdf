@@ -33,44 +33,33 @@ export function sectionName(s) {
   return "body";
 }
 
-export function examine(source) {
-  const lines = splitLinesKeepEnds(source);
-  const issues = [];
-  const levels = [];
-  const seen = [];
-  const keys = new Set();
-  let area = null;
+export function taskbookSectionName(s) {
+  const key = String(s || "")
+    .replace(/[\s：:（）()]/g, "")
+    .toLowerCase()
+    .replace(/^(?:[一二三四五六]、|\d+[.、])/, "");
+  if (key.includes("基本内容") || key.includes("内容与要求") || key.includes("任务要求")) return "content";
+  if (key.includes("进度安排") || key.includes("时间安排") || key.includes("日程")) return "schedule";
+  if (key.includes("参考文献") || key.includes("需收集的资料") || key.includes("参考资料")) return "references";
+  if (key.includes("选题信息")) return "topic";
+  if (key.includes("领导意见")) return "opinion";
+  return "other";
+}
 
-  function issue(rule, line, oldVal, newVal = null, level = "review") {
-    issues.push({ rule, line, before: oldVal, after: newVal, level });
-  }
-
-  let start = 0;
+function parseFrontmatterBounds(lines) {
   if (lines.length && lines[0].trim() === "---") {
-    let closed = false;
     for (let i = 1; i < lines.length; i++) {
       const st = lines[i].trim();
       if (st === "---" || st === "...") {
-        start = i + 1;
-        closed = true;
-        break;
+        return { start: i + 1, closed: true };
       }
     }
-    if (!closed) {
-      issue("CHECK", 1, "YAML 元数据没有结束标记", null, "error");
-      return [source, issues];
-    }
+    return { start: 0, closed: false };
   }
+  return { start: 0, closed: true };
+}
 
-  for (let i = 1; i < Math.max(1, start - 1); i++) {
-    const yamlLine = lines[i].trim();
-    if (/^keywords\s*:\s*\S+/i.test(yamlLine)) {
-      keys.add("zh");
-    } else if (/^keywords-en\s*:\s*\S+/i.test(yamlLine)) {
-      keys.add("en");
-    }
-  }
-
+function buildMasksAndTokens(lines, start) {
   const masks = new Set();
   for (let i = 0; i < start; i++) masks.add(i);
 
@@ -108,6 +97,158 @@ export function examine(source) {
       }
     }
   }
+  return { tokens, masks };
+}
+
+function fixUnitLine(line) {
+  return line.replace(MEASURE, (_, num, _ws, unitRaw) => {
+    const unit = (unitRaw === "um" || unitRaw === "µm" || unitRaw === "μm") ? "μm" : unitRaw;
+    return `${num} ${unit}`;
+  });
+}
+
+function examineTaskbook(source) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("TB-CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+    return [source, issues];
+  }
+
+  const yamlMeta = {};
+  for (let i = 1; i < Math.max(1, start - 1); i++) {
+    const mKv = lines[i].trim().match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (mKv) {
+      yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
+    }
+  }
+
+  const metaChecks = [
+    [["title"], "题目"],
+    [["year", "cohort", "graduation-year", "grade"], "届次"],
+    [["department", "college"], "学院"],
+    [["major", "priormajor"], "专业"],
+    [["class", "class-name", "class_name"], "班级"],
+    [["student-id", "student_id"], "学号"],
+    [["author", "student", "name"], "学生姓名"],
+    [["supervisor"], "指导教师"],
+  ];
+  const missingFields = metaChecks.filter(([keys]) => !keys.some((k) => yamlMeta[k])).map(([, lbl]) => lbl);
+  if (missingFields.length) {
+    issue("TB-COVER", null, "封面元数据未填全（导出时将留空）：" + missingFields.join("、"));
+  }
+
+  const nature = ["topic-nature", "nature"].map((k) => yamlMeta[k]).find(Boolean) || "";
+  if (!nature) {
+    issue("TB-TOPIC", null, "未填写 topic-nature（毕业设计 / 毕业论文），第四栏将保持未勾选。");
+  } else if (!["毕业设计", "毕业论文", "design", "thesis"].includes(nature)) {
+    issue("TB-TOPIC", null, `未能识别 topic-nature「${nature}」，请填「毕业设计」或「毕业论文」。`);
+  }
+
+  const tsrc = ["topic-source", "source"].map((k) => yamlMeta[k]).find(Boolean) || "";
+  const validSources = ["国家级", "省部级", "其他", "科研项目其他", "实践项目", "教师自拟", "学生自拟", "师生共拟"];
+  if (!tsrc) {
+    issue("TB-TOPIC", null, "未填写 topic-source（国家级 / 省部级 / 其他 / 实践项目 / 教师自拟 / 学生自拟 / 师生共拟）。");
+  } else if (!validSources.includes(tsrc)) {
+    issue("TB-TOPIC", null, `未能识别 topic-source「${tsrc}」，请核对可选来源名称。`);
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  const seen = new Set();
+  let area = "content";
+
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (t.type === "html_block") {
+      issue("TB-CHECK", i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", null, "error");
+      continue;
+    }
+    if (masks.has(i)) continue;
+    if (t.type === "heading_open") {
+      const title = (tokens[j + 1]?.content || "").trim();
+      const n = parseInt(t.tag.slice(1), 10);
+      if (n === 1) {
+        const sec = taskbookSectionName(title);
+        if (["content", "schedule", "references", "opinion"].includes(sec) && seen.has(sec)) {
+          issue("TB-CHECK", i + 1, "重复的任务书分区：" + title, null, "error");
+        }
+        if (sec !== "other") {
+          seen.add(sec);
+          area = sec;
+        }
+      }
+      continue;
+    }
+    if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
+    const children = t.children || [];
+    if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
+    if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
+    if (!["content", "schedule", "opinion"].includes(area)) continue;
+
+    for (let k = i; k < start + t.map[1]; k++) {
+      if (masks.has(k)) continue;
+      const line = lines[k].replace(/(?:\r\n|\r|\n)$/, "");
+      const eol = lines[k].slice(line.length);
+      if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line) || /^[ :!【]/.test(line)) continue;
+      const changed = fixUnitLine(line);
+      if (changed !== line) {
+        issue("TB-CONTENT", k + 1, line, changed, "fixed");
+        lines[k] = changed + eol;
+      }
+    }
+  }
+
+  for (const [sec, label] of [
+    ["content", "基本内容与要求"],
+    ["schedule", "进度安排"],
+    ["references", "需收集的资料和指导性参考文献"],
+  ]) {
+    if (!seen.has(sec)) {
+      issue("TB-CHECK", null, `未发现一级标题「# ${label}」，对应表格区域将留空。`);
+    }
+  }
+
+  return [lines.join(""), issues];
+}
+
+export function examine(source, docType = "thesis") {
+  if (docType === "taskbook") return examineTaskbook(source);
+  if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
+
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  const levels = [];
+  const seen = [];
+  const keys = new Set();
+  let area = null;
+
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+    return [source, issues];
+  }
+
+  for (let i = 1; i < Math.max(1, start - 1); i++) {
+    const yamlLine = lines[i].trim();
+    if (/^keywords\s*:\s*\S+/i.test(yamlLine)) {
+      keys.add("zh");
+    } else if (/^keywords-en\s*:\s*\S+/i.test(yamlLine)) {
+      keys.add("en");
+    }
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
 
   for (let j = 0; j < tokens.length; j++) {
     const t = tokens[j];
@@ -187,10 +328,7 @@ export function examine(source) {
           }
         }
       } else if ((area === "body" || area === "zh" || area === "ack" || area === "appendix") && !/^[ :!【]/.test(line)) {
-        const changed = line.replace(MEASURE, (_, num, _ws, unitRaw) => {
-          const unit = (unitRaw === "um" || unitRaw === "µm" || unitRaw === "μm") ? "μm" : unitRaw;
-          return `${num} ${unit}`;
-        });
+        const changed = fixUnitLine(line);
         if (changed !== line) {
           issue("UNIT", k + 1, line, changed, "fixed");
           nextLine = changed;

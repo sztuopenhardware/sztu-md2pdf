@@ -1,5 +1,5 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { sectionName } from "./checks.js";
+import { sectionName, taskbookSectionName } from "./checks.js";
 
 export function uriKey(s) {
   try {
@@ -177,6 +177,81 @@ function formatSztuDate(val) {
     }
   }
   return s;
+}
+
+export function extractTaskbookInfo(meta) {
+  let titleLines = [];
+  for (const item of metaList(meta, "title")) {
+    for (const part of item.replaceAll("\\\\", "\n").split(/\r?\n/)) {
+      const p = part.trim();
+      if (p) titleLines.push(p);
+    }
+  }
+  if (titleLines.length > 2) {
+    titleLines = [titleLines[0], titleLines.slice(1).join("")];
+  }
+  const titleSingle = titleLines.join("");
+  const supList = metaList(meta, "supervisor");
+  const supName = supList.length ? supList[0] : "";
+
+  const normNature = (v) => {
+    const s = String(v || "").replace(/\s+/g, "").toLowerCase();
+    if (s === "毕业设计" || s === "design") return "毕业设计";
+    if (s === "毕业论文" || s === "thesis") return "毕业论文";
+    return "";
+  };
+  const normSource = (v) => {
+    const s = String(v || "").replace(/\s+/g, "");
+    const map = {
+      "国家级": "国家级",
+      "省部级": "省部级",
+      "其他": "其他",
+      "科研项目其他": "其他",
+      "实践项目": "实践项目",
+      "教师自拟": "教师自拟",
+      "学生自拟": "学生自拟",
+      "师生共拟": "师生共拟",
+    };
+    return map[s] || "";
+  };
+  const parseOpDate = (v) => {
+    const m = String(v || "").trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+    if (!m) return ["", "", ""];
+    return [m[1], String(parseInt(m[2], 10)), String(parseInt(m[3], 10))];
+  };
+  const [opYear, opMonth, opDay] = parseOpDate(metaStr(meta, "opinion-date", "opinion_date"));
+
+  const info = {
+    title: titleLines,
+    "title-single": titleSingle,
+    year: metaStr(meta, "year", "cohort", "graduation-year", "grade"),
+    code: metaStr(meta, "code", "doc-id", "task-id"),
+    department: metaStr(meta, "department", "college"),
+    major: metaStr(meta, "major", "priormajor"),
+    "class-name": metaStr(meta, "class", "class-name", "class_name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    author: metaStr(meta, "author", "student", "name"),
+    supervisor: supName,
+    "topic-nature": normNature(metaStr(meta, "topic-nature", "nature")),
+    "topic-source": normSource(metaStr(meta, "topic-source", "source")),
+    "research-other": metaStr(meta, "research-other", "source-other"),
+    "project-id": metaStr(meta, "project-id", "project_id"),
+    "supervisor-sign": metaStr(meta, "supervisor-sign", "supervisor_sign"),
+    "college-opinion": metaStr(meta, "college-opinion", "college_opinion"),
+    "college-sign": metaStr(meta, "college-sign", "college_sign"),
+    "opinion-year": opYear,
+    "opinion-month": opMonth,
+    "opinion-day": opDay,
+  };
+
+  const fields = Object.entries(info).map(([k, v]) =>
+    k === "title" ? `${k}: ${typstArray(v)}` : `${k}: ${typstStr(v)}`
+  );
+
+  return {
+    info,
+    infoTyp: `(\n  ${fields.join(",\n  ")},\n)`,
+  };
 }
 
 export function extractSztuInfo(meta) {
@@ -750,6 +825,202 @@ function stripLeadingLabel(inlineContent, regex) {
   return inlineContent.slice(m[0].length);
 }
 
+function renderCommonBlockToken(tokens, idx, ctx, pushFn, listStack, placeholders) {
+  const t = tokens[idx];
+  if (t.type === "html_block") {
+    throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+  }
+  if (t.type === "blockquote_open") {
+    pushFn("#quote(block: true)[");
+    return idx;
+  }
+  if (t.type === "blockquote_close") {
+    pushFn("]");
+    return idx;
+  }
+  if (t.type === "bullet_list_open") {
+    listStack.push({ kind: "ul", indent: "  ".repeat(listStack.length) });
+    return idx;
+  }
+  if (t.type === "ordered_list_open") {
+    listStack.push({ kind: "ol", indent: "  ".repeat(listStack.length) });
+    return idx;
+  }
+  if (t.type === "bullet_list_close" || t.type === "ordered_list_close") {
+    listStack.pop();
+    if (!listStack.length) pushFn("");
+    return idx;
+  }
+  if (t.type === "list_item_open" || t.type === "list_item_close") {
+    return idx;
+  }
+  if (t.type === "hr") {
+    pushFn("#horizontalrule");
+    return idx;
+  }
+  if (t.type === "fence" || t.type === "code_block") {
+    const lang = (t.info || "").trim().split(/\s+/)[0] || "";
+    const code = t.content.replace(/\n$/, "");
+    const runs = code.match(/`+/g) || [];
+    const maxRun = runs.reduce((m, r) => Math.max(m, r.length), 2);
+    const fence = "`".repeat(maxRun + 1);
+    pushFn(`${fence}${lang}\n${code}\n${fence}`);
+    return idx;
+  }
+  if (t.type === "table_open") {
+    const tbl = parseTableTokenBlock(tokens, idx, ctx);
+    let endIdx = tbl.endIdx;
+    let caption = "";
+    if (
+      endIdx + 3 < tokens.length &&
+      tokens[endIdx + 1].type === "paragraph_open" &&
+      tokens[endIdx + 2].type === "inline" &&
+      /^:\s*(.+)$/.test(tokens[endIdx + 2].content.trim())
+    ) {
+      caption = tokens[endIdx + 2].content.trim().replace(/^:\s*/, "").trim();
+      endIdx += 3;
+    }
+    pushFn(renderPipeTableTypst(tbl, caption, ctx));
+    return endIdx;
+  }
+  return null;
+}
+
+function createDocContext(attachments, footnotes, refNums = new Set()) {
+  const attachmentsMap = new Map();
+  attachments.forEach((a, idx) => {
+    if (a.mime || a.ext === "svg") {
+      attachmentsMap.set(a.name.toLowerCase(), { ...a, assetKey: `file-${idx}.${a.ext}` });
+    }
+  });
+  return {
+    footnotes,
+    attachmentsMap,
+    usedAssets: new Map(),
+    extraIssues: [],
+    cited: false,
+    refNums,
+    area: null,
+  };
+}
+
+export function buildTaskbookTypstDocument({ source, reading, hasXingkai = false, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const tbMeta = extractTaskbookInfo(meta);
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, footnotes);
+
+  const sections = { content: [], schedule: [], references: [], opinion: [] };
+  let area = "content";
+  const listStack = [];
+  const pushToSection = (chunk) => {
+    if (!chunk || area === "topic") return;
+    sections[area].push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+      if (lvl === 1) {
+        const sec = taskbookSectionName(htext);
+        if (["content", "schedule", "references", "opinion"].includes(sec)) {
+          area = sec;
+          ctx.area = sec;
+          continue;
+        }
+        if (sec === "topic") {
+          area = "topic";
+          ctx.area = "topic";
+          continue;
+        }
+      }
+      if (area === "topic") continue;
+      pushToSection(`*${renderInlineTokens(inlineTok.children, ctx)}*`);
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      if (area === "topic") continue;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") {
+          pushToSection(renderGridTableTypst(ph.table, ph.caption, ctx));
+        } else if (ph.kind === "displaymath") {
+          pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      pushToSection(renderInlineTokens(inlineTok.children, ctx));
+    }
+  }
+
+  if (ctx.cited) {
+    throw new Error("任务书模式不支持 [@key] 自动文献引用，请直接填写参考文献条目。");
+  }
+
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let sztu-has-xingkai = ${!reading && hasXingkai ? "true" : "false"}`,
+    `#let tb-info = ${tbMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const joinSec = (arr) => arr.join("\n\n").trim();
+  const cTyp = joinSec(sections.content);
+  const sTyp = joinSec(sections.schedule);
+  const rTyp = joinSec(sections.references);
+  const oTyp = joinSec(sections.opinion);
+
+  const tableCall = [
+    "#sztu-taskbook-cover()",
+    "#sztu-taskbook-notice()",
+    "#sztu-taskbook-table(",
+    `  has-content: ${cTyp ? "true" : "false"},`,
+    `  has-schedule: ${sTyp ? "true" : "false"},`,
+    `  has-references: ${rTyp ? "true" : "false"},`,
+    `  has-opinion: ${oTyp ? "true" : "false"},`,
+    `  content: [\n${cTyp}\n  ],`,
+    `  schedule: [\n${sTyp}\n  ],`,
+    `  references: [\n${rTyp}\n  ],`,
+    `  opinion: [\n${oTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, tableCall].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    tbMeta,
+  };
+}
+
 export function buildTypstDocument({ source, reading, hasZhongsong = false, hasCalibri = false, attachments, layoutTyp, hasFrontPdf }) {
   const { meta, body } = parseFrontmatter(source);
   if ("chapters" in meta) {
@@ -766,13 +1037,6 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
   }
 
   const sztuMeta = extractSztuInfo(meta);
-  const attachmentsMap = new Map();
-  attachments.forEach((a, idx) => {
-    if (a.mime || a.ext === "svg") {
-      attachmentsMap.set(a.name.toLowerCase(), { ...a, assetKey: `file-${idx}.${a.ext}` });
-    }
-  });
-
   const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
   const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
   const tokens = md.parse(preText, {});
@@ -797,15 +1061,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
     }
   }
 
-  const ctx = {
-    footnotes,
-    attachmentsMap,
-    usedAssets: new Map(),
-    extraIssues: [],
-    cited: false,
-    refNums,
-    area: null,
-  };
+  const ctx = createDocContext(attachments, footnotes, refNums);
   const emittedRefLabels = new Set();
 
   const sections = { zh: [], en: [], body: [], ref: [], ack: [], appendix: [] };
@@ -813,7 +1069,6 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
   const seenHeadingIds = new Set();
   let area = null;
   let listStack = [];
-  let blockquoteDepth = 0;
 
   function pushToSection(chunk) {
     if (!chunk) return;
@@ -837,10 +1092,6 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
 
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-
-    if (t.type === "html_block") {
-      throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
-    }
 
     if (t.type === "heading_open") {
       const lvl = parseInt(t.tag.slice(1), 10);
@@ -874,64 +1125,9 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
       continue;
     }
 
-    if (t.type === "blockquote_open") {
-      blockquoteDepth++;
-      pushToSection("#quote(block: true)[");
-      continue;
-    }
-    if (t.type === "blockquote_close") {
-      blockquoteDepth--;
-      pushToSection("]");
-      continue;
-    }
-
-    if (t.type === "bullet_list_open") {
-      listStack.push({ kind: "ul", indent: "  ".repeat(listStack.length) });
-      continue;
-    }
-    if (t.type === "ordered_list_open") {
-      listStack.push({ kind: "ol", indent: "  ".repeat(listStack.length) });
-      continue;
-    }
-    if (t.type === "bullet_list_close" || t.type === "ordered_list_close") {
-      listStack.pop();
-      if (!listStack.length) pushToSection("");
-      continue;
-    }
-    if (t.type === "list_item_open" || t.type === "list_item_close") {
-      continue;
-    }
-
-    if (t.type === "hr") {
-      pushToSection("#horizontalrule");
-      continue;
-    }
-
-    if (t.type === "fence" || t.type === "code_block") {
-      const lang = (t.info || "").trim().split(/\s+/)[0] || "";
-      const code = t.content.replace(/\n$/, "");
-      // Pick backtick fence longer than any run in code
-      const runs = code.match(/`+/g) || [];
-      const maxRun = runs.reduce((m, r) => Math.max(m, r.length), 2);
-      const fence = "`".repeat(maxRun + 1);
-      pushToSection(`${fence}${lang}\n${code}\n${fence}`);
-      continue;
-    }
-
-    if (t.type === "table_open") {
-      const tbl = parseTableTokenBlock(tokens, i, ctx);
-      i = tbl.endIdx;
-      let caption = "";
-      if (
-        i + 3 < tokens.length &&
-        tokens[i + 1].type === "paragraph_open" &&
-        tokens[i + 2].type === "inline" &&
-        /^:\s*(.+)$/.test(tokens[i + 2].content.trim())
-      ) {
-        caption = tokens[i + 2].content.trim().replace(/^:\s*/, "").trim();
-        i += 3;
-      }
-      pushToSection(renderPipeTableTypst(tbl, caption, ctx));
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
       continue;
     }
 

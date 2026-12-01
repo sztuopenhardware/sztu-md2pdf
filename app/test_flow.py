@@ -293,5 +293,86 @@ class Flow(unittest.TestCase):
                 self.assertFalse((out / "thesis.pdf").exists())
                 self.assertEqual(json.loads((out / "report.json").read_text(encoding="utf8"))["status"], "failed")
 
+    def test_taskbook_sample_school_mode(self):
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(t) / "out"
+            src = BASE / "examples/taskbook.md"
+            rep = run(src, out, doc_type="taskbook")
+            self.assertEqual(rep["doc_type"], "taskbook")
+            self.assertEqual(rep["typesetter_warnings"], [])
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            self.assertGreaterEqual(len(pages), 3)
+            p0 = re.sub(r"\s+", "", pages[0])
+            for kw in ("深圳技术大学", "本科毕业论文(设计)任务书", "2027", "基于TIC2000的LLC电源设计与实现", "中德智能制造学院", "电子科学与技术", "电子2班", "202300102047", "陈柏熹", "陈宇龙"):
+                self.assertIn(kw, p0)
+            p1 = re.sub(r"\s+", "", pages[1])
+            self.assertIn("本科生毕业论文（设计）须知", p1)
+            self.assertIn("妥善保存《深圳技术大学本科毕业论文（设计）任务书》", p1)
+            full_norm = re.sub(r"\s+", "", "\n".join(pages[2:]))
+            for kw in ("题目名称", "毕业论文(设计)基本内容与要求", "二、进度安排", "三、需收集的资料和指导性参考文献", "四、选题信息", "学院领导意见", "[1]", "[10]"):
+                self.assertIn(kw, full_norm)
+
+    def test_taskbook_reading_mode(self):
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(t) / "out"
+            rep = run(BASE / "examples/taskbook.md", out, reading=True, doc_type="taskbook")
+            self.assertEqual(rep["font_mode"], "reading-not-for-submission")
+            self.assertEqual(rep["typesetter_warnings"], [])
+            reader = PdfReader(out / "thesis.pdf")
+            self.assertGreaterEqual(len(reader.pages), 3)
+
+    def test_taskbook_blank_and_research_fields(self):
+        blank_md = "---\ntitle: 空白模板验证\n---\n"
+        research_md = (
+            "---\n"
+            "title: 科研项目测试任务书\n"
+            "year: 2026\n"
+            "code: \"202300109999\"\n"
+            "department: 集成电路与光电芯片学院\n"
+            "major: 微电子科学与工程\n"
+            "class: 微电子1班\n"
+            "student-id: \"202300109999\"\n"
+            "author: 李四\n"
+            "supervisor: 王五\n"
+            "topic-nature: 毕业设计\n"
+            "topic-source: 国家级\n"
+            "project-id: NSFC-2026-001\n"
+            "opinion-date: 2026-12-01\n"
+            "---\n\n"
+            "# 基本内容与要求\n\n测试27.5um参数。\n\n"
+            "# 进度安排\n\n1. 第一阶段。\n\n"
+            "# 需收集的资料和指导性参考文献\n\n\\[1\\] 示例文献。\n"
+        )
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            tmp = Path(t)
+            for idx, md in enumerate((blank_md, research_md)):
+                src = tmp / f"tb_{idx}.md"
+                src.write_text(md, encoding="utf8")
+                out = tmp / f"out_{idx}"
+                rep = run(src, out, reading=True, doc_type="taskbook")
+                self.assertEqual(rep["typesetter_warnings"], [])
+                pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
+                self.assertGreaterEqual(len(pages), 3)
+                if idx == 1:
+                    full_norm = re.sub(r"\s+", "", "\n".join(pages))
+                    self.assertIn("202300109999", full_norm)
+                    self.assertIn("NSFC-2026-001", full_norm)
+                    self.assertIn("2026年12月1日", full_norm)
+                    self.assertIn("27.5μm", full_norm)
+
+    def test_taskbook_checks(self):
+        sample = (BASE / "examples/taskbook.md").read_text(encoding="utf8")
+        fixed, issues = examine(sample, doc_type="taskbook")
+        self.assertFalse(any(x["level"] == "error" for x in issues))
+        self.assertEqual(examine(fixed, doc_type="taskbook")[0], fixed)
+        self.assertFalse(any("摘要" in x["before"] or "致谢" in x["before"] for x in issues))
+
+        _, dup_issues = examine("# 基本内容与要求\n\nA\n\n# 基本内容与要求\n\nB\n", doc_type="taskbook")
+        self.assertTrue(any(x["level"] == "error" for x in dup_issues))
+
+        _, unclosed_issues = examine("---\ntitle: 未闭合\n", doc_type="taskbook")
+        self.assertTrue(any(x["level"] == "error" for x in unclosed_issues))
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,13 +14,37 @@ const src = $("source");
 const frame = $("preview");
 const MAX_MD = 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
-const STORAGE_KEY = "thesis-desk-sztu-pages-v1";
+const STORAGE_KEY = "thesis-desk-sztu-pages-v2";
+const LEGACY_STORAGE_KEY = "thesis-desk-sztu-pages-v1";
+const DEFAULT_NAMES = {
+  thesis: "示例论文.md",
+  taskbook: "02-202300102047-陈柏熹-任务书.md",
+};
+const DOC_COPY = {
+  thesis: {
+    kicker: "SZTU　/　深圳技术大学本科毕业论文（纯前端 WASM）",
+    desc: "全部检查与 Typst PDF 排版均在当前浏览器本地运行，按 SZTU-Thesis-Latex-Template 规范生成，不上传任何文稿与图片。",
+    footer: "深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst) · GitHub Pages WASM 版",
+    placeholder: "# 绪论\n\n在此输入正文，或拖入 .md 文件。",
+  },
+  taskbook: {
+    kicker: "SZTU　/　深圳技术大学本科毕业论文（设计）任务书（纯前端 WASM）",
+    desc: "选择「任务书」模式后，上传或编辑任务书 Markdown，即可在浏览器本地导出 1:1 对齐官方模板的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）任务书模板 · 1:1 Typst 复刻 · GitHub Pages WASM 版",
+    placeholder: "---\ntitle: 基于...\nyear: 2027\n---\n\n# 基本内容与要求\n\n在此输入任务书正文，或拖入 .md 文件。",
+  },
+};
 
 const files = new Map();
 const urls = [];
 let initData = null;
+let docType = "thesis";
 let dirty = false;
-let currentName = "示例论文.md";
+let currentName = DEFAULT_NAMES.thesis;
+let drafts = {
+  thesis: { name: DEFAULT_NAMES.thesis, source: "", dirty: false },
+  taskbook: { name: DEFAULT_NAMES.taskbook, source: "", dirty: false },
+};
 let rev = 0;
 let timer = null;
 let liveSeq = 0;
@@ -30,6 +54,7 @@ let schoolFontBuffers = [];
 let schoolFontLabel = "";
 let schoolHasZhongsong = false;
 let schoolHasCalibri = false;
+let schoolHasXingkai = false;
 
 const safe = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({
@@ -63,7 +88,7 @@ function button(label, fn) {
 }
 
 function filenameBase() {
-  return currentName.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]/g, "_") || "论文";
+  return currentName.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]/g, "_") || (docType === "taskbook" ? "任务书" : "论文");
 }
 
 function download(blob, filename, retain = false) {
@@ -90,6 +115,25 @@ function forgetResult() {
   $("result").hidden = true;
 }
 
+function syncCopy() {
+  const c = DOC_COPY[docType];
+  $("kicker").textContent = c.kicker;
+  $("introDesc").textContent = c.desc;
+  $("footerSpec").textContent = c.footer;
+  src.placeholder = c.placeholder;
+  $("docType").value = docType;
+}
+
+function saveDrafts() {
+  drafts[docType] = { name: currentName, source: src.value, dirty };
+  try {
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ docType, drafts, hadFiles: files.size > 0 })
+    );
+  } catch {}
+}
+
 function changed(mark = true) {
   rev++;
   if (mark) dirty = true;
@@ -102,18 +146,16 @@ function changed(mark = true) {
   $("previewState").textContent = "更新中";
   const v = ++liveSeq;
   timer = setTimeout(() => updatePreview(v), 180);
-  try {
-    sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ name: currentName, source: src.value, dirty, hadFiles: files.size > 0 })
-    );
-  } catch {}
+  saveDrafts();
 }
 
 const paperCSS =
   'body{color:#263c36;background:#fff;margin:0;padding:25px clamp(18px,4vw,55px) 55px;font:16px/1.8 "Times New Roman","SimSun",serif;overflow-wrap:anywhere}' +
   "h1,h2,h3,h4{line-height:1.35;margin:1.1em 0 .45em}h1{font-size:24px}h2{font-size:20px}h3{font-size:17px}" +
   ".paper-title{font-weight:700;font-size:27px;margin:0 0 20px;border-bottom:1px solid #ccd8d3;padding-bottom:14px}" +
+  ".tb-meta-card{background:#f5faf7;border:1px solid #bfd3c8;border-radius:6px;padding:14px 16px;margin:0 0 20px;font-size:14px;line-height:1.65}" +
+  ".tb-meta-head{font-weight:700;color:#12664f;margin-bottom:8px;font-size:15px}" +
+  ".tb-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.tb-meta-full{grid-column:1 / -1}" +
   ".unlinked{color:#88542f;background:#fff3e5;padding:3px 6px}p{margin:.65em 0}" +
   "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid #bdccc4;padding:4px 12px}th{border-top:2px solid #647e70}" +
   "pre{background:#f0f5f2;white-space:pre-wrap;padding:12px}code{font-size:.9em;background:#f0f5f2}" +
@@ -122,9 +164,31 @@ const paperCSS =
 
 const katexCssUrl = new URL("./vendor/katex/katex.min.css", location.href).href;
 
+function renderTaskbookCard(m) {
+  if (!m) return "";
+  const val = (v) => (v ? safe(v) : '<span class="muted">（未填）</span>');
+  const nature = m["topic-nature"] || "未勾选";
+  const source = m["topic-source"] || "未勾选";
+  return (
+    '<div class="tb-meta-card"><div class="tb-meta-head">任务书封面与选题信息预览</div><div class="tb-meta-grid">' +
+    `<div class="tb-meta-full"><strong>题目：</strong>${val(m["title-single"])}</div>` +
+    `<div><strong>届次：</strong>${val(m.year ? `${m.year} 届` : "")}</div>` +
+    `<div><strong>编号(学号)：</strong>${val(m.code)}</div>` +
+    `<div><strong>学院：</strong>${val(m.department)}</div>` +
+    `<div><strong>专业：</strong>${val(m.major)}</div>` +
+    `<div><strong>班级：</strong>${val(m["class-name"])}</div>` +
+    `<div><strong>学号：</strong>${val(m["student-id"])}</div>` +
+    `<div><strong>学生姓名：</strong>${val(m.author)}</div>` +
+    `<div><strong>指导教师：</strong>${val(m.supervisor)}</div>` +
+    `<div><strong>选题性质：</strong>${safe(nature)}</div>` +
+    `<div><strong>选题来源：</strong>${safe(source)}${m["project-id"] ? `（编号 ${safe(m["project-id"])}）` : ""}</div>` +
+    "</div></div>"
+  );
+}
+
 function updatePreview(seq) {
   try {
-    const r = renderPreview(src.value);
+    const r = renderPreview(src.value, docType);
     if (seq !== liveSeq) return;
     const body = r.html.replace(/<img\b[^>]*\bsrc="cid:paperasset-(\d+)"[^>]*>/g, (_, i) => {
       const ref = r.images[Number(i)];
@@ -137,11 +201,17 @@ function updatePreview(seq) {
     frame.onload = () => {
       if (seq === liveSeq) frame.contentWindow.scrollTo(0, oldY);
     };
+    const headHtml =
+      docType === "taskbook"
+        ? renderTaskbookCard(r.taskbookMeta)
+        : r.title
+        ? `<div class="paper-title">${safe(r.title)}</div>`
+        : "";
     frame.srcdoc =
       '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; img-src data:; base-uri \'none\'; form-action \'none\'">' +
       `<link rel="stylesheet" href="${safe(katexCssUrl)}"><style>${paperCSS}</style></head><body>` +
-      (r.title ? `<div class="paper-title">${safe(r.title)}</div>` : "") +
+      headHtml +
       (body || "<p>输入 Markdown，预览会在这里出现。</p>") +
       "</body></html>";
     $("previewState").textContent = "已同步";
@@ -185,9 +255,9 @@ function issuesTo(container, items) {
 function checkFormat() {
   const v = rev;
   note("正在检查格式…");
-  const [fixed, issues] = examine(src.value);
+  const [fixed, issues] = examine(src.value, docType);
   const diff = unifiedDiff(src.value, fixed, "原稿", "修订稿");
-  const el = dbox("格式检查");
+  const el = dbox(docType === "taskbook" ? "任务书格式检查" : "格式检查");
   const fixes = issues.filter((x) => x.level === "fixed").length;
   const errors = issues.filter((x) => x.level === "error").length;
   el.append(tag("p", `可安全修复 ${fixes} 项，阻断 ${errors} 项。人工复核项不会改写原文。`));
@@ -219,6 +289,17 @@ function checkFormat() {
   note("检查完成。");
 }
 
+function detectExplicitDocType(txt) {
+  const m = txt.match(/^\ufeff?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/);
+  if (!m) return null;
+  const dm = m[1].match(/^(?:doc-type|doc_type|type)\s*:\s*(.+)$/im);
+  if (!dm) return null;
+  const v = dm[1].trim().replace(/^["']|["']$/g, "").toLowerCase();
+  if (v === "taskbook" || v === "任务书") return "taskbook";
+  if (v === "thesis" || v === "论文") return "thesis";
+  return null;
+}
+
 async function importMD(f) {
   if (!f) return;
   if (!/\.(md|markdown|txt)$/i.test(f.name) || f.size > MAX_MD) {
@@ -226,13 +307,25 @@ async function importMD(f) {
   }
   const txt = new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer());
   if (!discard()) return;
+  const explicit = detectExplicitDocType(txt);
+  let switched = false;
+  if (explicit && explicit !== docType) {
+    saveDrafts();
+    docType = explicit;
+    syncCopy();
+    switched = true;
+  }
   src.value = txt;
   currentName = f.name;
   dirty = false;
   files.clear();
   updateCount();
   changed(false);
-  note("已导入 " + currentName + "；原文件不会被覆盖。");
+  note(
+    switched
+      ? `检测到 doc-type 声明，已自动切换至「${docType === "taskbook" ? "任务书" : "毕业论文"}」并导入 ${currentName}。`
+      : "已导入 " + currentName + "；原文件不会被覆盖。"
+  );
 }
 
 function updateCount() {
@@ -244,7 +337,9 @@ function assetsPane() {
   el.append(
     tag(
       "p",
-      `可添加 PNG、JPG、WebP、SVG 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按唯一文件名匹配文中相对路径，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
+      docType === "taskbook"
+        ? `任务书模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按唯一文件名匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
+        : `可添加 PNG、JPG、WebP、SVG 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按唯一文件名匹配文中相对路径，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
     )
   );
   for (const [k, f] of files) {
@@ -335,10 +430,12 @@ async function build() {
     const out = await buildPdf({
       source: src.value,
       mode,
+      docType,
       attachments: [...files.values()],
       schoolFontBuffers,
       hasZhongsong: schoolHasZhongsong,
       hasCalibri: schoolHasCalibri,
+      hasXingkai: schoolHasXingkai,
       onEvent: (msg) => {
         if (v !== rev) return;
         $("log").textContent += msg + "\n";
@@ -418,6 +515,7 @@ $("fontFiles").onchange = async (e) => {
       schoolFontBuffers = res.buffers;
       schoolHasZhongsong = Boolean(res.hasZhongsong);
       schoolHasCalibri = Boolean(res.hasCalibri);
+      schoolHasXingkai = Boolean(res.hasXingkai);
       schoolFontLabel = `${res.names.length} 个文件`;
       setFont();
       note(`已导入字体文件：${res.names.join("、")}`);
@@ -427,6 +525,24 @@ $("fontFiles").onchange = async (e) => {
   } finally {
     e.target.value = "";
   }
+};
+
+$("docType").onchange = () => {
+  const next = $("docType").value;
+  if (next === docType) return;
+  saveDrafts();
+  docType = next;
+  const d = drafts[docType];
+  currentName = d.name || DEFAULT_NAMES[docType];
+  src.value = d.source || initData.examples[docType];
+  dirty = Boolean(d.dirty);
+  syncCopy();
+  changed(false);
+  note(
+    docType === "taskbook"
+      ? "已切换至「毕业论文（设计）任务书」模式，可直接上传任务书 MD 或基于示例编辑。"
+      : "已切换至「本科毕业论文」模式。"
+  );
 };
 
 action("open", () => $("mdfile").click());
@@ -442,6 +558,7 @@ action("authLocalFonts", async () => {
   schoolFontBuffers = res.buffers;
   schoolHasZhongsong = Boolean(res.hasZhongsong);
   schoolHasCalibri = Boolean(res.hasCalibri);
+  schoolHasXingkai = Boolean(res.hasXingkai);
   schoolFontLabel = res.foundFamilies.join("、");
   setFont();
   if (res.missingFamilies.length) {
@@ -455,12 +572,15 @@ action("save", () => {
   download(new Blob([src.value], { type: "text/markdown;charset=utf-8" }), filenameBase() + ".md");
   dirty = false;
   $("draftState").textContent = "· 已下载";
+  saveDrafts();
   note("当前编辑内容已另存为 MD。");
 });
 
 action("rules", () => {
-  const d = dbox("深圳技术大学本科模板规则与自动化边界");
-  for (const r of initData.rulesJson.rules) {
+  const isTb = docType === "taskbook";
+  const list = isTb ? (initData.rulesJson.taskbook_rules || []) : initData.rulesJson.rules;
+  const d = dbox(isTb ? "深圳技术大学任务书模板规则与自动化边界" : "深圳技术大学本科模板规则与自动化边界");
+  for (const r of list) {
     const row = tag("div", undefined, "entry");
     row.append(tag("strong", `${r.id} · ${r.mode} · ${r.page} `), tag("span", r.rule));
     d.append(row);
@@ -471,11 +591,11 @@ action("example", () => {
   if (!discard()) return;
   files.clear();
   updateCount();
-  currentName = "示例论文.md";
-  src.value = initData.example;
+  currentName = DEFAULT_NAMES[docType];
+  src.value = initData.examples[docType];
   dirty = false;
   changed(false);
-  note("已加载示例。");
+  note(docType === "taskbook" ? "已加载已填写任务书示例。" : "已加载示例。");
 });
 
 $("mode").onchange = () => {
@@ -504,20 +624,48 @@ for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
 (async () => {
   try {
     initData = await loadRulesAndExample();
+    drafts.thesis.source = initData.examples?.thesis ?? initData.example;
+    drafts.taskbook.source = initData.examples?.taskbook ?? "";
     let saved = null;
+    let legacy = null;
     try {
       saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
     } catch {}
-    src.value = saved?.source ?? initData.example;
-    currentName = saved?.name || currentName;
-    dirty = Boolean(saved?.dirty);
+    if (!saved) {
+      try {
+        legacy = JSON.parse(sessionStorage.getItem(LEGACY_STORAGE_KEY));
+      } catch {}
+    }
+    if (saved?.drafts) {
+      docType = saved.docType === "taskbook" ? "taskbook" : "thesis";
+      for (const k of ["thesis", "taskbook"]) {
+        if (saved.drafts[k] && typeof saved.drafts[k].source === "string") {
+          drafts[k] = {
+            name: saved.drafts[k].name || DEFAULT_NAMES[k],
+            source: saved.drafts[k].source,
+            dirty: Boolean(saved.drafts[k].dirty),
+          };
+        }
+      }
+    } else if (legacy && typeof legacy.source === "string") {
+      drafts.thesis = {
+        name: legacy.name || DEFAULT_NAMES.thesis,
+        source: legacy.source,
+        dirty: Boolean(legacy.dirty),
+      };
+    }
+    const cur = drafts[docType];
+    src.value = cur.source;
+    currentName = cur.name;
+    dirty = cur.dirty;
+    syncCopy();
     setFont();
     src.disabled = false;
     changed(false);
     note(
-      saved?.hadFiles
+      saved?.hadFiles || legacy?.hadFiles
         ? "已恢复本标签的文字草稿，请重新添加附件。"
-        : "就绪。纯前端 WASM 模式已加载，可以导入 Markdown 或直接编辑示例。"
+        : "就绪。纯前端 WASM 模式已加载，可切换文档类型，导入 Markdown 或直接编辑示例。"
     );
   } catch (e) {
     note("初始化失败：" + e.message, true);
