@@ -374,5 +374,57 @@ class Flow(unittest.TestCase):
         _, unclosed_issues = examine("---\ntitle: 未闭合\n", doc_type="taskbook")
         self.assertTrue(any(x["level"] == "error" for x in unclosed_issues))
 
+    def _extract_page_lines(self, page):
+        h = float(page.mediabox.height)
+        items = []
+        def visitor(text, cm, tm, font_dict, font_size):
+            if text.strip():
+                top_y = h - (cm[5] + tm[5])
+                x = cm[4] + tm[4]
+                eff_sz = font_size * abs(tm[3]) if tm[3] else font_size
+                items.append((top_y, x, eff_sz, text))
+        page.extract_text(visitor_text=visitor)
+        items.sort(key=lambda r: (r[0], r[1]))
+        lines = []
+        for it in items:
+            if not lines or abs(lines[-1][0][0] - it[0]) > 1.5:
+                lines.append([it])
+            else:
+                lines[-1].append(it)
+        return lines
+
+    def test_taskbook_front_pages_baseline_precision(self):
+        expected_p1 = [92.66, 205.51, 252.31, 279.94, 374.28, 530.33, 592.73, 655.15]
+        for reading in (False, True):
+            with self.subTest(reading=reading), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/taskbook.md", out, doc_type="taskbook", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                self.assertEqual(len(reader.pages), 5)
+
+                p1_lines = self._extract_page_lines(reader.pages[0])
+                self.assertEqual(len(p1_lines), len(expected_p1))
+                for ln, exp_top in zip(p1_lines, expected_p1):
+                    self.assertAlmostEqual(ln[0][0], exp_top, delta=0.5)
+                dept_line = "".join(r[3] for r in p1_lines[5])
+                self.assertIn("中德智能制造学院", re.sub(r"\s+", "", dept_line))
+                for r in p1_lines[5]:
+                    if any(ch in r[3] for ch in "中德智能制造学院"):
+                        self.assertAlmostEqual(r[2], 16.0, delta=0.1)
+                row8_norm = re.sub(r"\s+", "", "".join(r[3] for r in p1_lines[7]))
+                self.assertIn("学生姓名：", row8_norm)
+                self.assertIn("指导教师：", row8_norm)
+
+                p2_lines = self._extract_page_lines(reader.pages[1])
+                self.assertEqual(len(p2_lines), 9)
+                self.assertAlmostEqual(p2_lines[0][0][0], 123.89, delta=0.5)
+                self.assertAlmostEqual(p2_lines[1][0][0], 181.73, delta=0.5)
+                for idx in range(2, len(p2_lines)):
+                    dy = p2_lines[idx][0][0] - p2_lines[idx - 1][0][0]
+                    self.assertAlmostEqual(dy, 23.40, delta=0.25)
+                for cont_idx in (5, 7):
+                    self.assertAlmostEqual(p2_lines[cont_idx][0][1], 110.16, delta=0.25)
+
 if __name__ == "__main__":
     unittest.main()
