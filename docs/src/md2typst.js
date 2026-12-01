@@ -1,5 +1,5 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { sectionName, taskbookSectionName } from "./checks.js?v=f0dfdabd";
+import { proposalSectionName, sectionName, taskbookSectionName } from "./checks.js?v=6ebf504b";
 
 export function uriKey(s) {
   try {
@@ -235,6 +235,60 @@ export function extractTaskbookInfo(meta) {
     "topic-source": normSource(metaStr(meta, "topic-source", "source")),
     "research-other": metaStr(meta, "research-other", "source-other"),
     "project-id": metaStr(meta, "project-id", "project_id"),
+    "supervisor-sign": metaStr(meta, "supervisor-sign", "supervisor_sign"),
+    "college-opinion": metaStr(meta, "college-opinion", "college_opinion"),
+    "college-sign": metaStr(meta, "college-sign", "college_sign"),
+    "opinion-year": opYear,
+    "opinion-month": opMonth,
+    "opinion-day": opDay,
+  };
+
+  const fields = Object.entries(info).map(([k, v]) =>
+    k === "title" ? `${k}: ${typstArray(v)}` : `${k}: ${typstStr(v)}`
+  );
+
+  return {
+    info,
+    infoTyp: `(\n  ${fields.join(",\n  ")},\n)`,
+  };
+}
+
+export function extractProposalInfo(meta) {
+  let titleLines = [];
+  for (const item of metaList(meta, "title")) {
+    for (const part of item.replaceAll("\\\\", "\n").split(/\r?\n/)) {
+      const p = part.trim();
+      if (p) titleLines.push(p);
+    }
+  }
+  if (titleLines.length > 2) {
+    titleLines = [titleLines[0], titleLines.slice(1).join("")];
+  }
+  const titleSingle = titleLines.join("");
+  const supList = metaList(meta, "supervisor");
+  const supName = supList.length ? supList[0] : "";
+
+  const parseDate = (v) => {
+    const m = String(v || "").trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+    if (!m) return ["", "", ""];
+    return [m[1], String(parseInt(m[2], 10)), String(parseInt(m[3], 10))];
+  };
+  const [stYear, stMonth, stDay] = parseDate(metaStr(meta, "student-date", "student_date"));
+  const [opYear, opMonth, opDay] = parseDate(metaStr(meta, "opinion-date", "opinion_date"));
+
+  const info = {
+    title: titleLines,
+    "title-single": titleSingle,
+    author: metaStr(meta, "author", "student", "name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    major: metaStr(meta, "major", "priormajor"),
+    department: metaStr(meta, "department", "college"),
+    supervisor: supName,
+    "student-sign": metaStr(meta, "student-sign", "student_sign"),
+    "student-year": stYear,
+    "student-month": stMonth,
+    "student-day": stDay,
+    "supervisor-opinion": metaStr(meta, "supervisor-opinion", "supervisor_opinion"),
     "supervisor-sign": metaStr(meta, "supervisor-sign", "supervisor_sign"),
     "college-opinion": metaStr(meta, "college-opinion", "college_opinion"),
     "college-sign": metaStr(meta, "college-sign", "college_sign"),
@@ -1017,6 +1071,163 @@ export function buildTaskbookTypstDocument({ source, reading, hasXingkai = false
     bibAtt: null,
     extraIssues: ctx.extraIssues,
     tbMeta,
+  };
+}
+
+export function buildProposalTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const prMeta = extractProposalInfo(meta);
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+
+  const refNums = new Set();
+  let scanArea = "significance";
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const tok = tokens[idx];
+    if (tok.type === "heading_open") {
+      const lvl = parseInt(tok.tag.slice(1), 10);
+      if (lvl === 1) {
+        const sec = proposalSectionName((tokens[idx + 1]?.content || "").trim());
+        if (sec !== "other") scanArea = sec;
+      }
+      idx += 2;
+      continue;
+    }
+    if (scanArea === "references" && tok.type === "paragraph_open") {
+      const raw = unescapeMd((tokens[idx + 1]?.content || "").trim());
+      const mRef = raw.match(/^\[(\d+)\]/);
+      if (mRef) refNums.add(parseInt(mRef[1], 10));
+      idx += 2;
+    }
+  }
+
+  const ctx = createDocContext(attachments, footnotes, refNums);
+  const emittedRefLabels = new Set();
+
+  const sections = {
+    significance: [],
+    content: [],
+    methods: [],
+    references: [],
+    supervisor_opinion: [],
+    college_opinion: [],
+  };
+  let area = "significance";
+  ctx.area = "significance";
+  const listStack = [];
+  const pushToSection = (chunk) => {
+    if (!chunk) return;
+    sections[area].push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+      if (lvl === 1) {
+        const sec = proposalSectionName(htext);
+        if (Object.prototype.hasOwnProperty.call(sections, sec)) {
+          area = sec;
+          ctx.area = sec === "references" ? "ref" : sec;
+          continue;
+        }
+      }
+      const outLvl = Math.max(2, lvl);
+      pushToSection(`${"=".repeat(outLvl)} ${renderInlineTokens(inlineTok.children, ctx)}`);
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") {
+          pushToSection(renderGridTableTypst(ph.table, ph.caption, ctx));
+        } else if (ph.kind === "displaymath") {
+          pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      if (area === "references" && refNums.size) {
+        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]/);
+        if (mRef) {
+          const n = parseInt(mRef[1], 10);
+          if (!emittedRefLabels.has(n)) {
+            emittedRefLabels.add(n);
+            pushToSection(`#box[]<sztu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
+            continue;
+          }
+        }
+      }
+
+      pushToSection(renderInlineTokens(inlineTok.children, ctx));
+    }
+  }
+
+  if (ctx.cited) {
+    throw new Error("开题报告模式不支持 [@key] 自动文献引用，请直接填写参考文献条目。");
+  }
+
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let pr-info = ${prMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const joinSec = (arr) => arr.join("\n\n").trim();
+  const sigTyp = joinSec(sections.significance);
+  const cntTyp = joinSec(sections.content);
+  const mthTyp = joinSec(sections.methods);
+  const refTyp = joinSec(sections.references);
+  const supOpTyp = joinSec(sections.supervisor_opinion);
+  const colOpTyp = joinSec(sections.college_opinion);
+
+  const proposalCall = [
+    "#sztu-proposal(",
+    `  has-significance: ${sigTyp ? "true" : "false"},`,
+    `  has-content: ${cntTyp ? "true" : "false"},`,
+    `  has-methods: ${mthTyp ? "true" : "false"},`,
+    `  has-references: ${refTyp ? "true" : "false"},`,
+    `  has-supervisor-opinion: ${supOpTyp ? "true" : "false"},`,
+    `  has-college-opinion: ${colOpTyp ? "true" : "false"},`,
+    `  significance: [\n${sigTyp}\n  ],`,
+    `  content: [\n${cntTyp}\n  ],`,
+    `  methods: [\n${mthTyp}\n  ],`,
+    `  references: [\n${refTyp}\n  ],`,
+    `  supervisor-opinion: [\n${supOpTyp}\n  ],`,
+    `  college-opinion: [\n${colOpTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, proposalCall].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    prMeta,
   };
 }
 

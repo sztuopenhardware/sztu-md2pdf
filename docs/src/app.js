@@ -1,13 +1,13 @@
-import { examine, unifiedDiff } from "./checks.js?v=f0dfdabd";
-import { renderPreview } from "./preview.js?v=f0dfdabd";
-import { uriKey } from "./md2typst.js?v=f0dfdabd";
+import { examine, unifiedDiff } from "./checks.js?v=6ebf504b";
+import { renderPreview } from "./preview.js?v=6ebf504b";
+import { uriKey } from "./md2typst.js?v=6ebf504b";
 import {
   buildPdf,
   loadLocalSystemFonts,
   loadManualFontFiles,
   loadRulesAndExample,
   supportsLocalFontsApi,
-} from "./compiler.js?v=f0dfdabd";
+} from "./compiler.js?v=6ebf504b";
 
 const $ = (id) => document.getElementById(id);
 const src = $("source");
@@ -19,6 +19,7 @@ const LEGACY_STORAGE_KEY = "thesis-desk-sztu-pages-v1";
 const DEFAULT_NAMES = {
   thesis: "示例论文.md",
   taskbook: "02-202300102047-陈柏熹-任务书.md",
+  proposal: "03-202300102047-陈柏熹-开题报告.md",
 };
 const DOC_COPY = {
   thesis: {
@@ -33,6 +34,12 @@ const DOC_COPY = {
     footer: "深圳技术大学本科毕业论文（设计）任务书模板 · 1:1 Typst 复刻 · GitHub Pages WASM 版",
     placeholder: "---\ntitle: 基于...\nyear: 2027\n---\n\n# 基本内容与要求\n\n在此输入任务书正文，或拖入 .md 文件。",
   },
+  proposal: {
+    kicker: "SZTU　/　深圳技术大学本科毕业论文（设计）开题报告（纯前端 WASM）",
+    desc: "选择「开题报告」模式后，上传或编辑开题报告 Markdown，即可在浏览器本地导出 1:1 对齐官方模板且签字栏独立成末页的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）开题报告模板 · 1:1 Typst 复刻 · GitHub Pages WASM 版",
+    placeholder: "---\ndoc-type: proposal\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\n---\n\n# 本选题的意义及国内外发展状况\n\n在此输入开题报告正文，或拖入 .md 文件。",
+  },
 };
 
 const files = new Map();
@@ -44,6 +51,7 @@ let currentName = DEFAULT_NAMES.thesis;
 let drafts = {
   thesis: { name: DEFAULT_NAMES.thesis, source: "", dirty: false },
   taskbook: { name: DEFAULT_NAMES.taskbook, source: "", dirty: false },
+  proposal: { name: DEFAULT_NAMES.proposal, source: "", dirty: false },
 };
 let rev = 0;
 let timer = null;
@@ -88,7 +96,7 @@ function button(label, fn) {
 }
 
 function filenameBase() {
-  return currentName.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]/g, "_") || (docType === "taskbook" ? "任务书" : "论文");
+  return currentName.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]/g, "_") || (docType === "taskbook" ? "任务书" : docType === "proposal" ? "开题报告" : "论文");
 }
 
 function download(blob, filename, retain = false) {
@@ -186,6 +194,21 @@ function renderTaskbookCard(m) {
   );
 }
 
+function renderProposalCard(m) {
+  if (!m) return "";
+  const val = (v) => (v ? safe(v) : '<span class="muted">（未填）</span>');
+  return (
+    '<div class="tb-meta-card"><div class="tb-meta-head">开题报告表头信息预览</div><div class="tb-meta-grid">' +
+    `<div class="tb-meta-full"><strong>题目：</strong>${val(m["title-single"])}</div>` +
+    `<div><strong>学生姓名：</strong>${val(m.author)}</div>` +
+    `<div><strong>学号：</strong>${val(m["student-id"])}</div>` +
+    `<div><strong>专业：</strong>${val(m.major)}</div>` +
+    `<div><strong>学院：</strong>${val(m.department)}</div>` +
+    `<div class="tb-meta-full"><strong>指导教师：</strong>${val(m.supervisor)}</div>` +
+    "</div></div>"
+  );
+}
+
 function updatePreview(seq) {
   try {
     const r = renderPreview(src.value, docType);
@@ -204,6 +227,8 @@ function updatePreview(seq) {
     const headHtml =
       docType === "taskbook"
         ? renderTaskbookCard(r.taskbookMeta)
+        : docType === "proposal"
+        ? renderProposalCard(r.proposalMeta)
         : r.title
         ? `<div class="paper-title">${safe(r.title)}</div>`
         : "";
@@ -257,7 +282,7 @@ function checkFormat() {
   note("正在检查格式…");
   const [fixed, issues] = examine(src.value, docType);
   const diff = unifiedDiff(src.value, fixed, "原稿", "修订稿");
-  const el = dbox(docType === "taskbook" ? "任务书格式检查" : "格式检查");
+  const el = dbox(docType === "taskbook" ? "任务书格式检查" : docType === "proposal" ? "开题报告格式检查" : "格式检查");
   const fixes = issues.filter((x) => x.level === "fixed").length;
   const errors = issues.filter((x) => x.level === "error").length;
   el.append(tag("p", `可安全修复 ${fixes} 项，阻断 ${errors} 项。人工复核项不会改写原文。`));
@@ -296,6 +321,7 @@ function detectExplicitDocType(txt) {
   if (!dm) return null;
   const v = dm[1].trim().replace(/^["']|["']$/g, "").toLowerCase();
   if (v === "taskbook" || v === "任务书") return "taskbook";
+  if (v === "proposal" || v === "开题报告") return "proposal";
   if (v === "thesis" || v === "论文") return "thesis";
   return null;
 }
@@ -321,9 +347,10 @@ async function importMD(f) {
   files.clear();
   updateCount();
   changed(false);
+  const label = docType === "taskbook" ? "任务书" : docType === "proposal" ? "开题报告" : "毕业论文";
   note(
     switched
-      ? `检测到 doc-type 声明，已自动切换至「${docType === "taskbook" ? "任务书" : "毕业论文"}」并导入 ${currentName}。`
+      ? `检测到 doc-type 声明，已自动切换至「${label}」并导入 ${currentName}。`
       : "已导入 " + currentName + "；原文件不会被覆盖。"
   );
 }
@@ -339,6 +366,8 @@ function assetsPane() {
       "p",
       docType === "taskbook"
         ? `任务书模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按唯一文件名匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
+        : docType === "proposal"
+        ? `开题报告模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按唯一文件名匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
         : `可添加 PNG、JPG、WebP、SVG 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按唯一文件名匹配文中相对路径，最多 ${MAX_ATTACHMENTS} 个，单件 12 MiB，总计 22 MiB。`
     )
   );
@@ -541,6 +570,8 @@ $("docType").onchange = () => {
   note(
     docType === "taskbook"
       ? "已切换至「毕业论文（设计）任务书」模式，可直接上传任务书 MD 或基于示例编辑。"
+      : docType === "proposal"
+      ? "已切换至「毕业论文（设计）开题报告」模式，可直接上传开题报告 MD 或基于示例编辑。"
       : "已切换至「本科毕业论文」模式。"
   );
 };
@@ -578,8 +609,19 @@ action("save", () => {
 
 action("rules", () => {
   const isTb = docType === "taskbook";
-  const list = isTb ? (initData.rulesJson.taskbook_rules || []) : initData.rulesJson.rules;
-  const d = dbox(isTb ? "深圳技术大学任务书模板规则与自动化边界" : "深圳技术大学本科模板规则与自动化边界");
+  const isPr = docType === "proposal";
+  const list = isTb
+    ? (initData.rulesJson.taskbook_rules || [])
+    : isPr
+    ? (initData.rulesJson.proposal_rules || [])
+    : initData.rulesJson.rules;
+  const d = dbox(
+    isTb
+      ? "深圳技术大学任务书模板规则与自动化边界"
+      : isPr
+      ? "深圳技术大学开题报告模板规则与自动化边界"
+      : "深圳技术大学本科模板规则与自动化边界"
+  );
   for (const r of list) {
     const row = tag("div", undefined, "entry");
     row.append(tag("strong", `${r.id} · ${r.mode} · ${r.page} `), tag("span", r.rule));
@@ -595,7 +637,13 @@ action("example", () => {
   src.value = initData.examples[docType];
   dirty = false;
   changed(false);
-  note(docType === "taskbook" ? "已加载已填写任务书示例。" : "已加载示例。");
+  note(
+    docType === "taskbook"
+      ? "已加载已填写任务书示例。"
+      : docType === "proposal"
+      ? "已加载已填写开题报告示例。"
+      : "已加载示例。"
+  );
 });
 
 $("mode").onchange = () => {
@@ -626,6 +674,7 @@ for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
     initData = await loadRulesAndExample();
     drafts.thesis.source = initData.examples?.thesis ?? initData.example;
     drafts.taskbook.source = initData.examples?.taskbook ?? "";
+    drafts.proposal.source = initData.examples?.proposal ?? "";
     let saved = null;
     let legacy = null;
     try {
@@ -637,8 +686,8 @@ for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
       } catch {}
     }
     if (saved?.drafts) {
-      docType = saved.docType === "taskbook" ? "taskbook" : "thesis";
-      for (const k of ["thesis", "taskbook"]) {
+      docType = (saved.docType === "taskbook" || saved.docType === "proposal") ? saved.docType : "thesis";
+      for (const k of ["thesis", "taskbook", "proposal"]) {
         if (saved.drafts[k] && typeof saved.drafts[k].source === "string") {
           drafts[k] = {
             name: saved.drafts[k].name || DEFAULT_NAMES[k],

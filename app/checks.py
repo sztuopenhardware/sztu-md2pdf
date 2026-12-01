@@ -30,6 +30,23 @@ def taskbook_section_name(s):
         return "opinion"
     return "other"
 
+def proposal_section_name(s):
+    key = re.sub(r"[\s：:（）()、，,]", "", s).lower()
+    key = re.sub(r"^(?:[一二三四五六]、|\d+[.、])", "", key)
+    if any(k in key for k in ("选题的意义", "国内外发展", "选题背景", "立题依据", "研究意义")):
+        return "significance"
+    if any(k in key for k in ("研究内容", "主要内容")):
+        return "content"
+    if any(k in key for k in ("研究方法", "手段及步骤", "技术路线", "实施步骤")):
+        return "methods"
+    if any(k in key for k in ("参考文献", "参考资料")):
+        return "references"
+    if any(k in key for k in ("指导教师意见", "导师意见")):
+        return "supervisor_opinion"
+    if any(k in key for k in ("学院领导意见", "领导意见", "学院意见")):
+        return "college_opinion"
+    return "other"
+
 def _parse_frontmatter_bounds(lines):
     if lines and lines[0].strip() == "---":
         for i in range(1, len(lines)):
@@ -164,9 +181,94 @@ def _examine_taskbook(source):
 
     return "".join(lines), issues
 
+def _examine_proposal(source):
+    lines = source.splitlines(keepends=True)
+    issues = []
+    def issue(rule, line, old, new=None, level="review"):
+        issues.append(dict(rule=rule, line=line, before=old, after=new, level=level))
+
+    start, closed = _parse_frontmatter_bounds(lines)
+    if not closed:
+        issue("PR-CHECK", 1, "YAML 元数据没有结束标记", level="error")
+        return source, issues
+
+    yaml_meta = {}
+    for i in range(1, max(1, start - 1)):
+        m_kv = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$", lines[i].strip())
+        if m_kv:
+            k, v = m_kv.group(1).lower(), m_kv.group(2).strip().strip("\"'")
+            yaml_meta[k] = v
+
+    meta_checks = [
+        (("title",), "题目"),
+        (("author", "student", "name"), "学生姓名"),
+        (("student-id", "student_id"), "学号"),
+        (("major", "priormajor"), "专业"),
+        (("department", "college"), "学院"),
+        (("supervisor",), "指导教师"),
+    ]
+    missing_fields = [label for keys, label in meta_checks if not any(yaml_meta.get(k) for k in keys)]
+    if missing_fields:
+        issue("PR-HEAD", None, "表头元数据未填全（导出时将留空）：" + "、".join(missing_fields))
+
+    tokens, masks = _build_masks_and_tokens(lines, start)
+    seen = set()
+    area = "significance"
+    for j, t in enumerate(tokens):
+        if not t.map:
+            continue
+        i = start + t.map[0]
+        if t.type == "html_block":
+            issue("PR-CHECK", i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", level="error")
+            continue
+        if i in masks:
+            continue
+        if t.type == "heading_open":
+            title = tokens[j + 1].content.strip()
+            n = int(t.tag[1:])
+            if n == 1:
+                sec = proposal_section_name(title)
+                if sec in ("significance", "content", "methods", "references", "supervisor_opinion", "college_opinion") and sec in seen:
+                    issue("PR-CHECK", i + 1, "重复的开题报告分区：" + title, level="error")
+                if sec != "other":
+                    seen.add(sec)
+                    area = sec
+            continue
+        if t.type != "inline" or j == 0 or tokens[j - 1].type != "paragraph_open":
+            continue
+        if any(x.type not in ("text", "softbreak") for x in (t.children or [])):
+            continue
+        if any(c in t.content for c in ("$", "\\", "`")):
+            continue
+        if area not in ("significance", "content", "methods", "supervisor_opinion", "college_opinion"):
+            continue
+        for k in range(i, start + t.map[1]):
+            if k in masks:
+                continue
+            line = lines[k].rstrip("\r\n")
+            if re.search(r'[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):', line) or line.startswith((" ", ":", "!", "【")):
+                continue
+            changed = _fix_unit_line(line)
+            if changed != line:
+                issue("PR-BODY", k + 1, line, changed, "fixed")
+                lines[k] = changed + lines[k][len(line):]
+
+    for sec, label in (
+        ("significance", "本选题的意义及国内外发展状况"),
+        ("content", "研究内容"),
+        ("methods", "研究方法、手段及步骤"),
+        ("references", "参考文献"),
+    ):
+        if sec not in seen:
+            issue("PR-CHECK", None, f"未发现一级标题「# {label}」，对应表格区域将留空。")
+
+    return "".join(lines), issues
+
 def examine(source, doc_type="thesis"):
     if doc_type == "taskbook":
         return _examine_taskbook(source)
+    if doc_type == "proposal":
+        return _examine_proposal(source)
     if doc_type != "thesis":
         raise ValueError("未知文档类型：" + str(doc_type))
     lines = source.splitlines(keepends=True)

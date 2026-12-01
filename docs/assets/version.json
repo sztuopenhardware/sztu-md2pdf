@@ -1,12 +1,14 @@
 {
-  "build": "62103830",
+  "build": "7abfe8e5",
   "css": "fba3299a",
-  "js": "f0dfdabd",
+  "js": "6ebf504b",
   "assets": {
     "layout.typ": "a564e0a9",
     "taskbook_layout.typ": "45412198",
-    "rules.json": "ae3e8dfb",
+    "proposal_layout.typ": "ede294c4",
+    "rules.json": "8be303a0",
     "examples/thesis.md": "5fd72034",
-    "examples/taskbook.md": "131935d9"
+    "examples/taskbook.md": "131935d9",
+    "examples/proposal.md": "d49e9b7f"
   }
 }

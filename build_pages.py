@@ -47,9 +47,11 @@ LOCAL_IMPORT_RE = re.compile(
 MUTABLE_ASSETS = (
     "layout.typ",
     "taskbook_layout.typ",
+    "proposal_layout.typ",
     "rules.json",
     "examples/thesis.md",
     "examples/taskbook.md",
+    "examples/proposal.md",
 )
 
 
@@ -122,12 +124,13 @@ def main():
     assets_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(APP / "layout.typ", assets_dir / "layout.typ")
     shutil.copy2(APP / "taskbook_layout.typ", assets_dir / "taskbook_layout.typ")
+    shutil.copy2(APP / "proposal_layout.typ", assets_dir / "proposal_layout.typ")
     shutil.copy2(APP / "rules.json", assets_dir / "rules.json")
     shutil.copy2(APP / "assets" / "school_title.pdf", assets_dir / "school_title.pdf")
 
     examples_out = assets_dir / "examples"
     examples_out.mkdir(parents=True, exist_ok=True)
-    for fn in ("thesis.md", "citation-test.md", "references.bib", "taskbook.md"):
+    for fn in ("thesis.md", "citation-test.md", "references.bib", "taskbook.md", "proposal.md"):
         shutil.copy2(APP / "examples" / fn, examples_out / fn)
 
     # 2. Sync open-source fonts -> docs/fonts/
@@ -148,14 +151,16 @@ def main():
     for rel, url in VENDOR_DOWNLOADS.items():
         download_file(url, vendor_dir / rel)
 
-    katex_meta_url = "https://data.jsdelivr.com/v1/packages/npm/katex@0.19.1?structure=flat"
-    req = urllib.request.Request(katex_meta_url, headers={"User-Agent": "Thesis-Desk-PagesBuilder"})
-    katex_files = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))["files"]
-    for item in katex_files:
-        name = item["name"]
-        if name.startswith("/dist/fonts/") and name.endswith(".woff2"):
-            fn = name.split("/")[-1]
-            download_file(f"https://cdn.jsdelivr.net/npm/katex@0.19.1{name}", vendor_dir / "katex" / "fonts" / fn)
+    katex_fonts_dir = vendor_dir / "katex" / "fonts"
+    if not katex_fonts_dir.is_dir() or not any(katex_fonts_dir.glob("*.woff2")):
+        katex_meta_url = "https://data.jsdelivr.com/v1/packages/npm/katex@0.19.1?structure=flat"
+        req = urllib.request.Request(katex_meta_url, headers={"User-Agent": "Thesis-Desk-PagesBuilder"})
+        katex_files = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))["files"]
+        for item in katex_files:
+            name = item["name"]
+            if name.startswith("/dist/fonts/") and name.endswith(".woff2"):
+                fn = name.split("/")[-1]
+                download_file(f"https://cdn.jsdelivr.net/npm/katex@0.19.1{name}", katex_fonts_dir / fn)
 
     stamp_docs_versions()
     print("build_pages.py completed successfully.")

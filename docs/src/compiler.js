@@ -1,7 +1,7 @@
 import "../vendor/typst-main.bundle.js";
 import { PDFDocument } from "../vendor/pdf-lib.esm.min.js";
-import { examine } from "./checks.js?v=f0dfdabd";
-import { buildTaskbookTypstDocument, buildTypstDocument } from "./md2typst.js?v=f0dfdabd";
+import { examine } from "./checks.js?v=6ebf504b";
+import { buildProposalTypstDocument, buildTaskbookTypstDocument, buildTypstDocument } from "./md2typst.js?v=6ebf504b";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
@@ -73,17 +73,19 @@ export async function loadRulesAndExample() {
   if (!rulesPromise) {
     rulesPromise = (async () => {
       const manifest = await fetchAssetVersions();
-      const [rulesRes, exampleRes, taskbookRes] = await Promise.all([
+      const [rulesRes, exampleRes, taskbookRes, proposalRes] = await Promise.all([
         fetchFreshText("rules.json", "rules.json", manifest),
         fetchFreshText("examples/thesis.md", "示例论文", manifest),
         fetchFreshText("examples/taskbook.md", "任务书示例", manifest),
+        fetchFreshText("examples/proposal.md", "开题报告示例", manifest),
       ]);
       const thesisEx = exampleRes.text;
       const taskbookEx = taskbookRes.text;
+      const proposalEx = proposalRes.text;
       return {
         rulesJson: JSON.parse(rulesRes.text),
         example: thesisEx,
-        examples: { thesis: thesisEx, taskbook: taskbookEx },
+        examples: { thesis: thesisEx, taskbook: taskbookEx, proposal: proposalEx },
       };
     })();
   }
@@ -106,6 +108,10 @@ async function getLayoutTyp() {
 
 async function getTaskbookLayoutTyp() {
   return fetchFreshText("taskbook_layout.typ", "taskbook_layout.typ");
+}
+
+async function getProposalLayoutTyp() {
+  return fetchFreshText("proposal_layout.typ", "proposal_layout.typ");
 }
 
 async function getSchoolTitlePdf() {
@@ -251,7 +257,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
   if (mode !== "reading" && mode !== "school") {
     throw new Error("未知字体模式。");
   }
-  if (docType !== "thesis" && docType !== "taskbook") {
+  if (docType !== "thesis" && docType !== "taskbook" && docType !== "proposal") {
     throw new Error("未知文档类型。");
   }
   const utf8Bytes = new TextEncoder().encode(source);
@@ -282,22 +288,34 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
   }
 
   const isTaskbook = docType === "taskbook";
+  const isProposal = docType === "proposal";
   const { text: layoutTyp, version: tplVer } = isTaskbook
     ? await getTaskbookLayoutTyp()
+    : isProposal
+    ? await getProposalLayoutTyp()
     : await getLayoutTyp();
   const tplTag = tplVer ? `（${tplVer}）` : "";
   emit(
     "4/6",
     isTaskbook
       ? `解析全文、核对本地附件并按 SZTU 任务书模板${tplTag}组装排版源`
+      : isProposal
+      ? `解析全文、核对本地附件并按 SZTU 开题报告模板${tplTag}组装排版源`
       : `解析全文、核对本地附件并按 SZTU 本科模板${tplTag}组装排版源`,
   );
-  const frontAtt = isTaskbook ? null : (attachments.find((a) => a.ext === "pdf") || null);
+  const frontAtt = (isTaskbook || isProposal) ? null : (attachments.find((a) => a.ext === "pdf") || null);
   const compiledDoc = isTaskbook
     ? buildTaskbookTypstDocument({
         source: fixed,
         reading: mode === "reading",
         hasXingkai: mode === "school" && hasXingkai,
+        attachments,
+        layoutTyp,
+      })
+    : isProposal
+    ? buildProposalTypstDocument({
+        source: fixed,
+        reading: mode === "reading",
         attachments,
         layoutTyp,
       })
@@ -319,7 +337,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
   const compiler = await getCompiler(mode, schoolFontBuffers);
   compiler.resetShadow();
   compiler.addSource("/main.typ", mainTyp);
-  if (!isTaskbook && !frontAtt) {
+  if (!isTaskbook && !isProposal && !frontAtt) {
     const titleBytes = await getSchoolTitlePdf();
     compiler.mapShadow("/assets/school_title.pdf", titleBytes);
   }
@@ -366,6 +384,9 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
   if (isTaskbook && pageCount < 4) {
     throw new Error("任务书 PDF 页数异常（少于 4 页）。");
   }
+  if (isProposal && pageCount < 2) {
+    throw new Error("开题报告 PDF 页数异常（少于 2 页）。");
+  }
   for (let i = 0; i < pageCount; i++) {
     const { width, height } = finalDoc.getPage(i).getSize();
     if (Math.abs(width - 595.28) > 2 || Math.abs(height - 841.89) > 2) {
@@ -376,7 +397,7 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
     throw new Error("成品超过 48 MiB，请压缩图片。");
   }
 
-  if (!isTaskbook && !frontAtt) {
+  if (!isTaskbook && !isProposal && !frontAtt) {
     remaining.push({
       rule: "COVER",
       line: null,
@@ -392,16 +413,32 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
       after: null,
       level: "review",
     });
+  } else if (isProposal) {
+    remaining.push({
+      rule: "PR-HEAD",
+      line: null,
+      before: "已按深圳技术大学开题报告模板生成表头、四大正文栏及独立签字末页；打印提交前请核对表头信息与签字栏。",
+      after: null,
+      level: "review",
+    });
   }
 
   const seconds = Math.round((performance.now() - started) / 10) / 100;
   events.push({ stage: "done", message: `已输出 ${pageCount} 页；保留人工复核清单`, elapsed_s: seconds });
   onEvent?.(`[done] +${seconds.toFixed(2)}s  已输出 ${pageCount} 页；保留人工复核清单`);
 
-  const activeRules = isTaskbook ? (rulesJson.taskbook_rules || []) : rulesJson.rules;
+  const activeRules = isTaskbook
+    ? (rulesJson.taskbook_rules || [])
+    : isProposal
+    ? (rulesJson.proposal_rules || [])
+    : rulesJson.rules;
   const report = {
     doc_type: docType,
-    profile: isTaskbook ? "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板" : rulesJson.version,
+    profile: isTaskbook
+      ? "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板"
+      : isProposal
+      ? "深圳技术大学（SZTU）· 本科毕业论文（设计）开题报告模板"
+      : rulesJson.version,
     template_version: tplVer || null,
     status: "built-needs-review",
     font_mode: mode === "reading" ? "reading-not-for-submission" : "school",

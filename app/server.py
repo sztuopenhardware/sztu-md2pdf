@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import unquote, urlsplit
 import pypandoc, typst
-from workflow import BASE, PROFILE, SCHOOL_FONTS, extract_taskbook_info, run, textof
+from workflow import BASE, PROFILE, SCHOOL_FONTS, extract_proposal_info, extract_taskbook_info, run, textof
 from checks import examine
 
 FONTSET=SCHOOL_FONTS
@@ -38,6 +38,7 @@ def preview(source,doc_type="thesis"):
     doc=json.loads(pandoc(source,"-f","markdown","-t","json"))
     raw_meta=doc.get("meta",{});title=textof(raw_meta.get("title",{}))
     tb_meta=extract_taskbook_info(raw_meta)["info"] if doc_type=="taskbook" else None
+    pr_meta=extract_proposal_info(raw_meta)["info"] if doc_type=="proposal" else None
     doc["meta"]={}; images=[]
     def clean(n):
         if isinstance(n,list):
@@ -57,6 +58,7 @@ def preview(source,doc_type="thesis"):
     markup=pandoc(json.dumps(doc,ensure_ascii=False),"-f","json","-t","html5","--mathml","--wrap=none","--syntax-highlighting=none")
     res=dict(html=markup,title=title,images=images)
     if tb_meta is not None:res["taskbook_meta"]=tb_meta
+    if pr_meta is not None:res["proposal_meta"]=pr_meta
     return res
 def ingest(entries, folder):
     if not isinstance(entries,list) or len(entries)>99:raise ValueError("一次最多 99 个附件。")
@@ -103,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=="/api/init":
             ex_thesis=(BASE/"examples/thesis.md").read_text(encoding="utf8")
             ex_tb=(BASE/"examples/taskbook.md").read_text(encoding="utf8")
-            return self.send(dict(example=ex_thesis,examples={"thesis":ex_thesis,"taskbook":ex_tb},missing=FONT_MISSING,rules=PROFILE["rules"],taskbook_rules=PROFILE.get("taskbook_rules",[])))
+            ex_pr=(BASE/"examples/proposal.md").read_text(encoding="utf8")
+            return self.send(dict(example=ex_thesis,examples={"thesis":ex_thesis,"taskbook":ex_tb,"proposal":ex_pr},missing=FONT_MISSING,rules=PROFILE["rules"],taskbook_rules=PROFILE.get("taskbook_rules",[]),proposal_rules=PROFILE.get("proposal_rules",[])))
         self.send({"error":"不存在"},404)
     def do_POST(self):
         try: self.guards(True)
@@ -115,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data,dict):raise ValueError("需要 JSON 对象。")
             source=src_text(data)
             doc_type=data.get("doc_type","thesis")
-            if doc_type not in ("thesis","taskbook"):raise ValueError("未知文档类型。")
+            if doc_type not in ("thesis","taskbook","proposal"):raise ValueError("未知文档类型。")
             if self.path=="/api/preview":
                 if not PREVIEW.acquire(timeout=2):return self.send({"error":"预览繁忙，请稍后重试。"},429)
                 try:return self.send(preview(source,doc_type))

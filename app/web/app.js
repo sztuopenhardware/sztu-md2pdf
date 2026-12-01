@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id), src=$("source"), frame=$("preview");
 const MAX=1024*1024, files=new Map(), urls=[], STORAGE_KEY="thesis-desk-sztu-v4";
-const DEFAULT_NAMES={thesis:"示例论文.md",taskbook:"02-202300102047-陈柏熹-任务书.md"};
+const DEFAULT_NAMES={thesis:"示例论文.md",taskbook:"02-202300102047-陈柏熹-任务书.md",proposal:"03-202300102047-陈柏熹-开题报告.md"};
 const DOC_COPY={
   thesis:{
     kicker:"SZTU　/　深圳技术大学本科毕业论文",
@@ -14,10 +14,16 @@ const DOC_COPY={
     desc:"选择「任务书」模式后，上传或编辑任务书 Markdown，即可导出 1:1 对齐官方模板的标准 PDF。",
     footer:"深圳技术大学本科毕业论文（设计）任务书模板 · 1:1 Typst 复刻",
     placeholder:"---\ntitle: 基于...\nyear: 2027\n---\n\n# 基本内容与要求\n\n在此输入任务书正文，或拖入 .md 文件。",
+  },
+  proposal:{
+    kicker:"SZTU　/　深圳技术大学本科毕业论文（设计）开题报告",
+    desc:"选择「开题报告」模式后，上传或编辑开题报告 Markdown，即可导出 1:1 对齐官方模板且签字栏独立成末页的标准 PDF。",
+    footer:"深圳技术大学本科毕业论文（设计）开题报告模板 · 1:1 Typst 复刻",
+    placeholder:"---\ndoc-type: proposal\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\n---\n\n# 本选题的意义及国内外发展状况\n\n在此输入开题报告正文，或拖入 .md 文件。",
   }
 };
 let init, docType="thesis", dirty=false, name=DEFAULT_NAMES.thesis, rev=0, timer, liveSeq=0, controller, checking=false, building=false, lastUndo=null;
-let drafts={thesis:{name:DEFAULT_NAMES.thesis,source:"",dirty:false},taskbook:{name:DEFAULT_NAMES.taskbook,source:"",dirty:false}};
+let drafts={thesis:{name:DEFAULT_NAMES.thesis,source:"",dirty:false},taskbook:{name:DEFAULT_NAMES.taskbook,source:"",dirty:false},proposal:{name:DEFAULT_NAMES.proposal,source:"",dirty:false}};
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function note(s,bad=false){$("status").textContent=s;$("status").classList.toggle("error",bad);}
 function tag(n,text,cl){const a=document.createElement(n);if(text!==undefined)a.textContent=text;if(cl)a.className=cl;return a;}
@@ -25,7 +31,7 @@ function action(id,fn){$(id).addEventListener("click",()=>Promise.resolve().then
 function button(label,fn){const e=tag("button",label);e.onclick=()=>Promise.resolve().then(fn).catch(x=>note(x.message,true));return e;}
 async function api(path,data,signal){const r=await fetch("/api/"+path,data===undefined?{signal}:{method:"POST",headers:{"Content-Type":"application/json","X-Desk":"editor"},body:JSON.stringify(data),signal});if(!r.ok){let msg;try{msg=(await r.json()).error;}catch{}throw new Error(msg||"服务不可用："+r.status);}return r;}
 const post=async(path,data)=>await(await api(path,data)).json();
-function filenameBase(){return(name.replace(/\.(md|markdown|txt)$/i,"").replace(/[\\/:*?"<>|]/g,"_")||(docType==="taskbook"?"任务书":"论文"));}
+function filenameBase(){return(name.replace(/\.(md|markdown|txt)$/i,"").replace(/[\\/:*?"<>|]/g,"_")||(docType==="taskbook"?"任务书":docType==="proposal"?"开题报告":"论文"));}
 function download(blob,filename,retain=false){const u=URL.createObjectURL(blob),a=tag("a","下载 PDF","button");a.href=u;a.download=filename;if(retain){urls.push(u);return a;}a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}
 function discard(){return !dirty||confirm("替换当前编辑内容？如需保留，请先点「保存 MD」。");}
 function forgetResult(){for(const u of urls.splice(0))URL.revokeObjectURL(u);$("downloads").replaceChildren();$("result").hidden=true;}
@@ -60,13 +66,25 @@ function renderTaskbookCard(m){
     +'<div><strong>选题来源：</strong>'+safe(source)+(m["project-id"]?'（编号 '+safe(m["project-id"])+'）':'')+'</div>'
     +'</div></div>';
 }
+function renderProposalCard(m){
+  if(!m)return "";
+  const val=v=>v?safe(v):'<span class="muted">（未填）</span>';
+  return '<div class="tb-meta-card"><div class="tb-meta-head">开题报告表头信息预览</div><div class="tb-meta-grid">'
+    +'<div class="tb-meta-full"><strong>题目：</strong>'+val(m["title-single"])+'</div>'
+    +'<div><strong>学生姓名：</strong>'+val(m.author)+'</div>'
+    +'<div><strong>学号：</strong>'+val(m["student-id"])+'</div>'
+    +'<div><strong>专业：</strong>'+val(m.major)+'</div>'
+    +'<div><strong>学院：</strong>'+val(m.department)+'</div>'
+    +'<div class="tb-meta-full"><strong>指导教师：</strong>'+val(m.supervisor)+'</div>'
+    +'</div></div>';
+}
 async function preview(seq){
  controller=new AbortController();
  try{const r=await(await api("preview",{source:src.value,doc_type:docType},controller.signal)).json();if(seq!==liveSeq)return;
  let body=r.html.replace(/<img\b[^>]*\bsrc="cid:paperasset-(\d+)"[^>]*>/g,(whole,i)=>{const ref=r.images[Number(i)],item=files.get(uriKey(ref));return item&&item.mime?'<img alt="'+safe(ref)+'" src="data:'+item.mime+';base64,'+item.data+'">':'<span class="unlinked">待添加图片：'+safe(ref)+'</span>';});
  const oldY=frame.contentWindow?.scrollY||0;
  frame.onload=()=>{if(seq===liveSeq)frame.contentWindow.scrollTo(0,oldY);};
- const headHtml=docType==="taskbook"?renderTaskbookCard(r.taskbook_meta):(r.title?'<div class="paper-title">'+safe(r.title)+'</div>':'');
+ const headHtml=docType==="taskbook"?renderTaskbookCard(r.taskbook_meta):docType==="proposal"?renderProposalCard(r.proposal_meta):(r.title?'<div class="paper-title">'+safe(r.title)+'</div>':'');
  frame.srcdoc='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"><style>'+paperCSS+'</style></head><body>'+headHtml+(body||'<p>输入 Markdown，预览会在这里出现。</p>')+'</body></html>';
  $("previewState").textContent="已同步";
  }catch(e){if(e.name!=="AbortError"&&seq===liveSeq){$("previewState").textContent="预览未更新";note(e.message,true);}}}
@@ -74,7 +92,7 @@ function dbox(title){$("dialogTitle").textContent=title;const d=$("dialogContent
 function goLine(n){$("dialog").close();const rows=src.value.split("\n");let pos=0;for(let i=0;i<n-1;i++)pos+=(rows[i]||"").length+1;src.focus();src.setSelectionRange(pos,pos+(rows[n-1]||"").length);src.scrollTop=Math.max(0,(n-3)*26);}
 function issuesTo(container,items){for(const x of items){const row=tag("div",undefined,"entry");const kind={error:"需先修正",review:"需复核",fixed:"可修复"}[x.level]||x.level;row.append(tag("strong",x.rule+" · "+kind+" "),tag("span",x.before));if(x.line)row.append(button("第 "+x.line+" 行",()=>goLine(x.line)));container.append(row);}}
 async function check(){const v=rev;note("正在检查格式…");const r=await post("check",{source:src.value,doc_type:docType});if(v!==rev)return;
- const el=dbox(docType==="taskbook"?"任务书格式检查":"格式检查");const fixes=r.issues.filter(x=>x.level==="fixed").length,errors=r.issues.filter(x=>x.level==="error").length;
+ const el=dbox(docType==="taskbook"?"任务书格式检查":docType==="proposal"?"开题报告格式检查":"格式检查");const fixes=r.issues.filter(x=>x.level==="fixed").length,errors=r.issues.filter(x=>x.level==="error").length;
  el.append(tag("p","可安全修复 "+fixes+" 项，阻断 "+errors+" 项。人工复核项不会改写原文。"));issuesTo(el,r.issues);
  if(r.diff){el.append(tag("h3","修复前后"),tag("pre",r.diff,"diff"));$("dialogActions").append(button("应用安全修复",()=>{if(rev!==v)throw new Error("稿件已变化，请重新检查。");const old=src.value;src.value=r.fixed;changed();lastUndo=old;$("dialog").close();note("安全修复已应用。可在「格式检查」中撤销，或保存为新的 MD。");}));}
  if(lastUndo!==null)$("dialogActions").append(button("撤销上次修复",()=>{src.value=lastUndo;changed();$("dialog").close();note("已恢复上次修复前的文本。");}));
@@ -86,6 +104,7 @@ function detectExplicitDocType(txt){
   if(!dm)return null;
   const v=dm[1].trim().replace(/^["']|["']$/g,"").toLowerCase();
   if(v==="taskbook"||v==="任务书")return "taskbook";
+  if(v==="proposal"||v==="开题报告")return "proposal";
   if(v==="thesis"||v==="论文")return "thesis";
   return null;
 }
@@ -96,10 +115,11 @@ async function importMD(f){
   let switched=false;
   if(explicit&&explicit!==docType){saveDrafts();docType=explicit;syncCopy();switched=true;}
   src.value=txt;name=f.name;dirty=false;files.clear();updateCount();changed(false);
-  note(switched?"检测到 doc-type 声明，已自动切换至「"+(docType==="taskbook"?"任务书":"毕业论文")+"」并导入 "+name+"。":"已导入 "+name+"；原文件不会被覆盖。");
+  const label=docType==="taskbook"?"任务书":docType==="proposal"?"开题报告":"毕业论文";
+  note(switched?"检测到 doc-type 声明，已自动切换至「"+label+"」并导入 "+name+"。":"已导入 "+name+"；原文件不会被覆盖。");
 }
 function updateCount(){$("assetCount").textContent=String(files.size);}
-function assetsPane(){const el=dbox("稿件附件");el.append(tag("p",docType==="taskbook"?"任务书模式支持添加文内引用的 PNG、JPG、WebP 图片（按唯一文件名匹配，单件 12 MiB，总计 22 MiB）。":"可添加 PNG、JPG、WebP 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。图片按唯一文件名匹配文中相对路径，例如 figures/test.png 对应 test.png。单件 12 MiB，总计 22 MiB。"));for(const [k,f] of files){const row=tag("div",undefined,"entry");row.append(tag("span",f.name+" · "+Math.ceil(f.size/1024)+" KiB"),button("移除",()=>{files.delete(k);updateCount();changed(false);assetsPane();}));el.append(row);}if(!files.size)el.append(tag("p","当前没有附件。"));$("dialogActions").append(button("选择附件",()=>$("assets").click()));}
+function assetsPane(){const el=dbox("稿件附件");el.append(tag("p",docType==="taskbook"?"任务书模式支持添加文内引用的 PNG、JPG、WebP 图片（按唯一文件名匹配，单件 12 MiB，总计 22 MiB）。":docType==="proposal"?"开题报告模式支持添加文内引用的 PNG、JPG、WebP 图片（按唯一文件名匹配，单件 12 MiB，总计 22 MiB）。":"可添加 PNG、JPG、WebP 图片、一份 .bib 文献库和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。图片按唯一文件名匹配文中相对路径，例如 figures/test.png 对应 test.png。单件 12 MiB，总计 22 MiB。"));for(const [k,f] of files){const row=tag("div",undefined,"entry");row.append(tag("span",f.name+" · "+Math.ceil(f.size/1024)+" KiB"),button("移除",()=>{files.delete(k);updateCount();changed(false);assetsPane();}));el.append(row);}if(!files.size)el.append(tag("p","当前没有附件。"));$("dialogActions").append(button("选择附件",()=>$("assets").click()));}
 function as64(f){return new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(String(rd.result).split(",")[1]);rd.onerror=()=>reject(new Error("附件读取失败"));rd.readAsDataURL(f);});}
 async function addFiles(list){const next=new Map(files);for(const f of list){const ext=f.name.split(".").pop().toLowerCase(),mime={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp"}[ext];if(!mime&&!["bib","pdf"].includes(ext))throw new Error("不支持："+f.name);
  if(f.size>12*1024**2||next.has(f.name.toLowerCase())||next.size>=99)throw new Error("附件太大、重名或数量超过 99。");
@@ -125,12 +145,12 @@ $("docType").onchange=()=>{
   saveDrafts();docType=next;
   const d=drafts[docType];name=d.name||DEFAULT_NAMES[docType];src.value=d.source||init.examples[docType];dirty=Boolean(d.dirty);
   syncCopy();changed(false);
-  note(docType==="taskbook"?"已切换至「毕业论文（设计）任务书」模式，可直接上传任务书 MD 或基于示例编辑。":"已切换至「本科毕业论文」模式。");
+  note(docType==="taskbook"?"已切换至「毕业论文（设计）任务书」模式，可直接上传任务书 MD 或基于示例编辑。":docType==="proposal"?"已切换至「毕业论文（设计）开题报告」模式，可直接上传开题报告 MD 或基于示例编辑。":"已切换至「本科毕业论文」模式。");
 };
 action("open",()=>$("mdfile").click());action("close",()=>$("dialog").close());action("check",check);action("build",build);action("assetBtn",assetsPane);
 action("save",()=>{download(new Blob([src.value],{type:"text/markdown;charset=utf-8"}),filenameBase()+".md");dirty=false;$("draftState").textContent="· 已下载";saveDrafts();note("当前编辑内容已另存为 MD。");});
-action("rules",()=>{const list=docType==="taskbook"?init.taskbook_rules:init.rules;const d=dbox(docType==="taskbook"?"深圳技术大学任务书模板规则与自动化边界":"深圳技术大学本科模板规则与自动化边界");for(const r of list){const row=tag("div",undefined,"entry");row.append(tag("strong",r.id+" · "+r.mode+" · "+r.page+" "),tag("span",r.rule));d.append(row);}});
-action("example",()=>{if(!discard())return;files.clear();updateCount();name=DEFAULT_NAMES[docType];src.value=init.examples[docType];dirty=false;changed(false);note(docType==="taskbook"?"已加载已填写任务书示例。":"已加载示例。");});
+action("rules",()=>{const list=docType==="taskbook"?init.taskbook_rules:docType==="proposal"?init.proposal_rules:init.rules;const d=dbox(docType==="taskbook"?"深圳技术大学任务书模板规则与自动化边界":docType==="proposal"?"深圳技术大学开题报告模板规则与自动化边界":"深圳技术大学本科模板规则与自动化边界");for(const r of list){const row=tag("div",undefined,"entry");row.append(tag("strong",r.id+" · "+r.mode+" · "+r.page+" "),tag("span",r.rule));d.append(row);}});
+action("example",()=>{if(!discard())return;files.clear();updateCount();name=DEFAULT_NAMES[docType];src.value=init.examples[docType];dirty=false;changed(false);note(docType==="taskbook"?"已加载已填写任务书示例。":docType==="proposal"?"已加载已填写开题报告示例。":"已加载示例。");});
 $("mode").onchange=()=>{rev++;forgetResult();setFont();};src.oninput=()=>changed();
 src.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();$("save").click();}};
 for(const type of ["dragenter","dragover","dragleave","drop"])src.addEventListener(type,e=>{if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();src.classList.toggle("drag",["dragenter","dragover"].includes(type));if(type==="drop")importMD(e.dataTransfer.files[0]).catch(x=>note(x.message,true));});
@@ -138,12 +158,13 @@ for(const type of ["dragenter","dragover","dragleave","drop"])src.addEventListen
   init=await(await api("init")).json();
   drafts.thesis.source=init.examples?.thesis??init.example;
   drafts.taskbook.source=init.examples?.taskbook??"";
+  drafts.proposal.source=init.examples?.proposal??"";
   let saved=null,oldV3=null;
   try{saved=JSON.parse(sessionStorage.getItem(STORAGE_KEY));}catch{}
   if(!saved){try{oldV3=JSON.parse(sessionStorage.getItem("thesis-desk-sztu-v3"));}catch{}}
   if(saved?.drafts){
-    docType=saved.docType==="taskbook"?"taskbook":"thesis";
-    for(const k of ["thesis","taskbook"]){
+    docType=(saved.docType==="taskbook"||saved.docType==="proposal")?saved.docType:"thesis";
+    for(const k of ["thesis","taskbook","proposal"]){
       if(saved.drafts[k]&&typeof saved.drafts[k].source==="string"){
         drafts[k]={name:saved.drafts[k].name||DEFAULT_NAMES[k],source:saved.drafts[k].source,dirty:Boolean(saved.drafts[k].dirty)};
       }

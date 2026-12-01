@@ -2,7 +2,7 @@
 import argparse, datetime, difflib, hashlib, json, re, shutil, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-from checks import examine, section_name, taskbook_section_name
+from checks import examine, proposal_section_name, section_name, taskbook_section_name
 
 BASE = Path(__file__).resolve().parent
 ASSETS_DIR = BASE / "assets"
@@ -332,6 +332,52 @@ def extract_taskbook_info(meta):
     info_typ = "(\n  " + ",\n  ".join(fields) + ",\n)"
     return dict(info=info, info_typ=info_typ)
 
+def extract_proposal_info(meta):
+    raw_title = meta_list(meta, "title")
+    title_lines = []
+    for item in raw_title:
+        for part in item.replace("\\\\", "\n").splitlines():
+            p = part.strip()
+            if p:
+                title_lines.append(p)
+    if len(title_lines) > 2:
+        title_lines = [title_lines[0], "".join(title_lines[1:])]
+    title_single = "".join(title_lines)
+
+    sup_raw = meta_list(meta, "supervisor")
+    sup_name = sup_raw[0] if sup_raw else ""
+    st_y, st_m, st_d = parse_opinion_date(meta_str(meta, "student-date", "student_date"))
+    op_y, op_m, op_d = parse_opinion_date(meta_str(meta, "opinion-date", "opinion_date"))
+
+    info = {
+        "title": title_lines,
+        "title-single": title_single,
+        "author": meta_str(meta, "author", "student", "name"),
+        "student-id": meta_str(meta, "student-id", "student_id"),
+        "major": meta_str(meta, "major", "priormajor"),
+        "department": meta_str(meta, "department", "college"),
+        "supervisor": sup_name,
+        "student-sign": meta_str(meta, "student-sign", "student_sign"),
+        "student-year": st_y,
+        "student-month": st_m,
+        "student-day": st_d,
+        "supervisor-opinion": meta_str(meta, "supervisor-opinion", "supervisor_opinion"),
+        "supervisor-sign": meta_str(meta, "supervisor-sign", "supervisor_sign"),
+        "college-opinion": meta_str(meta, "college-opinion", "college_opinion"),
+        "college-sign": meta_str(meta, "college-sign", "college_sign"),
+        "opinion-year": op_y,
+        "opinion-month": op_m,
+        "opinion-day": op_d,
+    }
+    fields = []
+    for k, v in info.items():
+        if k == "title":
+            fields.append(f"title: {typst_array(v)}")
+        else:
+            fields.append(f"{k}: {typst_str(v)}")
+    info_typ = "(\n  " + ",\n  ".join(fields) + ",\n)"
+    return dict(info=info, info_typ=info_typ)
+
 def _prepare_block_nodes(block, base, dest, assets, seen_ids, issues, check_media_captions=True):
     cited = False
     for n in nodes(block):
@@ -404,6 +450,50 @@ def segment_taskbook(doc, base, dest, assets=None):
         sections[area].append(block)
     return tb_meta, sections, issues
 
+def segment_proposal(doc, base, dest, assets=None):
+    meta = doc["meta"]
+    pr_meta = extract_proposal_info(meta)
+    issues = []
+    seen_ids = set()
+    sections = {
+        "significance": [],
+        "content": [],
+        "methods": [],
+        "references": [],
+        "supervisor_opinion": [],
+        "college_opinion": [],
+    }
+    area = "significance"
+    for block in doc["blocks"]:
+        cited = _prepare_block_nodes(block, base, dest, assets, seen_ids, issues, check_media_captions=False)
+        if cited:
+            raise ValueError("开题报告模式不支持 [@key] 自动文献引用，请直接填写参考文献条目。")
+        if block.get("t") == "Header":
+            lvl = block["c"][0]
+            htext = textof(block["c"][2]).strip()
+            if lvl == 1:
+                sec = proposal_section_name(htext)
+                if sec in sections:
+                    area = sec
+                    continue
+                block = {"t": "Header", "c": [2, block["c"][1], block["c"][2]]}
+        sections[area].append(block)
+
+    ref_nums = set()
+    for block in sections["references"]:
+        if block.get("t") == "Para":
+            m_ref = re.match(r"^\s*\[(\d+)\]", textof(block["c"]))
+            if m_ref:
+                n = int(m_ref.group(1))
+                if n not in ref_nums:
+                    ref_nums.add(n)
+                    block["c"].insert(0, {"t": "RawInline", "c": ["typst", f"#box[]<sztu-ref-{n}>"]})
+    if ref_nums:
+        for sec in ("significance", "content", "methods", "supervisor_opinion", "college_opinion"):
+            sections[sec] = rewrite_citation_superscripts(sections[sec], ref_nums)
+
+    return pr_meta, sections, issues
+
 def segment(doc, base, dest, bib, assets=None):
     meta = doc["meta"]
     if "chapters" in meta: raise ValueError("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。")
@@ -473,17 +563,25 @@ def segment(doc, base, dest, bib, assets=None):
     return sztu_meta, sections, present, issues
 
 def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, assets=None, reading=False, doc_type="thesis"):
-    if doc_type not in ("thesis", "taskbook"):
+    if doc_type not in ("thesis", "taskbook", "proposal"):
         raise ValueError("未知文档类型：" + str(doc_type))
     start = time.perf_counter(); src = Path(src).resolve(); out = Path(out).resolve()
     if not src.is_file(): raise ValueError("输入文件不存在。")
     if out.exists() and any(out.iterdir()): raise ValueError("输出目录非空；请选择新的目录。原结果不会被覆盖。")
     out.mkdir(parents=True, exist_ok=True)
-    active_rules = PROFILE["taskbook_rules"] if doc_type == "taskbook" else PROFILE["rules"]
+    if doc_type == "taskbook":
+        active_rules = PROFILE["taskbook_rules"]
+        profile_name = "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板"
+    elif doc_type == "proposal":
+        active_rules = PROFILE["proposal_rules"]
+        profile_name = "深圳技术大学（SZTU）· 本科毕业论文（设计）开题报告模板"
+    else:
+        active_rules = PROFILE["rules"]
+        profile_name = PROFILE["version"]
     report = {
         "input": src.name,
         "doc_type": doc_type,
-        "profile": "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板" if doc_type == "taskbook" else PROFILE["version"],
+        "profile": profile_name,
         "status": "running",
         "events": [],
         "manual": [r for r in active_rules if any(s in r["mode"] for s in ("人工", "复核", "排版"))],
@@ -574,6 +672,41 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             ])
             write(out / "layout.generated.typ", "\n".join([preamble, template, table_call]))
             front = None
+        elif doc_type == "proposal":
+            pr_meta, sections, extra = segment_proposal(doc, src.parent, out, assets)
+            for r, msg in extra:
+                remaining.append(dict(rule=r, line=None, before=msg, after=None, level="review"))
+            sig_typ = sec_to_typst(sections["significance"])
+            cnt_typ = sec_to_typst(sections["content"])
+            mth_typ = sec_to_typst(sections["methods"])
+            ref_typ = sec_to_typst(sections["references"])
+            sup_op_typ = sec_to_typst(sections["supervisor_opinion"])
+            col_op_typ = sec_to_typst(sections["college_opinion"])
+            template = (BASE / "proposal_layout.typ").read_text(encoding="utf8")
+            preamble = "\n".join([
+                f"#let sztu-reading = {'true' if reading else 'false'}",
+                f"#let pr-info = {pr_meta['info_typ']}",
+                "",
+            ])
+            proposal_call = "\n".join([
+                "#sztu-proposal(",
+                f"  has-significance: {'true' if bool(sig_typ) else 'false'},",
+                f"  has-content: {'true' if bool(cnt_typ) else 'false'},",
+                f"  has-methods: {'true' if bool(mth_typ) else 'false'},",
+                f"  has-references: {'true' if bool(ref_typ) else 'false'},",
+                f"  has-supervisor-opinion: {'true' if bool(sup_op_typ) else 'false'},",
+                f"  has-college-opinion: {'true' if bool(col_op_typ) else 'false'},",
+                f"  significance: [\n{sig_typ}\n  ],",
+                f"  content: [\n{cnt_typ}\n  ],",
+                f"  methods: [\n{mth_typ}\n  ],",
+                f"  references: [\n{ref_typ}\n  ],",
+                f"  supervisor-opinion: [\n{sup_op_typ}\n  ],",
+                f"  college-opinion: [\n{col_op_typ}\n  ],",
+                ")",
+                "",
+            ])
+            write(out / "layout.generated.typ", "\n".join([preamble, template, proposal_call]))
+            front = None
         else:
             sztu_meta, sections, present, extra = segment(doc, src.parent, out, bib_path, assets)
             for r, msg in extra:
@@ -651,6 +784,30 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             for marker in ("深圳技术大学", "本科毕业论文(设计)任务书", "本科生毕业论文（设计）须知", "题目名称", "一、毕业论文(设计)基本内容与要求", "四、选题信息", "学院领导意见"):
                 if marker not in joined:
                     raise ValueError(f"任务书 PDF 缺少关键内容：{marker}")
+        elif doc_type == "proposal":
+            if len(pages) < 2:
+                raise ValueError("开题报告 PDF 页数异常（少于 2 页）。")
+            joined = re.sub(r"\s+", "", "\n".join(pages))
+            for marker in (
+                "深圳技术大学本科毕业论文（设计）",
+                "开题报告",
+                "本选题的意义及国内外发展状况",
+                "研究内容",
+                "研究方法、手段及步骤",
+                "参考文献",
+                "学生签名",
+                "指导教师意见",
+                "学院领导意见",
+            ):
+                if marker not in joined:
+                    raise ValueError(f"开题报告 PDF 缺少关键内容：{marker}")
+            last_norm = re.sub(r"\s+", "", pages[-1])
+            for marker in ("学生签名", "指导教师意见", "学院领导意见"):
+                if marker not in last_norm:
+                    raise ValueError(f"开题报告独立签字末页缺少关键内容：{marker}")
+            for forbidden in ("参考文献", "研究内容", "本选题的意义"):
+                if forbidden in last_norm:
+                    raise ValueError(f"开题报告独立签字末页混入了前文内容：{forbidden}")
         else:
             if not any(re.search(r"第\s*1\s*页\s*[，,]\s*共\s*\d+\s*页", p) for p in pages):
                 raise ValueError("找不到正文「第 1 页，共 N 页」页码。")
@@ -685,6 +842,8 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
             remaining.append(dict(rule="COVER", line=None, before="已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。", after=None, level="review"))
         elif doc_type == "taskbook":
             remaining.append(dict(rule="TB-COVER", line=None, before="已按深圳技术大学任务书模板生成封面、须知页与任务书主表；打印提交前请核对学院、学号、选题勾选及签字栏。", after=None, level="review"))
+        elif doc_type == "proposal":
+            remaining.append(dict(rule="PR-HEAD", line=None, before="已按深圳技术大学开题报告模板生成表头、四大正文栏及独立签字末页；打印提交前请核对表头信息与签字栏。", after=None, level="review"))
         report["status"] = "built-needs-review"
         (out / "thesis.pdf").write_bytes(data)
         event("done", f"已输出 {len(final.pages)} 页；保留人工复核清单")
@@ -698,7 +857,7 @@ if __name__ == "__main__":
     p.add_argument("--bib"); p.add_argument("--front"); p.add_argument("--font-dir")
     p.add_argument("--check-only", action="store_true")
     p.add_argument("--reading", action="store_true")
-    p.add_argument("--doc-type", choices=("thesis", "taskbook"), default="thesis")
+    p.add_argument("--doc-type", choices=("thesis", "taskbook", "proposal"), default="thesis")
     a = p.parse_args()
     try: run(a.input, a.out, bib=a.bib, front=a.front, font_dir=a.font_dir, check_only=a.check_only, reading=a.reading, doc_type=a.doc_type)
     except Exception as e: print("停止：" + str(e), file=sys.stderr); sys.exit(2)

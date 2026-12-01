@@ -777,5 +777,150 @@ class Flow(unittest.TestCase):
                 self.assertEqual(rep["typesetter_warnings"], [])
                 assert_last_page_alignment(out / "thesis.pdf", expect_filled=True)
 
+    def _uri_targets(self, reader, page_idx):
+        uris = []
+        for a in reader.pages[page_idx].get("/Annots") or []:
+            obj = a.get_object()
+            if obj.get("/Subtype") != "/Link":
+                continue
+            act = obj.get("/A")
+            if act and hasattr(act, "get_object"):
+                act = act.get_object()
+            if isinstance(act, dict) and act.get("/URI"):
+                uris.append(str(act["/URI"]))
+        return uris
+
+    def test_proposal_sample_school_and_reading_modes(self):
+        for reading in (False, True):
+            with self.subTest(reading=reading), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                src = BASE / "examples/proposal.md"
+                rep = run(src, out, doc_type="proposal", reading=reading)
+                self.assertEqual(rep["doc_type"], "proposal")
+                self.assertEqual(rep["typesetter_warnings"], [])
+                reader = PdfReader(out / "thesis.pdf")
+                pages = [p.extract_text() or "" for p in reader.pages]
+                self.assertGreaterEqual(len(pages), 2)
+                p0 = re.sub(r"\s+", "", pages[0])
+                for kw in (
+                    "深圳技术大学本科毕业论文（设计）",
+                    "开题报告",
+                    "基于TIC2000的LLC电源设计与实现",
+                    "陈柏熹",
+                    "202300102047",
+                    "电子科学与技术",
+                    "中德智能制造学院",
+                    "陈宇龙",
+                    "本选题的意义及国内外发展状况",
+                ):
+                    self.assertIn(kw, p0)
+                full_norm = re.sub(r"\s+", "", "\n".join(pages))
+                for kw in (
+                    "研究内容",
+                    "研究方法、手段及步骤",
+                    "参考文献",
+                    "[1]",
+                    "[12]",
+                    "学生签名",
+                    "指导教师意见",
+                    "学院领导意见",
+                ):
+                    self.assertIn(kw, full_norm)
+
+    def test_proposal_signature_page_isolation(self):
+        for reading in (False, True):
+            with self.subTest(reading=reading), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                out = Path(t) / "out"
+                rep = run(BASE / "examples/proposal.md", out, doc_type="proposal", reading=reading)
+                self.assertEqual(rep["typesetter_warnings"], [])
+                pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
+                last_norm = re.sub(r"\s+", "", pages[-1])
+                for kw in ("学生签名", "指导教师意见", "学院领导意见", "签名", "年", "月", "日"):
+                    self.assertIn(kw, last_norm)
+                for forbidden in ("参考文献", "研究内容", "本选题的意义", "YANG"):
+                    self.assertNotIn(forbidden, last_norm)
+                self.assertNotEqual(last_norm, "")
+
+    def test_proposal_clickable_citations_and_urls(self):
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(t) / "out"
+            rep = run(BASE / "examples/proposal.md", out, doc_type="proposal", reading=True)
+            self.assertEqual(rep["typesetter_warnings"], [])
+            reader = PdfReader(out / "thesis.pdf")
+            pages = [p.extract_text() or "" for p in reader.pages]
+            sig_idx = next(i for i, txt in enumerate(pages) if "本选题的意义及国内外发展状况" in txt)
+            ref_idx = next(i for i, txt in enumerate(pages) if "[10]" in txt and "TMS320F280039C" in txt)
+            targets = self._link_targets(reader, sig_idx)
+            ref_start_idx = next(i for i, txt in enumerate(pages) if "参考文献" in txt)
+            self.assertTrue(any(t_idx >= ref_start_idx for t_idx in targets))
+            self.assertGreaterEqual(len(targets), 10)
+            uris = self._uri_targets(reader, ref_idx)
+            for expected_part in ("TMS320F280039C", "SPRUIW9", "C2000WARE-DIGITALPOWER-SDK"):
+                self.assertTrue(any(expected_part in u for u in uris), f"Missing URI for {expected_part}: {uris}")
+
+    def test_proposal_blank_and_prefilled_signatures(self):
+        blank_md = "---\ndoc-type: proposal\ntitle: 空白开题报告验证\n---\n"
+        prefilled_md = (
+            "---\n"
+            "doc-type: proposal\n"
+            "title: 预填签字页验证\n"
+            "author: 李四\n"
+            "student-id: \"202300109999\"\n"
+            "major: 电子科学与技术\n"
+            "department: 中德智能制造学院\n"
+            "supervisor: 王五\n"
+            "student-sign: 李四\n"
+            "student-date: 2026-12-01\n"
+            "supervisor-sign: 王五\n"
+            "college-sign: 赵六\n"
+            "opinion-date: 2026-12-05\n"
+            "---\n\n"
+            "# 本选题的意义及国内外发展状况\n\n测试正文。\n\n"
+            "# 研究内容\n\n内容。\n\n"
+            "# 研究方法、手段及步骤\n\n步骤。\n\n"
+            "# 参考文献\n\n\\[1\\] 示例文献。\n\n"
+            "# 指导教师意见\n\n选题符合专业培养目标，同意开题。\n\n"
+            "# 学院领导意见\n\n同意开题。\n"
+        )
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            tmp = Path(t)
+            for idx, md in enumerate((blank_md, prefilled_md)):
+                src = tmp / f"pr_{idx}.md"
+                src.write_text(md, encoding="utf8")
+                out = tmp / f"out_{idx}"
+                rep = run(src, out, reading=True, doc_type="proposal")
+                self.assertEqual(rep["typesetter_warnings"], [])
+                pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
+                self.assertEqual(len(pages), 2)
+                last_norm = re.sub(r"\s+", "", pages[-1])
+                for kw in ("学生签名", "指导教师意见", "学院领导意见"):
+                    self.assertIn(kw, last_norm)
+                for forbidden in ("参考文献", "研究内容", "本选题的意义"):
+                    self.assertNotIn(forbidden, last_norm)
+                if idx == 1:
+                    for val in ("李四", "2026年12月1日", "选题符合专业培养目标", "王五", "同意开题", "赵六", "2026年12月5日"):
+                        self.assertIn(val, last_norm)
+
+    def test_proposal_checks(self):
+        sample_path = BASE / "examples/proposal.md"
+        folder_sample = BASE.parent / "开题报告/03-202300102047-陈柏熹-开题报告.md"
+        self.assertEqual(sample_path.read_bytes(), folder_sample.read_bytes())
+
+        sample = sample_path.read_text(encoding="utf8")
+        fixed, issues = examine(sample, doc_type="proposal")
+        self.assertFalse(any(x["level"] == "error" for x in issues))
+        self.assertEqual(examine(fixed, doc_type="proposal")[0], fixed)
+
+        unit_md = "---\ndoc-type: proposal\ntitle: 单位修复\n---\n\n# 研究内容\n\n精度27.5um。\n"
+        unit_fixed, unit_issues = examine(unit_md, doc_type="proposal")
+        self.assertIn("27.5 μm", unit_fixed)
+        self.assertTrue(any(x["rule"] == "PR-BODY" and x["level"] == "fixed" for x in unit_issues))
+
+        _, dup_issues = examine("# 研究内容\n\nA\n\n# 研究内容\n\nB\n", doc_type="proposal")
+        self.assertTrue(any(x["level"] == "error" for x in dup_issues))
+
+        _, unclosed_issues = examine("---\ntitle: 未闭合\n", doc_type="proposal")
+        self.assertTrue(any(x["level"] == "error" for x in unclosed_issues))
+
 if __name__ == "__main__":
     unittest.main()
