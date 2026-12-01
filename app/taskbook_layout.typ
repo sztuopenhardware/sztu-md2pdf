@@ -286,12 +286,11 @@
     #let row0 = block(breakable: false, width: 100%)[
       #set par(first-line-indent: 0pt)
       #text(font: tb-fonts.黑体, size: 字号.小四)[题目名称：#tb-info.at("title-single", default: "")]
-      #v(10pt)
     ]
 
     #let row1 = [
       #par(first-line-indent: 0pt)[
-        #text(font: tb-fonts.黑体, size: 字号.小四)[毕业论文(设计)基本内容与要求：]
+        #text(font: tb-fonts.黑体, size: 字号.小四)[一、毕业论文(设计)基本内容与要求：]
       ]
       #if has-content {
         set text(font: tb-fonts.宋体, size: 字号.小四)
@@ -485,6 +484,10 @@
       row1,
       row2,
       row3,
+    )
+    #pagebreak()
+    #table(
+      columns: (100%,),
       row4,
       row5,
     )

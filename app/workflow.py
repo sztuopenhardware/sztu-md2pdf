@@ -645,10 +645,10 @@ def run(src, out, *, bib=None, front=None, font_dir=None, check_only=False, asse
         reader = PdfReader(BytesIO(data))
         pages = [p.extract_text() or "" for p in reader.pages]
         if doc_type == "taskbook":
-            if len(pages) < 3:
-                raise ValueError("任务书 PDF 页数异常（少于 3 页）。")
+            if len(pages) < 4:
+                raise ValueError("任务书 PDF 页数异常（少于 4 页）。")
             joined = re.sub(r"\s+", "", "\n".join(pages))
-            for marker in ("深圳技术大学", "本科毕业论文(设计)任务书", "本科生毕业论文（设计）须知", "题目名称", "四、选题信息", "学院领导意见"):
+            for marker in ("深圳技术大学", "本科毕业论文(设计)任务书", "本科生毕业论文（设计）须知", "题目名称", "一、毕业论文(设计)基本内容与要求", "四、选题信息", "学院领导意见"):
                 if marker not in joined:
                     raise ValueError(f"任务书 PDF 缺少关键内容：{marker}")
         else:

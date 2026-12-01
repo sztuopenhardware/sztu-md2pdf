@@ -302,7 +302,7 @@ class Flow(unittest.TestCase):
             self.assertEqual(rep["typesetter_warnings"], [])
             reader = PdfReader(out / "thesis.pdf")
             pages = [p.extract_text() or "" for p in reader.pages]
-            self.assertGreaterEqual(len(pages), 3)
+            self.assertGreaterEqual(len(pages), 4)
             p0 = re.sub(r"\s+", "", pages[0])
             for kw in ("深圳技术大学", "本科毕业论文(设计)任务书", "2027", "基于TIC2000的LLC电源设计与实现", "中德智能制造学院", "电子科学与技术", "电子2班", "202300102047", "陈柏熹", "陈宇龙"):
                 self.assertIn(kw, p0)
@@ -310,8 +310,13 @@ class Flow(unittest.TestCase):
             self.assertIn("本科生毕业论文（设计）须知", p1)
             self.assertIn("妥善保存《深圳技术大学本科毕业论文（设计）任务书》", p1)
             full_norm = re.sub(r"\s+", "", "\n".join(pages[2:]))
-            for kw in ("题目名称", "毕业论文(设计)基本内容与要求", "二、进度安排", "三、需收集的资料和指导性参考文献", "四、选题信息", "学院领导意见", "[1]", "[10]"):
+            for kw in ("题目名称", "一、毕业论文(设计)基本内容与要求", "二、进度安排", "三、需收集的资料和指导性参考文献", "四、选题信息", "学院领导意见", "[1]", "[10]"):
                 self.assertIn(kw, full_norm)
+            last_norm = re.sub(r"\s+", "", pages[-1])
+            self.assertIn("四、选题信息", last_norm)
+            self.assertIn("学院领导意见", last_norm)
+            self.assertNotIn("三、需收集的资料", last_norm)
+            self.assertNotIn("题目名称", last_norm)
 
     def test_taskbook_reading_mode(self):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
@@ -320,7 +325,7 @@ class Flow(unittest.TestCase):
             self.assertEqual(rep["font_mode"], "reading-not-for-submission")
             self.assertEqual(rep["typesetter_warnings"], [])
             reader = PdfReader(out / "thesis.pdf")
-            self.assertGreaterEqual(len(reader.pages), 3)
+            self.assertGreaterEqual(len(reader.pages), 4)
 
     def test_taskbook_blank_and_research_fields(self):
         blank_md = "---\ntitle: 空白模板验证\n---\n"
@@ -352,7 +357,14 @@ class Flow(unittest.TestCase):
                 rep = run(src, out, reading=True, doc_type="taskbook")
                 self.assertEqual(rep["typesetter_warnings"], [])
                 pages = [p.extract_text() or "" for p in PdfReader(out / "thesis.pdf").pages]
-                self.assertGreaterEqual(len(pages), 3)
+                self.assertGreaterEqual(len(pages), 4)
+                last_norm = re.sub(r"\s+", "", pages[-1])
+                self.assertIn("四、选题信息", last_norm)
+                self.assertIn("学院领导意见", last_norm)
+                self.assertNotIn("题目名称", last_norm)
+                self.assertNotIn("三、需收集的资料", last_norm)
+                if idx == 0:
+                    self.assertEqual(len(pages), 4)
                 if idx == 1:
                     full_norm = re.sub(r"\s+", "", "\n".join(pages))
                     self.assertIn("202300109999", full_norm)

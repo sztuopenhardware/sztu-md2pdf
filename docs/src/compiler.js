@@ -333,8 +333,8 @@ export async function buildPdf({ source, mode, docType = "thesis", attachments, 
 
   const finalDoc = await PDFDocument.load(finalBytes);
   const pageCount = finalDoc.getPageCount();
-  if (isTaskbook && pageCount < 3) {
-    throw new Error("任务书 PDF 页数异常（少于 3 页）。");
+  if (isTaskbook && pageCount < 4) {
+    throw new Error("任务书 PDF 页数异常（少于 4 页）。");
   }
   for (let i = 0; i < pageCount; i++) {
     const { width, height } = finalDoc.getPage(i).getSize();
