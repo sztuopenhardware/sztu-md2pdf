@@ -1,6 +1,6 @@
-import "../vendor/typst-main.bundle.js";
-import { PDFDocument } from "../vendor/pdf-lib.esm.min.js";
-import { examine } from "./checks.js?v=6029a84f";
+import "../../vendor/typst-main.bundle.js";
+import { PDFDocument } from "../../vendor/pdf-lib.esm.min.js";
+import { examine } from "./checks.js?v=be07a83a";
 import {
   buildDefenseTypstDocument,
   buildGradeTypstDocument,
@@ -10,7 +10,7 @@ import {
   buildReviewTypstDocument,
   buildTaskbookTypstDocument,
   buildTypstDocument,
-} from "./md2typst.js?v=6029a84f";
+} from "./md2typst.js?v=be07a83a";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
@@ -143,7 +143,7 @@ async function getLayoutAsset(docType) {
 async function getWasmModule() {
   if (!wasmModulePromise) {
     wasmModulePromise = (async () => {
-      const bytes = await fetchBytes("./vendor/typst_ts_web_compiler_bg.wasm");
+      const bytes = await fetchBytes("../vendor/typst_ts_web_compiler_bg.wasm");
       return await WebAssembly.compile(bytes);
     })();
   }
@@ -160,10 +160,10 @@ async function getSchoolTitlePdf() {
 async function getOpenFonts() {
   if (!openFontsPromise) {
     openFontsPromise = Promise.all([
-      fetchBytes("./fonts/NotoSerifSC.ttf"),
-      fetchBytes("./fonts/DejaVuSansMono.ttf"),
-      fetchBytes("./fonts/NewCMMath-Regular.otf"),
-      fetchBytes("./fonts/NewCMMath-Bold.otf"),
+      fetchBytes("../fonts/NotoSerifSC.ttf"),
+      fetchBytes("../fonts/DejaVuSansMono.ttf"),
+      fetchBytes("../fonts/NewCMMath-Regular.otf"),
+      fetchBytes("../fonts/NewCMMath-Bold.otf"),
     ]);
   }
   return openFontsPromise;

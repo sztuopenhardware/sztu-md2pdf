@@ -1,4 +1,4 @@
-import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
+import MarkdownIt from "../../vendor/markdown-it.esm.min.mjs";
 
 const MEASURE = /(?<![A-Za-z0-9_./:+-])([-+]?\d+(?:\.\d+)?)([ \t]*)(μm|µm|um|mm|cm|nm|ms|mV|MHz|kHz|Hz)(?![A-Za-z0-9_/^²³-]|\.[A-Za-z0-9])/g;
 const LABEL = /^(【(?:关键词|Key words|Keywords|摘要|Abstract)[：:]?】[：:]?)( *)(.+)$/i;

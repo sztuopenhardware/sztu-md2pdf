@@ -3,116 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
-  <title>论文工作台 · SZTU</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none';">
+  <title>SZTU Markdown → PDF 排版工作台 · sztu-md2pdf</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="style.css?v=fba3299a">
-  <script defer src="vendor/tex2typst.min.js"></script>
-  <script defer src="vendor/katex/katex.min.js"></script>
-  <script type="module" src="src/app.js?v=6029a84f"></script>
+  <link rel="stylesheet" href="style.css?v=4609fbe1">
 </head>
 <body>
   <header class="mast">
     <div class="wrap brand">
       <span class="mark" aria-hidden="true">文</span>
       <strong>论文工作台</strong>
-      <span class="en">THESIS DESK</span>
+      <span class="en">SZTU MD2PDF</span>
       <span class="local">浏览器 WASM · 离线零上传</span>
     </div>
   </header>
   <main class="wrap">
     <section class="intro">
       <div>
-        <div class="kicker" id="kicker">SZTU　/　深圳技术大学本科毕业论文</div>
-        <h1>论文编辑室</h1>
-        <p id="introDesc">全部检查与 Typst PDF 排版均在当前浏览器本地运行，按 SZTU-Thesis-Latex-Template 规范生成，不上传任何文稿与图片。</p>
-      </div>
-      <div class="actions">
-        <button id="open" class="secondary">导入 Markdown</button>
-        <button id="build" class="primary">生成 PDF</button>
+        <div class="kicker">SZTU　/　深圳技术大学文档规范排版工具集</div>
+        <h1>Markdown → 标准 PDF</h1>
+        <p>基于纯浏览器 Typst WebAssembly 引擎构建，无需安装 LaTeX 或 Word，选择下方对应子工具即可本地完成格式检查与标准 A4 PDF 生成。</p>
       </div>
     </section>
 
-    <input type="file" id="mdfile" accept=".md,.markdown,.txt" hidden>
-    <input type="file" id="assets" accept=".png,.jpg,.jpeg,.webp,.svg,.bib,.pdf" multiple hidden>
-    <input type="file" id="fontFiles" accept=".ttf,.otf,.ttc" multiple hidden>
+    <section class="portal-grid" aria-label="文档子工具列表">
+      <article class="portal-card">
+        <div class="portal-head">
+          <h2>本科毕业论文与过程表格</h2>
+          <span class="tag-live">已上线</span>
+        </div>
+        <span class="portal-slug">/undergraduate-thesis/</span>
+        <p>1:1 复刻深圳技术大学本科毕业论文（设计）全流程 8 类官方模板，支持左侧编辑/上传 `.md`、右侧实时数学预览与本地 PDF 导出。</p>
+        <ul class="portal-list">
+          <li><strong>1 任务书</strong>、<strong>2 开题报告</strong>、<strong>3 指导过程记录表</strong>、<strong>4 中期检查表</strong></li>
+          <li><strong>5 本科毕业论文</strong>、<strong>6 评阅人评审表</strong>、<strong>7 答辩记录表</strong>、<strong>8 成绩考核表</strong></li>
+          <li>内置开源字体开箱即用，并支持加载本机学校字体（SimSun / SimHei / KaiTi 等）</li>
+        </ul>
+        <div class="portal-actions">
+          <a class="button primary" href="./undergraduate-thesis/">进入本科毕业论文工作台 →</a>
+        </div>
+      </article>
 
-    <div class="shelf">
-      <div class="shelf-left">
-        <label for="docType" class="doc-type-label">文档类型</label>
-        <select id="docType" aria-label="选择文档类型">
-          <option value="taskbook">1 任务书</option>
-          <option value="proposal">2 开题报告</option>
-          <option value="guidance">3 指导过程记录表</option>
-          <option value="midterm">4 中期检查表</option>
-          <option value="thesis" selected>5 本科毕业论文</option>
-          <option value="review">6 评阅人评审表</option>
-          <option value="defense">7 答辩记录表</option>
-          <option value="grade">8 成绩考核表</option>
-        </select>
-        <span class="file-icon" aria-hidden="true">MD</span>
-        <strong id="filename">示例论文.md</strong>
-        <span id="draftState" class="muted"></span>
-      </div>
-      <div class="tools">
-        <button id="save">保存 MD</button>
-        <button id="assetBtn">附件 <span id="assetCount">0</span></button>
-        <button id="check">格式检查</button>
-      </div>
-    </div>
-
-    <section class="workspace">
-      <div class="pane editor">
-        <div class="bar"><h2>Markdown 原稿</h2><span id="stats">0 字符</span></div>
-        <label for="source" class="sr">Markdown 原稿</label>
-        <textarea id="source" autocapitalize="off" spellcheck="false" placeholder="# 绪论&#10;&#10;在此输入正文，或拖入 .md 文件。" disabled></textarea>
-      </div>
-      <div class="pane preview">
-        <div class="bar"><h2>实时预览</h2><span id="previewState" aria-live="polite">等待载入</span></div>
-        <iframe id="preview" title="Markdown 内容预览" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
-      </div>
-    </section>
-
-    <section class="export">
-      <label for="mode">PDF 排版</label>
-      <select id="mode">
-        <option value="reading">阅读稿 · 开源字体（内置，开箱即用）</option>
-        <option value="school">学校模板字体（SZTU · 本机授权/导入）</option>
-      </select>
-      <span id="schoolFontControls" class="font-controls" hidden>
-        <button id="authLocalFonts" type="button">授权读取本机字体</button>
-        <button id="uploadFonts" type="button">导入字体文件</button>
-      </span>
-      <span class="muted" id="fontNote"></span>
-      <button id="example">载入示例</button>
-      <button id="rules">查看规则</button>
-    </section>
-
-    <div class="notice" id="status" role="status">正在初始化前端编辑器…</div>
-
-    <section id="result" class="result" hidden>
-      <div class="panel-head">
-        <h2 id="resultTitle">导出记录</h2>
-        <div id="downloads"></div>
-      </div>
-      <progress id="progress" max="6" value="0" aria-label="排版进度"></progress>
-      <pre id="log"></pre>
+      <article class="portal-card">
+        <div class="portal-head">
+          <h2>项目报告</h2>
+          <span class="tag-soon">即将上线</span>
+        </div>
+        <span class="portal-slug">/project-report/</span>
+        <p>面向深圳技术大学课程实验、综合实训与科研项目报告的纯前端 Markdown 转标准 PDF 工作台，将与本科毕业论文共享浏览器本地 WASM 引擎与字体资源。</p>
+        <ul class="portal-list">
+          <li>规范封面、目录、正文层级与图表公式自动编号</li>
+          <li>沿用零上传浏览器本地检查与 Typst 排版架构</li>
+          <li>模板规范接入后即可直接上传 `.md` 导出标准 PDF</li>
+        </ul>
+        <div class="portal-actions">
+          <a class="button secondary" href="./project-report/">查看子模块说明 →</a>
+        </div>
+      </article>
     </section>
 
     <footer>
-      <span id="footerSpec">深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst)</span>
-      <span>结构预览不代表最终分页，以导出 PDF 为准。</span>
+      <span>SZTU Markdown → PDF 排版工作台 · 纯前端 WASM（sztu-md2pdf）</span>
+      <span>全部解析与排版均在当前浏览器本地运行，不上传任何文稿。</span>
     </footer>
   </main>
-
-  <dialog id="dialog">
-    <div class="panel-head">
-      <h2 id="dialogTitle"></h2>
-      <button id="close" aria-label="关闭面板">关闭</button>
-    </div>
-    <div id="dialogContent"></div>
-    <div id="dialogActions"></div>
-  </dialog>
 </body>
 </html>

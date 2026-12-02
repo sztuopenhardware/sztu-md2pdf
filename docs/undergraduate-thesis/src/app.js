@@ -1,13 +1,13 @@
-import { examine, unifiedDiff } from "./checks.js?v=6029a84f";
-import { renderPreview } from "./preview.js?v=6029a84f";
-import { uriKey } from "./md2typst.js?v=6029a84f";
+import { examine, unifiedDiff } from "./checks.js?v=be07a83a";
+import { renderPreview } from "./preview.js?v=be07a83a";
+import { uriKey } from "./md2typst.js?v=be07a83a";
 import {
   buildPdf,
   loadLocalSystemFonts,
   loadManualFontFiles,
   loadRulesAndExample,
   supportsLocalFontsApi,
-} from "./compiler.js?v=6029a84f";
+} from "./compiler.js?v=be07a83a";
 
 const $ = (id) => document.getElementById(id);
 const src = $("source");
@@ -246,7 +246,7 @@ const paperCSS =
   "figure{text-align:center;margin:1em 0}img,math{max-width:100%}figcaption,caption{color:#486759}" +
   "blockquote{border-left:2px solid #98b8a9;padding-left:14px}.math-block{overflow-x:auto;padding:4px 0;text-align:center}";
 
-const katexCssUrl = new URL("./vendor/katex/katex.min.css", location.href).href;
+const katexCssUrl = new URL("../vendor/katex/katex.min.css", location.href).href;
 
 function renderTaskbookCard(m) {
   if (!m) return "";

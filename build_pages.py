@@ -4,6 +4,8 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 DOCS = BASE / "docs"
+THESIS_DIR = DOCS / "undergraduate-thesis"
+REPORT_DIR = DOCS / "project-report"
 
 VENDOR_DOWNLOADS = {
     "typst-main.bundle.js": "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst.ts@0.7.0/dist/esm/main.bundle.js",
@@ -70,15 +72,28 @@ def sha256_short(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:8]
 
 
+def _stamp_html_css(path: Path, css_ver: str):
+    if not path.is_file():
+        return
+    html = path.read_text(encoding="utf-8")
+    new_html = re.sub(
+        r'(href="(?:\.\./)?style\.css)(?:\?v=[0-9a-f]+)?(")',
+        rf"\g<1>?v={css_ver}\g<2>",
+        html,
+    )
+    if new_html != html:
+        path.write_text(new_html, encoding="utf-8")
+
+
 def stamp_docs_versions():
-    assets_dir = DOCS / "assets"
+    assets_dir = THESIS_DIR / "assets"
     asset_hashes = {
         rel: sha256_short((assets_dir / rel).read_bytes())
         for rel in MUTABLE_ASSETS
     }
     css_ver = sha256_short((DOCS / "style.css").read_bytes())
 
-    src_dir = DOCS / "src"
+    src_dir = THESIS_DIR / "src"
     js_files = sorted(src_dir.glob("*.js"))
     js_hasher = hashlib.sha256()
     raw_js = {}
@@ -95,10 +110,13 @@ def stamp_docs_versions():
         if stamped != txt:
             p.write_text(stamped, encoding="utf-8")
 
-    index_path = DOCS / "index.html"
-    html = index_path.read_text(encoding="utf-8")
+    _stamp_html_css(DOCS / "index.html", css_ver)
+    _stamp_html_css(REPORT_DIR / "index.html", css_ver)
+
+    thesis_index = THESIS_DIR / "index.html"
+    html = thesis_index.read_text(encoding="utf-8")
     new_html = re.sub(
-        r'(href="style\.css)(?:\?v=[0-9a-f]+)?(")',
+        r'(href="\.\./style\.css)(?:\?v=[0-9a-f]+)?(")',
         rf"\g<1>?v={css_ver}\g<2>",
         html,
     )
@@ -108,7 +126,7 @@ def stamp_docs_versions():
         new_html,
     )
     if new_html != html:
-        index_path.write_text(new_html, encoding="utf-8")
+        thesis_index.write_text(new_html, encoding="utf-8")
 
     build_payload = json.dumps(
         {"css": css_ver, "js": js_ver, "assets": asset_hashes},
@@ -130,8 +148,8 @@ def main():
     DOCS.mkdir(parents=True, exist_ok=True)
     (DOCS / ".nojekyll").write_text("", encoding="utf-8")
 
-    # 1. Verify required templates, rules, banner, and examples in docs/assets/
-    assets_dir = DOCS / "assets"
+    # 1. Verify required templates, rules, banner, and examples in docs/undergraduate-thesis/assets/
+    assets_dir = THESIS_DIR / "assets"
     required_assets = list(MUTABLE_ASSETS) + ["school_title.pdf"]
     for rel in required_assets:
         p = assets_dir / rel

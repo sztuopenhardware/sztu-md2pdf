@@ -1,14 +1,17 @@
-# 论文工作台 · 深圳技术大学本科毕业论文与过程表格（纯前端 WASM 版）
+# 论文工作台 · 深圳技术大学 Markdown → PDF 工具集（纯前端 WASM 版）
 
-在线体验：**https://sztuopenhardware.github.io/sztu-md2pdf/**
+在线门户：**https://sztuopenhardware.github.io/sztu-md2pdf/**
+
+- **本科毕业论文与过程表格（已上线）**：https://sztuopenhardware.github.io/sztu-md2pdf/undergraduate-thesis/
+- **项目报告（即将上线）**：https://sztuopenhardware.github.io/sztu-md2pdf/project-report/
 
 纯静态浏览器 WebAssembly 排版工作台，无需安装 TeX Live / XeLaTeX / Word / Python / Pandoc，打开网页即可本地完成 Markdown 格式检查、实时数学公式预览与 1:1 对齐深圳技术大学官方模板的标准 A4 PDF 生成。**全程零服务端、零外部 CDN 请求、文稿与附件不离开本机浏览器。**
 
 ---
 
-## 支持的 8 类文档（按深技大完整流程顺序）
+## 本科毕业论文与过程表格（`/undergraduate-thesis/`）支持 8 类文档
 
-在页面顶部「文档类型」下拉框可直接切换，或上传顶部带有 `doc-type` YAML 声明的 `.md` 文件自动识别切换：
+在子工具页面顶部「文档类型」下拉框可直接切换，或上传顶部带有 `doc-type` YAML 声明的 `.md` 文件自动识别切换：
 
 | 序号 | 下拉框名称 | `doc-type` 值 / 别名 | 核心排版特性与 Markdown 约定 |
 |---|---|---|---|
@@ -36,11 +39,11 @@
 
 | 路径 | 说明 |
 |---|---|
-| `docs/index.html`、`docs/style.css` | 纯前端单页工作台界面与严格 CSP 策略 |
-| `docs/src/` | 纯浏览器模块化引擎：`app.js`（界面与草稿）、`checks.js`（只读格式检查与单位安全修复）、`preview.js`（实时 HTML + KaTeX 预览）、`md2typst.js`（Markdown AST → Typst 组装）、`compiler.js`（Typst WASM 编译与 `pdf-lib` A4 校验） |
-| `docs/assets/` | 8 套纯 Typst 版式模板（`*_layout.typ`）、`rules.json`、封面矢量校名 `school_title.pdf`、8 份内置示例 `examples/*.md` 与静态资源版本清单 `version.json` |
-| `docs/fonts/` | 内置开源字体及 OFL 许可证 |
-| `docs/vendor/` | 自托管固定版本浏览器运行库（`@myriaddreamin/typst.ts` 0.7.0 WASM、`markdown-it`、`KaTeX`、`tex2typst`、`pdf-lib`） |
+| `docs/index.html`、`docs/style.css` | 门户导航首页与全站共享样式 |
+| `docs/undergraduate-thesis/` | 本科毕业论文与过程表格纯前端工作台（`index.html`、`src/`、`assets/`） |
+| `docs/project-report/` | 项目报告排版工作台子目录（即将上线占位页） |
+| `docs/fonts/` | 全站共享开源字体及 OFL 许可证 |
+| `docs/vendor/` | 全站共享自托管固定版本浏览器运行库（`@myriaddreamin/typst.ts` 0.7.0 WASM、`markdown-it`、`KaTeX`、`tex2typst`、`pdf-lib`） |
 | `build_pages.py` | 静态资源校验、第三方 vendor 补齐及 `version.json` / `?v=` 缓存版本号刷新脚本 |
 | `.github/workflows/pages.yml` | GitHub Pages 手动触发部署备份工作流（仓库默认由 `main` 分支 `/docs` 目录发布） |
 
@@ -54,7 +57,7 @@
    python -m http.server -d docs 8080
    ```
 
-   随后浏览器访问 `http://127.0.0.1:8080/`。
+   随后浏览器访问 `http://127.0.0.1:8080/`（或直接访问子目录 `http://127.0.0.1:8080/undergraduate-thesis/`、`http://127.0.0.1:8080/project-report/`）。
 
 2. **修改模板、示例或前端 JS/CSS 后刷新缓存哈希**：
 
@@ -62,7 +65,7 @@
    python build_pages.py
    ```
 
-   脚本会自动校验 `docs/assets/` 与 `docs/fonts/` 完整性，更新 `docs/assets/version.json` 以及 `docs/index.html`、`docs/src/*.js` 中的 `?v=` 缓存指纹。
+   脚本会自动校验 `docs/undergraduate-thesis/assets/` 与 `docs/fonts/` 完整性，更新 `docs/undergraduate-thesis/assets/version.json` 以及全站 HTML/JS 中的 `?v=` 缓存指纹。
 
 ---
 

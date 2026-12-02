@@ -1,4 +1,4 @@
-import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
+import MarkdownIt from "../../vendor/markdown-it.esm.min.mjs";
 import {
   defenseSectionName,
   gradeSectionName,
@@ -8,7 +8,7 @@ import {
   reviewSectionName,
   sectionName,
   taskbookSectionName,
-} from "./checks.js?v=6029a84f";
+} from "./checks.js?v=be07a83a";
 
 export function uriKey(s) {
   try {
