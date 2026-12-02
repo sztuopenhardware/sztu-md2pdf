@@ -26,7 +26,8 @@ let typstBundlePromise = null;
 let wasmModulePromise = null;
 let schoolTitlePdfPromise = null;
 let schoolEmblemSvgPromise = null;
-let openFontsPromise = null;
+let baseOpenFontsPromise = null;
+let readingFontsPromise = null;
 let rulesPromise = null;
 let lastVersionManifest = null;
 
@@ -178,16 +179,25 @@ async function getSchoolEmblemSvg() {
   return schoolEmblemSvgPromise;
 }
 
-async function getOpenFonts() {
-  if (!openFontsPromise) {
-    openFontsPromise = Promise.all([
-      fetchBytes("./fonts/NotoSerifSC.ttf"),
+async function getBaseOpenFonts() {
+  if (!baseOpenFontsPromise) {
+    baseOpenFontsPromise = Promise.all([
       fetchBytes("./fonts/DejaVuSansMono.ttf"),
       fetchBytes("./fonts/NewCMMath-Regular.otf"),
       fetchBytes("./fonts/NewCMMath-Bold.otf"),
     ]);
   }
-  return openFontsPromise;
+  return baseOpenFontsPromise;
+}
+
+async function getReadingFonts() {
+  if (!readingFontsPromise) {
+    readingFontsPromise = Promise.all([
+      fetchBytes("./fonts/NotoSerifSC.ttf"),
+      fetchBytes("./fonts/NotoSerifSC-Bold.ttf"),
+    ]);
+  }
+  return readingFontsPromise;
 }
 
 async function getCompiler(mode, schoolFontBuffers) {
@@ -201,13 +211,14 @@ async function getCompiler(mode, schoolFontBuffers) {
   let cacheKey = mode;
   let fontBuffers;
   if (mode === "reading") {
-    fontBuffers = await getOpenFonts();
+    const [readingFonts, baseFonts] = await Promise.all([getReadingFonts(), getBaseOpenFonts()]);
+    fontBuffers = [...readingFonts, ...baseFonts];
   } else {
     if (!schoolFontBuffers || !schoolFontBuffers.length) {
       throw new Error("学校模板模式需要电脑中文字体：请先点击「读取电脑字体」或「导入字体文件」，或切换「快速预览字体（打开即用）」。");
     }
-    const openFonts = await getOpenFonts();
-    fontBuffers = [...schoolFontBuffers, ...openFonts];
+    const baseFonts = await getBaseOpenFonts();
+    fontBuffers = [...schoolFontBuffers, ...baseFonts];
     const sig = schoolFontBuffers.map((b) => b.byteLength).join(",");
     cacheKey = `school:${sig}`;
   }

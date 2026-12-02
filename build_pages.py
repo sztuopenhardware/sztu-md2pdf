@@ -114,7 +114,7 @@ def main():
     # 2. Verify bundled NotoSerifSC + download pinned open-source math/mono fonts if missing
     fonts_dir = DOCS / "fonts"
     fonts_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("NotoSerifSC.ttf", "OFL.txt"):
+    for fn in ("NotoSerifSC.ttf", "NotoSerifSC-Bold.ttf", "OFL.txt"):
         p = fonts_dir / fn
         if not p.is_file() or p.stat().st_size == 0:
             raise FileNotFoundError(f"Missing required bundled font asset: {p.relative_to(BASE)}")
