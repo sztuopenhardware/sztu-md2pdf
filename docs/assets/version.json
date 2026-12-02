@@ -1,14 +1,24 @@
 {
-  "build": "7abfe8e5",
+  "build": "d3f69fdf",
   "css": "fba3299a",
-  "js": "6ebf504b",
+  "js": "6029a84f",
   "assets": {
     "layout.typ": "a564e0a9",
     "taskbook_layout.typ": "45412198",
     "proposal_layout.typ": "ede294c4",
-    "rules.json": "8be303a0",
+    "guidance_layout.typ": "2a494ce3",
+    "midterm_layout.typ": "a3948574",
+    "review_layout.typ": "2b67d355",
+    "defense_layout.typ": "c9259f1e",
+    "grade_layout.typ": "459a3eeb",
+    "rules.json": "0bba7279",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "131935d9",
-    "examples/proposal.md": "d49e9b7f"
+    "examples/proposal.md": "d49e9b7f",
+    "examples/guidance.md": "a8b8ecfe",
+    "examples/midterm.md": "337f1795",
+    "examples/review.md": "158f8b6a",
+    "examples/defense.md": "8910a33a",
+    "examples/grade.md": "7cddea4b"
   }
 }

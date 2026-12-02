@@ -75,6 +75,49 @@ export function proposalSectionName(s) {
   return "other";
 }
 
+function normSectionKey(s) {
+  return String(s || "")
+    .replace(/[\s：:（）()、，,]/g, "")
+    .toLowerCase()
+    .replace(/^(?:[一二三四五六]、|\d+[.、])/, "");
+}
+
+export function guidanceSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("指导过程") || key.includes("指导记录")) return "records";
+  return "other";
+}
+
+export function midtermSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("目录") || key.includes("主要研究内容")) return "outline";
+  if (key.includes("进展情况") || key.includes("工作进展")) return "progress_detail";
+  if (key.includes("存在的问题") || key.includes("后期指导") || key.includes("指导工作意见") || key.includes("指导教师意见")) {
+    return "supervisor_opinion";
+  }
+  if (key.includes("审查小组") || key.includes("检查意见")) return "group_opinion";
+  return "other";
+}
+
+export function reviewSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("评阅") || key.includes("评语")) return "comment";
+  return "other";
+}
+
+export function defenseSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("成员名单") || key.includes("答辩小组名单")) return "members";
+  if (key.includes("问题") || key.includes("回答") || key.includes("答辩记录")) return "qa";
+  return "other";
+}
+
+export function gradeSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("答辩小组意见") || key.includes("小组意见")) return "opinion";
+  return "other";
+}
+
 function parseFrontmatterBounds(lines) {
   if (lines.length && lines[0].trim() === "---") {
     for (let i = 1; i < lines.length; i++) {
@@ -342,9 +385,236 @@ function examineProposal(source) {
   return [lines.join(""), issues];
 }
 
+const MIDTERM_VALID_OPTIONS = {
+  progress: ["提前完成", "正常进行", "延期滞后", "1", "2", "3", "(1)", "(2)", "(3)", "（1）", "（2）", "（3）"],
+  attitude: ["认真", "较认真", "不认真", "1", "2", "3", "(1)", "(2)", "(3)", "（1）", "（2）", "（3）"],
+  literature: ["强", "一般", "差", "1", "2", "3", "(1)", "(2)", "(3)", "（1）", "（2）", "（3）"],
+  quality: ["好", "中", "差", "1", "2", "3", "(1)", "(2)", "(3)", "（1）", "（2）", "（3）"],
+  "direction-changed": ["有", "无", "1", "2", "(1)", "(2)", "（1）", "（2）", "是", "否"],
+  "on-schedule": ["能", "否", "1", "2", "(1)", "(2)", "（1）", "（2）", "是"],
+};
+
+function examineFormCommon(source, cfg) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue(cfg.checkRule, 1, "YAML 元数据没有结束标记", null, "error");
+    return [source, issues];
+  }
+
+  const yamlMeta = {};
+  for (let i = 1; i < Math.max(1, start - 1); i++) {
+    const mKv = lines[i].trim().match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (mKv) {
+      yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
+    }
+  }
+
+  const missingFields = cfg.metaChecks
+    .filter(([keys]) => !keys.some((k) => yamlMeta[k]))
+    .map(([, lbl]) => lbl);
+  if (missingFields.length) {
+    issue(cfg.headRule, null, "表头元数据未填全（导出时将留空）：" + missingFields.join("、"));
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  const seen = new Set();
+  let area = cfg.defaultArea;
+
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (t.type === "html_block") {
+      issue(cfg.checkRule, i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", null, "error");
+      continue;
+    }
+    if (masks.has(i)) continue;
+    if (t.type === "heading_open") {
+      const title = (tokens[j + 1]?.content || "").trim();
+      const n = parseInt(t.tag.slice(1), 10);
+      if (n === 1 && cfg.sectionClassifier) {
+        const sec = cfg.sectionClassifier(title);
+        if (cfg.uniqueSections && cfg.uniqueSections.includes(sec) && seen.has(sec)) {
+          issue(cfg.checkRule, i + 1, `重复的${cfg.docLabel}分区：` + title, null, "error");
+        }
+        if (sec !== "other") {
+          seen.add(sec);
+          area = sec;
+        }
+      }
+      continue;
+    }
+    if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
+    const children = t.children || [];
+    if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
+    if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
+    if (cfg.unitAreas && !cfg.unitAreas.includes(area)) continue;
+
+    for (let k = i; k < start + t.map[1]; k++) {
+      if (masks.has(k)) continue;
+      const line = lines[k].replace(/(?:\r\n|\r|\n)$/, "");
+      const eol = lines[k].slice(line.length);
+      if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line) || /^[ :!【]/.test(line)) continue;
+      const changed = fixUnitLine(line);
+      if (changed !== line) {
+        issue(cfg.bodyRule, k + 1, line, changed, "fixed");
+        lines[k] = changed + eol;
+      }
+    }
+  }
+
+  if (cfg.requiredSections) {
+    for (const [sec, label] of cfg.requiredSections) {
+      if (!seen.has(sec)) {
+        issue(cfg.checkRule, null, `未发现一级标题「# ${label}」，对应表格区域将留空。`);
+      }
+    }
+  }
+
+  if (cfg.extraChecks) {
+    cfg.extraChecks(yamlMeta, tokens, seen, issue);
+  }
+
+  return [lines.join(""), issues];
+}
+
+function examineGuidance(source) {
+  return examineFormCommon(source, {
+    docLabel: "指导过程记录表",
+    checkRule: "GD-CHECK",
+    headRule: "GD-HEAD",
+    bodyRule: "GD-ROW",
+    defaultArea: "records",
+    sectionClassifier: guidanceSectionName,
+    metaChecks: [
+      [["title"], "题目"],
+      [["author", "student", "name"], "学生姓名"],
+    ],
+    extraChecks(_yamlMeta, tokens, _seen, issue) {
+      const hasTable = tokens.some((t) => t.type === "table_open");
+      const hasL2Heading = tokens.some((t) => t.type === "heading_open" && (t.tag === "h2" || t.tag === "h3"));
+      if (!hasTable && !hasL2Heading) {
+        issue("GD-ROW", null, "未检测到指导记录（请使用 Markdown 表格「| 时间 | 讨论内容 | 指导教师签名 |」或「## 日期」分条写法）；导出时将保留 5 行空白表。");
+      }
+    },
+  });
+}
+
+function examineMidterm(source) {
+  return examineFormCommon(source, {
+    docLabel: "中期检查表",
+    checkRule: "MT-CHECK",
+    headRule: "MT-HEAD",
+    bodyRule: "MT-BODY",
+    defaultArea: "outline",
+    sectionClassifier: midtermSectionName,
+    uniqueSections: ["outline", "progress_detail", "supervisor_opinion", "group_opinion"],
+    unitAreas: ["outline", "progress_detail", "supervisor_opinion", "group_opinion"],
+    metaChecks: [
+      [["author", "student", "name"], "学生姓名"],
+      [["department", "college"], "学院"],
+      [["major", "priormajor"], "专业"],
+      [["class", "class-name", "class_name"], "班级"],
+      [["supervisor"], "指导教师"],
+      [["check-date", "check_date", "midterm-date"], "中期检查时间"],
+      [["title"], "论文题目"],
+    ],
+    requiredSections: [
+      ["outline", "目录和主要研究内容"],
+      ["progress_detail", "工作进展情况"],
+    ],
+    extraChecks(yamlMeta, _tokens, _seen, issue) {
+      for (const [key, valid] of Object.entries(MIDTERM_VALID_OPTIONS)) {
+        const val = yamlMeta[key];
+        if (val && !valid.includes(val.replace(/\s+/g, ""))) {
+          issue("MT-TEACHER", null, `未能识别 ${key}「${val}」，请核对可选勾选值。`);
+        }
+      }
+    },
+  });
+}
+
+function examineReview(source) {
+  return examineFormCommon(source, {
+    docLabel: "评阅人评审表",
+    checkRule: "RV-CHECK",
+    headRule: "RV-HEAD",
+    bodyRule: "RV-BODY",
+    defaultArea: "comment",
+    sectionClassifier: reviewSectionName,
+    uniqueSections: ["comment"],
+    metaChecks: [
+      [["department", "college"], "学院"],
+      [["major", "priormajor"], "专业"],
+      [["title"], "论文（设计）题目"],
+      [["author", "student", "name"], "姓名"],
+      [["student-id", "student_id"], "学号"],
+      [["reviewer", "reviewer-name"], "评阅教师姓名"],
+      [["reviewer-title", "title-rank"], "职称"],
+    ],
+  });
+}
+
+function examineDefense(source) {
+  return examineFormCommon(source, {
+    docLabel: "答辩记录表",
+    checkRule: "DF-CHECK",
+    headRule: "DF-HEAD",
+    bodyRule: "DF-QA",
+    defaultArea: "qa",
+    sectionClassifier: defenseSectionName,
+    uniqueSections: ["qa", "members"],
+    metaChecks: [
+      [["defense-time", "defense_time", "time"], "答辩时间"],
+      [["defense-place", "defense_place", "place", "location"], "地点"],
+      [["title"], "题目"],
+      [["supervisor"], "指导教师姓名"],
+      [["author", "student", "name"], "学生姓名"],
+      [["major", "priormajor"], "专业"],
+      [["student-id", "student_id"], "学号"],
+    ],
+  });
+}
+
+function examineGrade(source) {
+  return examineFormCommon(source, {
+    docLabel: "成绩考核表",
+    checkRule: "GR-CHECK",
+    headRule: "GR-HEAD",
+    bodyRule: "GR-OPINION",
+    defaultArea: "opinion",
+    sectionClassifier: gradeSectionName,
+    uniqueSections: ["opinion"],
+    metaChecks: [
+      [["department", "college"], "学院"],
+      [["major", "priormajor"], "专业"],
+      [["title"], "论文（设计）题目"],
+      [["author", "student", "name"], "姓名"],
+      [["student-id", "student_id"], "学号"],
+    ],
+    extraChecks(yamlMeta, _tokens, _seen, issue) {
+      const score = yamlMeta["final-score"] || yamlMeta["final_score"] || yamlMeta["score"] || "";
+      if (/\d+\.\d+/.test(score)) {
+        issue("GR-OPINION", null, `成绩「${score}」含小数点；按表格要求如有小数点请四舍五入保留整数。`);
+      }
+    },
+  });
+}
+
 export function examine(source, docType = "thesis") {
   if (docType === "taskbook") return examineTaskbook(source);
   if (docType === "proposal") return examineProposal(source);
+  if (docType === "guidance") return examineGuidance(source);
+  if (docType === "midterm") return examineMidterm(source);
+  if (docType === "review") return examineReview(source);
+  if (docType === "defense") return examineDefense(source);
+  if (docType === "grade") return examineGrade(source);
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 
   const lines = splitLinesKeepEnds(source);

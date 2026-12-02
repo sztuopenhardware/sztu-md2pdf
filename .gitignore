@@ -1,7 +1,12 @@
 runtime/
 test/
 template/
+任务书/
+开题报告/
+表格/
 __pycache__/
 *.pyc
 .venv/
 .tmp_*
+~$*.doc
+~$*.docx

@@ -1,9 +1,8 @@
-"""Sync and bundle self-hosted static assets into docs/ for GitHub Pages WASM deployment."""
+"""Verify and stamp self-hosted static assets inside docs/ for GitHub Pages WASM deployment."""
 import hashlib, json, re, shutil, time, urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-APP = BASE / "app"
 DOCS = BASE / "docs"
 
 VENDOR_DOWNLOADS = {
@@ -21,6 +20,31 @@ FONT_DOWNLOADS = {
     "NewCMMath-Regular.otf": "https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/NewCMMath-Regular.otf",
     "NewCMMath-Bold.otf": "https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/NewCMMath-Bold.otf",
 }
+
+LOCAL_IMPORT_RE = re.compile(
+    r'(["\']\./(?:checks|md2typst|preview|compiler)\.js)(?:\?v=[0-9a-f]+)?(["\'])'
+)
+
+MUTABLE_ASSETS = (
+    "layout.typ",
+    "taskbook_layout.typ",
+    "proposal_layout.typ",
+    "guidance_layout.typ",
+    "midterm_layout.typ",
+    "review_layout.typ",
+    "defense_layout.typ",
+    "grade_layout.typ",
+    "rules.json",
+    "examples/thesis.md",
+    "examples/taskbook.md",
+    "examples/proposal.md",
+    "examples/guidance.md",
+    "examples/midterm.md",
+    "examples/review.md",
+    "examples/defense.md",
+    "examples/grade.md",
+)
+
 
 def download_file(url: str, dest: Path):
     if dest.is_file() and dest.stat().st_size > 0:
@@ -40,19 +64,6 @@ def download_file(url: str, dest: Path):
             print(f"Retry {attempt + 1} for {url}: {e}")
             time.sleep(1.5)
     raise RuntimeError(f"Failed to download {url}: {last_err}")
-
-LOCAL_IMPORT_RE = re.compile(
-    r'(["\']\./(?:checks|md2typst|preview|compiler)\.js)(?:\?v=[0-9a-f]+)?(["\'])'
-)
-MUTABLE_ASSETS = (
-    "layout.typ",
-    "taskbook_layout.typ",
-    "proposal_layout.typ",
-    "rules.json",
-    "examples/thesis.md",
-    "examples/taskbook.md",
-    "examples/proposal.md",
-)
 
 
 def sha256_short(data: bytes) -> str:
@@ -119,25 +130,21 @@ def main():
     DOCS.mkdir(parents=True, exist_ok=True)
     (DOCS / ".nojekyll").write_text("", encoding="utf-8")
 
-    # 1. Sync app assets -> docs/assets/
+    # 1. Verify required templates, rules, banner, and examples in docs/assets/
     assets_dir = DOCS / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(APP / "layout.typ", assets_dir / "layout.typ")
-    shutil.copy2(APP / "taskbook_layout.typ", assets_dir / "taskbook_layout.typ")
-    shutil.copy2(APP / "proposal_layout.typ", assets_dir / "proposal_layout.typ")
-    shutil.copy2(APP / "rules.json", assets_dir / "rules.json")
-    shutil.copy2(APP / "assets" / "school_title.pdf", assets_dir / "school_title.pdf")
+    required_assets = list(MUTABLE_ASSETS) + ["school_title.pdf"]
+    for rel in required_assets:
+        p = assets_dir / rel
+        if not p.is_file() or p.stat().st_size == 0:
+            raise FileNotFoundError(f"Missing required static asset: {p.relative_to(BASE)}")
 
-    examples_out = assets_dir / "examples"
-    examples_out.mkdir(parents=True, exist_ok=True)
-    for fn in ("thesis.md", "citation-test.md", "references.bib", "taskbook.md", "proposal.md"):
-        shutil.copy2(APP / "examples" / fn, examples_out / fn)
-
-    # 2. Sync open-source fonts -> docs/fonts/
+    # 2. Verify bundled NotoSerifSC + download pinned open-source math/mono fonts if missing
     fonts_dir = DOCS / "fonts"
     fonts_dir.mkdir(parents=True, exist_ok=True)
     for fn in ("NotoSerifSC.ttf", "OFL.txt"):
-        shutil.copy2(APP / "fonts" / fn, fonts_dir / fn)
+        p = fonts_dir / fn
+        if not p.is_file() or p.stat().st_size == 0:
+            raise FileNotFoundError(f"Missing required bundled font asset: {p.relative_to(BASE)}")
     for fn, url in FONT_DOWNLOADS.items():
         download_file(url, fonts_dir / fn)
 
@@ -146,7 +153,7 @@ def main():
     if stale_pkg_out.exists():
         shutil.rmtree(stale_pkg_out)
 
-    # 4. Download pinned browser vendor files + KaTeX woff2 fonts
+    # 4. Download pinned browser vendor files + KaTeX woff2 fonts if missing
     vendor_dir = DOCS / "vendor"
     for rel, url in VENDOR_DOWNLOADS.items():
         download_file(url, vendor_dir / rel)
@@ -164,6 +171,7 @@ def main():
 
     stamp_docs_versions()
     print("build_pages.py completed successfully.")
+
 
 if __name__ == "__main__":
     main()

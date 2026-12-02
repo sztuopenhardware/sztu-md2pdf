@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
-  <title>论文工作台 · SZTU（GitHub Pages WASM 版）</title>
+  <title>论文工作台 · SZTU</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="style.css?v=fba3299a">
   <script defer src="vendor/tex2typst.min.js"></script>
   <script defer src="vendor/katex/katex.min.js"></script>
-  <script type="module" src="src/app.js?v=6ebf504b"></script>
+  <script type="module" src="src/app.js?v=6029a84f"></script>
 </head>
 <body>
   <header class="mast">
@@ -24,7 +24,7 @@
   <main class="wrap">
     <section class="intro">
       <div>
-        <div class="kicker" id="kicker">SZTU　/　深圳技术大学本科毕业论文（纯前端 WASM）</div>
+        <div class="kicker" id="kicker">SZTU　/　深圳技术大学本科毕业论文</div>
         <h1>论文编辑室</h1>
         <p id="introDesc">全部检查与 Typst PDF 排版均在当前浏览器本地运行，按 SZTU-Thesis-Latex-Template 规范生成，不上传任何文稿与图片。</p>
       </div>
@@ -42,9 +42,14 @@
       <div class="shelf-left">
         <label for="docType" class="doc-type-label">文档类型</label>
         <select id="docType" aria-label="选择文档类型">
-          <option value="thesis">本科毕业论文</option>
-          <option value="taskbook">毕业论文（设计）任务书</option>
-          <option value="proposal">毕业论文（设计）开题报告</option>
+          <option value="taskbook">1 任务书</option>
+          <option value="proposal">2 开题报告</option>
+          <option value="guidance">3 指导过程记录表</option>
+          <option value="midterm">4 中期检查表</option>
+          <option value="thesis" selected>5 本科毕业论文</option>
+          <option value="review">6 评阅人评审表</option>
+          <option value="defense">7 答辩记录表</option>
+          <option value="grade">8 成绩考核表</option>
         </select>
         <span class="file-icon" aria-hidden="true">MD</span>
         <strong id="filename">示例论文.md</strong>
@@ -96,7 +101,7 @@
     </section>
 
     <footer>
-      <span id="footerSpec">深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst) · GitHub Pages WASM 版</span>
+      <span id="footerSpec">深圳技术大学本科模板 · SZTU-Thesis-Latex-Template (Typst)</span>
       <span>结构预览不代表最终分页，以导出 PDF 为准。</span>
     </footer>
   </main>

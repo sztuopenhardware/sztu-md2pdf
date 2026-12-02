@@ -1,5 +1,14 @@
 import MarkdownIt from "../vendor/markdown-it.esm.min.mjs";
-import { proposalSectionName, sectionName, taskbookSectionName } from "./checks.js?v=6ebf504b";
+import {
+  defenseSectionName,
+  gradeSectionName,
+  guidanceSectionName,
+  midtermSectionName,
+  proposalSectionName,
+  reviewSectionName,
+  sectionName,
+  taskbookSectionName,
+} from "./checks.js?v=6029a84f";
 
 export function uriKey(s) {
   try {
@@ -305,6 +314,138 @@ export function extractProposalInfo(meta) {
     info,
     infoTyp: `(\n  ${fields.join(",\n  ")},\n)`,
   };
+}
+
+function parseTitleSingle(meta) {
+  const parts = [];
+  for (const item of metaList(meta, "title")) {
+    for (const part of item.replaceAll("\\\\", "\n").split(/\r?\n/)) {
+      const p = part.trim();
+      if (p) parts.push(p);
+    }
+  }
+  return parts.join("");
+}
+
+function parseYmdDate(val) {
+  const m = String(val || "").trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+  if (!m) return ["", "", ""];
+  return [m[1], String(parseInt(m[2], 10)), String(parseInt(m[3], 10))];
+}
+
+function infoToTypst(info) {
+  const fields = Object.entries(info).map(([k, v]) => `${k}: ${typstStr(v)}`);
+  return `(\n  ${fields.join(",\n  ")},\n)`;
+}
+
+export function extractGuidanceInfo(meta) {
+  const info = {
+    "title-single": parseTitleSingle(meta),
+    author: metaStr(meta, "author", "student", "name"),
+  };
+  return { info, infoTyp: infoToTypst(info) };
+}
+
+function normMidtermChoice(val, mapping) {
+  const s = String(val || "").replace(/[\s()（）]/g, "").toLowerCase();
+  return mapping[s] || "";
+}
+
+export function extractMidtermInfo(meta) {
+  const supList = metaList(meta, "supervisor");
+  const [supY, supM, supD] = parseYmdDate(metaStr(meta, "supervisor-date", "supervisor_date"));
+  const [grpY, grpM, grpD] = parseYmdDate(metaStr(meta, "group-date", "group_date", "opinion-date", "opinion_date"));
+
+  const info = {
+    "title-single": parseTitleSingle(meta),
+    author: metaStr(meta, "author", "student", "name"),
+    department: metaStr(meta, "department", "college"),
+    major: metaStr(meta, "major", "priormajor"),
+    "class-name": metaStr(meta, "class", "class-name", "class_name"),
+    supervisor: supList.length ? supList[0] : "",
+    "check-date": metaStr(meta, "check-date", "check_date", "midterm-date"),
+    progress: normMidtermChoice(metaStr(meta, "progress"), { "提前完成": "提前完成", "1": "提前完成", "正常进行": "正常进行", "2": "正常进行", "延期滞后": "延期滞后", "3": "延期滞后" }),
+    attitude: normMidtermChoice(metaStr(meta, "attitude"), { "认真": "认真", "1": "认真", "较认真": "较认真", "2": "较认真", "不认真": "不认真", "3": "不认真" }),
+    literature: normMidtermChoice(metaStr(meta, "literature"), { "强": "强", "1": "强", "一般": "一般", "2": "一般", "差": "差", "3": "差" }),
+    quality: normMidtermChoice(metaStr(meta, "quality"), { "好": "好", "1": "好", "中": "中", "2": "中", "差": "差", "3": "差" }),
+    "direction-changed": normMidtermChoice(metaStr(meta, "direction-changed", "direction_changed"), { "有": "有", "是": "有", "1": "有", "无": "无", "否": "无", "2": "无" }),
+    "on-schedule": normMidtermChoice(metaStr(meta, "on-schedule", "on_schedule"), { "能": "能", "是": "能", "1": "能", "否": "否", "2": "否" }),
+    "supervisor-opinion": metaStr(meta, "supervisor-opinion", "supervisor_opinion"),
+    "supervisor-sign": metaStr(meta, "supervisor-sign", "supervisor_sign"),
+    "supervisor-year": supY,
+    "supervisor-month": supM,
+    "supervisor-day": supD,
+    "group-opinion": metaStr(meta, "group-opinion", "group_opinion"),
+    "group-sign": metaStr(meta, "group-sign", "group_sign"),
+    "group-year": grpY,
+    "group-month": grpM,
+    "group-day": grpD,
+  };
+  return { info, infoTyp: infoToTypst(info) };
+}
+
+export function extractReviewInfo(meta) {
+  const [rvY, rvM, rvD] = parseYmdDate(metaStr(meta, "review-date", "review_date", "date"));
+  const info = {
+    "title-single": parseTitleSingle(meta),
+    department: metaStr(meta, "department", "college"),
+    major: metaStr(meta, "major", "priormajor"),
+    author: metaStr(meta, "author", "student", "name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    reviewer: metaStr(meta, "reviewer", "reviewer-name", "reviewer_name"),
+    "reviewer-title": metaStr(meta, "reviewer-title", "reviewer_title", "title-rank"),
+    "reviewer-sign": metaStr(meta, "reviewer-sign", "reviewer_sign"),
+    "review-year": rvY,
+    "review-month": rvM,
+    "review-day": rvD,
+    "suggested-score": metaStr(meta, "suggested-score", "suggested_score", "score"),
+  };
+  return { info, infoTyp: infoToTypst(info) };
+}
+
+export function extractDefenseInfo(meta) {
+  const [supName, supTitle] = parseSupervisor(meta, "supervisor", "supervisor-title", ["", ""]);
+  const [dfY, dfM, dfD] = parseYmdDate(metaStr(meta, "defense-date", "defense_date", "date"));
+  const membersList = metaList(meta, "committee-members", "committee_members", "members");
+  const membersStr = membersList.length > 1 ? membersList.join("、") : (membersList[0] || "");
+
+  const info = {
+    "defense-time": metaStr(meta, "defense-time", "defense_time", "time"),
+    "defense-place": metaStr(meta, "defense-place", "defense_place", "place", "location"),
+    "title-single": parseTitleSingle(meta),
+    supervisor: supName,
+    "supervisor-title": supTitle,
+    author: metaStr(meta, "author", "student", "name"),
+    major: metaStr(meta, "major", "priormajor"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    "committee-members": membersStr,
+    recorder: metaStr(meta, "recorder"),
+    chair: metaStr(meta, "chair", "leader", "group-leader"),
+    "defense-year": dfY,
+    "defense-month": dfM,
+    "defense-day": dfD,
+  };
+  return { info, infoTyp: infoToTypst(info) };
+}
+
+export function extractGradeInfo(meta) {
+  const [grY, grM, grD] = parseYmdDate(metaStr(meta, "grade-date", "grade_date", "date"));
+  const signsList = metaList(meta, "committee-signs", "committee_signs");
+  const signsStr = signsList.length > 1 ? signsList.join("、") : (signsList[0] || "");
+  const info = {
+    "title-single": parseTitleSingle(meta),
+    department: metaStr(meta, "department", "college"),
+    major: metaStr(meta, "major", "priormajor"),
+    author: metaStr(meta, "author", "student", "name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    "committee-signs": signsStr,
+    "chair-sign": metaStr(meta, "chair-sign", "chair_sign", "leader-sign"),
+    "grade-year": grY,
+    "grade-month": grM,
+    "grade-day": grD,
+    "final-score": metaStr(meta, "final-score", "final_score", "score"),
+  };
+  return { info, infoTyp: infoToTypst(info) };
 }
 
 export function extractSztuInfo(meta) {
@@ -1228,6 +1369,408 @@ export function buildProposalTypstDocument({ source, reading, attachments, layou
     bibAtt: null,
     extraIssues: ctx.extraIssues,
     prMeta,
+  };
+}
+
+function parseFormSections({ body, attachments, sectionKeys, defaultArea, classifySection, subheadingMode = "bold" }) {
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, footnotes);
+
+  const sections = {};
+  for (const k of sectionKeys) sections[k] = [];
+  let area = defaultArea;
+  ctx.area = defaultArea;
+  const listStack = [];
+  const pushToSection = (chunk) => {
+    if (!chunk) return;
+    if (sections[area]) sections[area].push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+      if (lvl === 1 && classifySection) {
+        const sec = classifySection(htext);
+        if (Object.prototype.hasOwnProperty.call(sections, sec)) {
+          area = sec;
+          ctx.area = sec;
+          continue;
+        }
+      }
+      if (subheadingMode === "heading") {
+        const outLvl = Math.max(2, lvl);
+        pushToSection(`${"=".repeat(outLvl)} ${renderInlineTokens(inlineTok.children, ctx)}`);
+      } else {
+        pushToSection(`*${renderInlineTokens(inlineTok.children, ctx)}*`);
+      }
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") {
+          pushToSection(renderGridTableTypst(ph.table, ph.caption, ctx));
+        } else if (ph.kind === "displaymath") {
+          pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      pushToSection(renderInlineTokens(inlineTok.children, ctx));
+    }
+  }
+
+  return { ctx, sections };
+}
+
+export function buildGuidanceTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const gdMeta = extractGuidanceInfo(meta);
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, footnotes);
+
+  const records = [];
+  let curRec = null;
+  const listStack = [];
+  const flushRec = () => {
+    if (curRec) {
+      records.push(curRec);
+      curRec = null;
+    }
+  };
+  const pushToRec = (chunk) => {
+    if (!chunk || !curRec) return;
+    curRec.chunks.push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "html_block") {
+      throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+    }
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+      if (lvl === 1) {
+        const sec = guidanceSectionName(htext);
+        if (sec === "records") {
+          flushRec();
+          continue;
+        }
+      }
+      if (lvl === 2 || lvl === 3) {
+        flushRec();
+        curRec = { time: htext, chunks: [], sign: "" };
+        continue;
+      }
+      if (curRec) {
+        pushToRec(`*${renderInlineTokens(inlineTok.children, ctx)}*`);
+      }
+      continue;
+    }
+
+    if (t.type === "table_open") {
+      flushRec();
+      const tbl = parseTableTokenBlock(tokens, i, ctx);
+      i = tbl.endIdx;
+      const hdrs = (tbl.headerRows[0] || []).map((h) => String(h || "").replace(/\s+/g, ""));
+      let timeCol = hdrs.findIndex((h) => h.includes("时间") || h.includes("日期"));
+      let contentCol = hdrs.findIndex((h) => h.includes("讨论") || h.includes("内容") || h.includes("问题"));
+      let signCol = hdrs.findIndex((h) => h.includes("签名"));
+      if (timeCol < 0) timeCol = 0;
+      if (contentCol < 0) contentCol = hdrs.length > 1 ? 1 : 0;
+      if (signCol < 0) signCol = hdrs.length > 2 ? 2 : -1;
+
+      for (const row of tbl.bodyRows) {
+        const timeTyp = (row[timeCol] || "").trim();
+        const contentTyp = (row[contentCol] || "").trim();
+        const signTyp = signCol >= 0 ? (row[signCol] || "").trim() : "";
+        if (timeTyp || contentTyp || signTyp) {
+          records.push({ timeTyp, contentTyp, signTyp });
+        }
+      }
+      continue;
+    }
+
+    if (curRec) {
+      const handled = renderCommonBlockToken(tokens, i, ctx, pushToRec, listStack, placeholders);
+      if (handled !== null) {
+        i = handled;
+        continue;
+      }
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      if (!curRec) continue;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "displaymath") {
+          pushToRec(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToRec(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      const sigMatch = unescapeMd(trimmed).match(/^(?:指导教师)?签名\s*[：:]\s*(.*)$/);
+      if (sigMatch) {
+        curRec.sign = sigMatch[1].trim();
+        continue;
+      }
+
+      pushToRec(renderInlineTokens(inlineTok.children, ctx));
+    }
+  }
+  flushRec();
+
+  if (ctx.cited) {
+    throw new Error("指导过程记录表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+  }
+
+  const recordEntries = records.map((r) => {
+    if ("contentTyp" in r) {
+      return `  (time: [${r.timeTyp}], content: [${r.contentTyp}], sign: [${r.signTyp}])`;
+    }
+    const contentBody = r.chunks.join("\n\n").trim();
+    return `  (time: ${typstStr(r.time)}, content: [\n${contentBody}\n  ], sign: ${typstStr(r.sign)})`;
+  });
+  const recordsTyp = recordEntries.length
+    ? `(\n${recordEntries.join(",\n")},\n)`
+    : "()";
+
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let gd-info = ${gdMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = `#sztu-guidance(records: ${recordsTyp})\n`;
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    gdMeta,
+  };
+}
+
+export function buildMidtermTypstDocument({ source, reading, hasFzxbs = false, hasZhongsong = false, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const mtMeta = extractMidtermInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: ["outline", "progress_detail", "supervisor_opinion", "group_opinion"],
+    defaultArea: "outline",
+    classifySection: midtermSectionName,
+    subheadingMode: "heading",
+  });
+
+  if (ctx.cited) {
+    throw new Error("中期检查表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+  }
+
+  const joinSec = (arr) => arr.join("\n\n").trim();
+  const outTyp = joinSec(sections.outline);
+  const progTyp = joinSec(sections.progress_detail);
+  const supOpTyp = joinSec(sections.supervisor_opinion);
+  const grpOpTyp = joinSec(sections.group_opinion);
+
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let sztu-has-fzxbs = ${!reading && hasFzxbs ? "true" : "false"}`,
+    `#let sztu-has-zhongsong = ${!reading && hasZhongsong ? "true" : "false"}`,
+    `#let mt-info = ${mtMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-midterm(",
+    `  has-outline: ${outTyp ? "true" : "false"},`,
+    `  has-progress-detail: ${progTyp ? "true" : "false"},`,
+    `  has-supervisor-opinion: ${supOpTyp ? "true" : "false"},`,
+    `  has-group-opinion: ${grpOpTyp ? "true" : "false"},`,
+    `  outline: [\n${outTyp}\n  ],`,
+    `  progress-detail: [\n${progTyp}\n  ],`,
+    `  supervisor-opinion: [\n${supOpTyp}\n  ],`,
+    `  group-opinion: [\n${grpOpTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    mtMeta,
+  };
+}
+
+export function buildReviewTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const rvMeta = extractReviewInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: ["comment"],
+    defaultArea: "comment",
+    classifySection: reviewSectionName,
+    subheadingMode: "heading",
+  });
+
+  if (ctx.cited) {
+    throw new Error("评阅人评审表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+  }
+
+  const cmtTyp = sections.comment.join("\n\n").trim();
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let rv-info = ${rvMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-review(",
+    `  has-comment: ${cmtTyp ? "true" : "false"},`,
+    `  comment: [\n${cmtTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    rvMeta,
+  };
+}
+
+export function buildDefenseTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const dfMeta = extractDefenseInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: ["qa", "members"],
+    defaultArea: "qa",
+    classifySection: defenseSectionName,
+    subheadingMode: "heading",
+  });
+
+  if (ctx.cited) {
+    throw new Error("答辩记录表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+  }
+
+  // Allow optional "# 答辩小组成员名单" section if YAML omitted committee-members
+  if (!dfMeta.info["committee-members"] && sections.members.length) {
+    const plainMembers = sections.members.join("、").replace(/\n+/g, "、").trim();
+    dfMeta.info["committee-members"] = plainMembers;
+    dfMeta.infoTyp = infoToTypst(dfMeta.info);
+  }
+
+  const qaTyp = sections.qa.join("\n\n").trim();
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let df-info = ${dfMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-defense(",
+    `  has-qa: ${qaTyp ? "true" : "false"},`,
+    `  qa: [\n${qaTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    dfMeta,
+  };
+}
+
+export function buildGradeTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const grMeta = extractGradeInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: ["opinion"],
+    defaultArea: "opinion",
+    classifySection: gradeSectionName,
+    subheadingMode: "heading",
+  });
+
+  if (ctx.cited) {
+    throw new Error("成绩考核表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+  }
+
+  const opTyp = sections.opinion.join("\n\n").trim();
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let gr-info = ${grMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-grade(",
+    `  has-opinion: ${opTyp ? "true" : "false"},`,
+    `  opinion: [\n${opTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    grMeta,
   };
 }
 
