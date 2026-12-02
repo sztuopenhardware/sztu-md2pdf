@@ -1,4 +1,4 @@
-import MarkdownIt from "../../vendor/markdown-it.esm.min.mjs";
+import MarkdownIt from "markdown-it";
 
 const MEASURE = /(?<![A-Za-z0-9_./:+-])([-+]?\d+(?:\.\d+)?)([ \t]*)(μm|µm|um|mm|cm|nm|ms|mV|MHz|kHz|Hz)(?![A-Za-z0-9_/^²³-]|\.[A-Za-z0-9])/g;
 const LABEL = /^(【(?:关键词|Key words|Keywords|摘要|Abstract)[：:]?】[：:]?)( *)(.+)$/i;
@@ -188,7 +188,7 @@ function examineTaskbook(source) {
 
   const { start, closed } = parseFrontmatterBounds(lines);
   if (!closed) {
-    issue("TB-CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+    issue("TB-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
     return [source, issues];
   }
 
@@ -212,22 +212,22 @@ function examineTaskbook(source) {
   ];
   const missingFields = metaChecks.filter(([keys]) => !keys.some((k) => yamlMeta[k])).map(([, lbl]) => lbl);
   if (missingFields.length) {
-    issue("TB-COVER", null, "封面元数据未填全（导出时将留空）：" + missingFields.join("、"));
+    issue("TB-COVER", null, "封面信息未填全（导出时将留空）：" + missingFields.join("、"));
   }
 
   const nature = ["topic-nature", "nature"].map((k) => yamlMeta[k]).find(Boolean) || "";
   if (!nature) {
-    issue("TB-TOPIC", null, "未填写 topic-nature（毕业设计 / 毕业论文），第四栏将保持未勾选。");
+    issue("TB-TOPIC", null, "未填写选题性质（topic-nature：毕业设计 / 毕业论文），第四栏将保持未勾选。");
   } else if (!["毕业设计", "毕业论文", "design", "thesis"].includes(nature)) {
-    issue("TB-TOPIC", null, `未能识别 topic-nature「${nature}」，请填「毕业设计」或「毕业论文」。`);
+    issue("TB-TOPIC", null, `未能识别选题性质「${nature}」，请填写「毕业设计」或「毕业论文」。`);
   }
 
   const tsrc = ["topic-source", "source"].map((k) => yamlMeta[k]).find(Boolean) || "";
   const validSources = ["国家级", "省部级", "其他", "科研项目其他", "实践项目", "教师自拟", "学生自拟", "师生共拟"];
   if (!tsrc) {
-    issue("TB-TOPIC", null, "未填写 topic-source（国家级 / 省部级 / 其他 / 实践项目 / 教师自拟 / 学生自拟 / 师生共拟）。");
+    issue("TB-TOPIC", null, "未填写选题来源（topic-source：国家级 / 省部级 / 其他 / 实践项目 / 教师自拟 / 学生自拟 / 师生共拟）。");
   } else if (!validSources.includes(tsrc)) {
-    issue("TB-TOPIC", null, `未能识别 topic-source「${tsrc}」，请核对可选来源名称。`);
+    issue("TB-TOPIC", null, `未能识别选题来源「${tsrc}」，请核对可选来源名称。`);
   }
 
   const { tokens, masks } = buildMasksAndTokens(lines, start);
@@ -239,7 +239,7 @@ function examineTaskbook(source) {
     if (!t.map) continue;
     const i = start + t.map[0];
     if (t.type === "html_block") {
-      issue("TB-CHECK", i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", null, "error");
+      issue("TB-CHECK", i + 1, "包含网页标签代码，导出时可能无法显示，请改用普通文本或常规文档写法。", null, "error");
       continue;
     }
     if (masks.has(i)) continue;
@@ -299,7 +299,7 @@ function examineProposal(source) {
 
   const { start, closed } = parseFrontmatterBounds(lines);
   if (!closed) {
-    issue("PR-CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+    issue("PR-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
     return [source, issues];
   }
 
@@ -321,7 +321,7 @@ function examineProposal(source) {
   ];
   const missingFields = metaChecks.filter(([keys]) => !keys.some((k) => yamlMeta[k])).map(([, lbl]) => lbl);
   if (missingFields.length) {
-    issue("PR-HEAD", null, "表头元数据未填全（导出时将留空）：" + missingFields.join("、"));
+    issue("PR-HEAD", null, "表头信息未填全（导出时将留空）：" + missingFields.join("、"));
   }
 
   const { tokens, masks } = buildMasksAndTokens(lines, start);
@@ -333,7 +333,7 @@ function examineProposal(source) {
     if (!t.map) continue;
     const i = start + t.map[0];
     if (t.type === "html_block") {
-      issue("PR-CHECK", i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", null, "error");
+      issue("PR-CHECK", i + 1, "包含网页标签代码，导出时可能无法显示，请改用普通文本或常规文档写法。", null, "error");
       continue;
     }
     if (masks.has(i)) continue;
@@ -394,6 +394,15 @@ const MIDTERM_VALID_OPTIONS = {
   "on-schedule": ["能", "否", "1", "2", "(1)", "(2)", "（1）", "（2）", "是"],
 };
 
+const MIDTERM_OPTION_LABELS = {
+  progress: "进展情况",
+  attitude: "认真程度",
+  literature: "文献能力",
+  quality: "中期质量",
+  "direction-changed": "方向更改",
+  "on-schedule": "按期完成",
+};
+
 function examineFormCommon(source, cfg) {
   const lines = splitLinesKeepEnds(source);
   const issues = [];
@@ -403,7 +412,7 @@ function examineFormCommon(source, cfg) {
 
   const { start, closed } = parseFrontmatterBounds(lines);
   if (!closed) {
-    issue(cfg.checkRule, 1, "YAML 元数据没有结束标记", null, "error");
+    issue(cfg.checkRule, 1, "文首信息栏缺少结束分隔线（---）", null, "error");
     return [source, issues];
   }
 
@@ -419,7 +428,7 @@ function examineFormCommon(source, cfg) {
     .filter(([keys]) => !keys.some((k) => yamlMeta[k]))
     .map(([, lbl]) => lbl);
   if (missingFields.length) {
-    issue(cfg.headRule, null, "表头元数据未填全（导出时将留空）：" + missingFields.join("、"));
+    issue(cfg.headRule, null, "表头信息未填全（导出时将留空）：" + missingFields.join("、"));
   }
 
   const { tokens, masks } = buildMasksAndTokens(lines, start);
@@ -431,7 +440,7 @@ function examineFormCommon(source, cfg) {
     if (!t.map) continue;
     const i = start + t.map[0];
     if (t.type === "html_block") {
-      issue(cfg.checkRule, i + 1, "含原生 HTML 块；为避免静默丢失，请改用语义 Markdown。", null, "error");
+      issue(cfg.checkRule, i + 1, "包含网页标签代码，导出时可能无法显示，请改用普通文本或常规文档写法。", null, "error");
       continue;
     }
     if (masks.has(i)) continue;
@@ -500,7 +509,7 @@ function examineGuidance(source) {
       const hasTable = tokens.some((t) => t.type === "table_open");
       const hasL2Heading = tokens.some((t) => t.type === "heading_open" && (t.tag === "h2" || t.tag === "h3"));
       if (!hasTable && !hasL2Heading) {
-        issue("GD-ROW", null, "未检测到指导记录（请使用 Markdown 表格「| 时间 | 讨论内容 | 指导教师签名 |」或「## 日期」分条写法）；导出时将保留 5 行空白表。");
+        issue("GD-ROW", null, "未检测到指导记录（请使用「| 时间 | 讨论内容 | 指导教师签名 |」表格或「## 日期」分条写法）；导出时将保留 5 行空白表。");
       }
     },
   });
@@ -533,7 +542,8 @@ function examineMidterm(source) {
       for (const [key, valid] of Object.entries(MIDTERM_VALID_OPTIONS)) {
         const val = yamlMeta[key];
         if (val && !valid.includes(val.replace(/\s+/g, ""))) {
-          issue("MT-TEACHER", null, `未能识别 ${key}「${val}」，请核对可选勾选值。`);
+          const optLabel = MIDTERM_OPTION_LABELS[key] || key;
+          issue("MT-TEACHER", null, `未能识别「${optLabel}」的填写值「${val}」，请核对可选项。`);
         }
       }
     },
@@ -630,7 +640,7 @@ export function examine(source, docType = "thesis") {
 
   const { start, closed } = parseFrontmatterBounds(lines);
   if (!closed) {
-    issue("CHECK", 1, "YAML 元数据没有结束标记", null, "error");
+    issue("CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
     return [source, issues];
   }
 
@@ -656,7 +666,7 @@ export function examine(source, docType = "thesis") {
       const n = parseInt(t.tag.slice(1), 10);
       const prevLevel = levels.length ? levels[levels.length - 1] : 0;
       if (n > 3 || n > prevLevel + 1) {
-        issue("HEAD", i + 1, "请确认标题层级（SZTU 模板最多支持三级标题）：" + title, null, "error");
+        issue("HEAD", i + 1, "请确认标题层级（论文模板最多支持三级标题）：" + title, null, "error");
       }
       levels.push(n);
       if (n === 1) {

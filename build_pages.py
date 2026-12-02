@@ -1,11 +1,9 @@
-"""Verify and stamp self-hosted static assets inside docs/ for GitHub Pages WASM deployment."""
-import hashlib, json, re, shutil, time, urllib.request
+"""Verify and stamp self-hosted static assets inside docs/ for GitHub Pages deployment."""
+import hashlib, json, shutil, time, urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 DOCS = BASE / "docs"
-THESIS_DIR = DOCS / "undergraduate-thesis"
-REPORT_DIR = DOCS / "project-report"
 
 VENDOR_DOWNLOADS = {
     "typst-main.bundle.js": "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst.ts@0.7.0/dist/esm/main.bundle.js",
@@ -22,10 +20,6 @@ FONT_DOWNLOADS = {
     "NewCMMath-Regular.otf": "https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/NewCMMath-Regular.otf",
     "NewCMMath-Bold.otf": "https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts/NewCMMath-Bold.otf",
 }
-
-LOCAL_IMPORT_RE = re.compile(
-    r'(["\']\./(?:checks|md2typst|preview|compiler)\.js)(?:\?v=[0-9a-f]+)?(["\'])'
-)
 
 MUTABLE_ASSETS = (
     "layout.typ",
@@ -72,70 +66,29 @@ def sha256_short(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:8]
 
 
-def _stamp_html_css(path: Path, css_ver: str):
-    if not path.is_file():
-        return
-    html = path.read_text(encoding="utf-8")
-    new_html = re.sub(
-        r'(href="(?:\.\./)?style\.css)(?:\?v=[0-9a-f]+)?(")',
-        rf"\g<1>?v={css_ver}\g<2>",
-        html,
-    )
-    if new_html != html:
-        path.write_text(new_html, encoding="utf-8")
-
-
 def stamp_docs_versions():
-    assets_dir = THESIS_DIR / "assets"
+    assets_dir = DOCS / "assets"
     asset_hashes = {
         rel: sha256_short((assets_dir / rel).read_bytes())
         for rel in MUTABLE_ASSETS
     }
-    css_ver = sha256_short((DOCS / "style.css").read_bytes())
 
-    src_dir = THESIS_DIR / "src"
-    js_files = sorted(src_dir.glob("*.js"))
-    js_hasher = hashlib.sha256()
-    raw_js = {}
-    for p in js_files:
-        txt = p.read_text(encoding="utf-8")
-        raw_js[p] = txt
-        canonical = LOCAL_IMPORT_RE.sub(r"\1\2", txt)
-        js_hasher.update(f"{p.name}\0".encode("utf-8"))
-        js_hasher.update(canonical.encode("utf-8"))
-    js_ver = js_hasher.hexdigest()[:8]
-
-    for p, txt in raw_js.items():
-        stamped = LOCAL_IMPORT_RE.sub(rf"\g<1>?v={js_ver}\g<2>", txt)
-        if stamped != txt:
-            p.write_text(stamped, encoding="utf-8")
-
-    _stamp_html_css(DOCS / "index.html", css_ver)
-    _stamp_html_css(REPORT_DIR / "index.html", css_ver)
-
-    thesis_index = THESIS_DIR / "index.html"
-    html = thesis_index.read_text(encoding="utf-8")
-    new_html = re.sub(
-        r'(href="\.\./style\.css)(?:\?v=[0-9a-f]+)?(")',
-        rf"\g<1>?v={css_ver}\g<2>",
-        html,
-    )
-    new_html = re.sub(
-        r'(src="src/app\.js)(?:\?v=[0-9a-f]+)?(")',
-        rf"\g<1>?v={js_ver}\g<2>",
-        new_html,
-    )
-    if new_html != html:
-        thesis_index.write_text(new_html, encoding="utf-8")
+    bundle_dir = DOCS / "bundle"
+    bundle_hasher = hashlib.sha256()
+    if bundle_dir.is_dir():
+        for p in sorted(bundle_dir.rglob("*")):
+            if p.is_file():
+                bundle_hasher.update(p.name.encode("utf-8"))
+                bundle_hasher.update(p.read_bytes())
+    bundle_ver = bundle_hasher.hexdigest()[:8]
 
     build_payload = json.dumps(
-        {"css": css_ver, "js": js_ver, "assets": asset_hashes},
+        {"bundle": bundle_ver, "assets": asset_hashes},
         sort_keys=True,
     ).encode("utf-8")
     manifest = {
         "build": sha256_short(build_payload),
-        "css": css_ver,
-        "js": js_ver,
+        "bundle": bundle_ver,
         "assets": asset_hashes,
     }
     manifest_text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
@@ -148,8 +101,8 @@ def main():
     DOCS.mkdir(parents=True, exist_ok=True)
     (DOCS / ".nojekyll").write_text("", encoding="utf-8")
 
-    # 1. Verify required templates, rules, banner, and examples in docs/undergraduate-thesis/assets/
-    assets_dir = THESIS_DIR / "assets"
+    # 1. Verify required templates, rules, banner, and examples in docs/assets/
+    assets_dir = DOCS / "assets"
     required_assets = list(MUTABLE_ASSETS) + ["school_title.pdf"]
     for rel in required_assets:
         p = assets_dir / rel

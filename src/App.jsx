@@ -1,0 +1,161 @@
+import React, { useEffect, useState } from "react";
+import styled from "styled-components";
+import TopNavRadio from "./components/TopNavRadio.jsx";
+import ThesisWorkbench from "./components/ThesisWorkbench.jsx";
+import ProjectReportView from "./components/ProjectReportView.jsx";
+import BackgroundPattern from "./components/BackgroundPattern.jsx";
+import ThemeSwitch from "./components/ThemeSwitch.jsx";
+import BrandCubeIcon from "./components/BrandCubeIcon.jsx";
+
+const NAV_ITEMS = [
+  { id: "thesis", label: "本科毕业论文" },
+  { id: "report", label: "项目报告" },
+];
+
+const THEME_STORAGE_KEY = "sztu-theme-mode";
+
+const App = () => {
+  const [activeModule, setActiveModule] = useState("thesis");
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === "dark";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, darkMode ? "dark" : "light");
+    } catch {}
+  }, [darkMode]);
+
+  return (
+    <>
+      <BackgroundPattern dark={darkMode} />
+      <AppLayer>
+        <StickyHeader>
+          <div className="header-inner">
+            <div className="brand">
+              <BrandCubeIcon dark={darkMode} />
+              <strong>论文工作台</strong>
+              <span className="en">深圳技术大学</span>
+            </div>
+
+            <div className="nav-center">
+              <TopNavRadio
+                items={NAV_ITEMS}
+                value={activeModule}
+                onChange={setActiveModule}
+                name="sztu-module-nav"
+                legend="文档工具切换"
+              />
+            </div>
+
+            <div className="header-right">
+              <ThemeSwitch checked={darkMode} onChange={setDarkMode} />
+            </div>
+          </div>
+        </StickyHeader>
+
+        <main>
+          <ThesisWorkbench hidden={activeModule !== "thesis"} darkMode={darkMode} />
+          {activeModule === "report" && (
+            <ProjectReportView onSwitchToThesis={() => setActiveModule("thesis")} />
+          )}
+        </main>
+      </AppLayer>
+    </>
+  );
+};
+
+const AppLayer = styled.div`
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+`;
+
+const StickyHeader = styled.header`
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--header-bg, rgba(255, 255, 255, 0.86));
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--header-border, #EBECF0);
+  transition: background 0.25s ease, border-color 0.25s ease;
+
+  .header-inner {
+    width: min(1530px, 95%);
+    margin: auto;
+    min-height: 68px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand strong {
+    font-size: 17px;
+    letter-spacing: 0.06em;
+    color: var(--ink-navy);
+    white-space: nowrap;
+  }
+
+  .en {
+    font: 600 12px/1.3 "Microsoft YaHei", "PingFang SC", sans-serif;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .nav-center {
+    display: flex;
+    justify-content: center;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  @media (max-width: 960px) {
+    .en {
+      display: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .header-inner {
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        "brand right"
+        "nav nav";
+      gap: 10px;
+      padding: 10px 0;
+    }
+
+    .brand {
+      grid-area: brand;
+    }
+
+    .header-right {
+      grid-area: right;
+    }
+
+    .nav-center {
+      grid-area: nav;
+    }
+  }
+`;
+
+export default App;

@@ -1,0 +1,309 @@
+export const DOC_CONFIG = {
+  taskbook: {
+    label: "毕业论文（设计）任务书",
+    defaultName: "02-202300102047-陈柏熹-任务书.md",
+    fallbackBase: "任务书",
+    rulesKey: "taskbook_rules",
+    checkTitle: "任务书格式检查",
+    rulesTitle: "深圳技术大学任务书模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）任务书",
+    desc: "选择「1 任务书」后，导入或编辑任务书文稿，即可直接导出符合学校规范的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）任务书模板 · 按官方模板排版",
+    placeholder: "---\ntitle: 基于...\nyear: 2027\n---\n\n# 基本内容与要求\n\n在此输入任务书正文，或拖入文稿文件。",
+  },
+  proposal: {
+    label: "毕业论文（设计）开题报告",
+    defaultName: "03-202300102047-陈柏熹-开题报告.md",
+    fallbackBase: "开题报告",
+    rulesKey: "proposal_rules",
+    checkTitle: "开题报告格式检查",
+    rulesTitle: "深圳技术大学开题报告模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）开题报告",
+    desc: "选择「2 开题报告」后，导入或编辑内容，即可一键导出签字栏独立成末页的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）开题报告模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: proposal\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\n---\n\n# 本选题的意义及国内外发展状况\n\n在此输入开题报告正文，或拖入文稿文件。",
+  },
+  guidance: {
+    label: "指导过程记录表",
+    defaultName: "04-202300102047-陈柏熹-指导过程记录表.md",
+    fallbackBase: "指导过程记录表",
+    rulesKey: "guidance_rules",
+    checkTitle: "指导过程记录表格式检查",
+    rulesTitle: "深圳技术大学指导过程记录表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）指导过程记录表",
+    desc: "支持表格或「## 日期」分条写法，自动补齐 5 行或跨页续排并重复表头，一键导出标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）指导过程记录表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: guidance\ntitle: 基于...\nauthor: 姓名\n---\n\n| 时间 | 讨论内容 | 指导教师签名 |\n|---|---|---|\n| 2027-01-10 | 讨论开题与方案设计。 | |",
+  },
+  midterm: {
+    label: "中期检查表",
+    defaultName: "05-202300102047-陈柏熹-中期检查表.md",
+    fallbackBase: "中期检查表",
+    rulesKey: "midterm_rules",
+    checkTitle: "中期检查表格式检查",
+    rulesTitle: "深圳技术大学中期检查表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）中期检查表",
+    desc: "选择「4 中期检查表」后，导入或编辑中期检查文稿，自动将教师勾选与签字栏独立排成末页并导出标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）中期检查表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: midterm\ntitle: 基于...\nauthor: 姓名\ndepartment: 学院\nmajor: 专业\nclass: 班级\nsupervisor: 导师\ncheck-date: \"2027年3月20日\"\n---\n\n# 目录和主要研究内容\n\n...",
+  },
+  thesis: {
+    label: "本科毕业论文",
+    defaultName: "示例论文.md",
+    fallbackBase: "论文",
+    rulesKey: "rules",
+    checkTitle: "格式检查",
+    rulesTitle: "深圳技术大学本科毕业论文模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文",
+    desc: "按深圳技术大学本科毕业论文规范一键排版，所见即所得，轻松导出标准 PDF。",
+    footer: "深圳技术大学本科毕业论文规范模板",
+    placeholder: "# 绪论\n\n在此输入正文，或拖入文稿文件。",
+  },
+  review: {
+    label: "评阅人评审表",
+    defaultName: "06-202300102047-陈柏熹-评阅人评审表.md",
+    fallbackBase: "评阅人评审表",
+    rulesKey: "review_rules",
+    checkTitle: "评阅人评审表格式检查",
+    rulesTitle: "深圳技术大学评阅人评审表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）评阅人评审表",
+    desc: "选择「6 评阅人评审表」后，导入或编辑评审表文稿，直接导出符合学校规范的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）评阅人评审表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: review\ndepartment: 学院\nmajor: 专业\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\n---\n\n# 评阅教师评语\n\n...",
+  },
+  defense: {
+    label: "答辩记录表",
+    defaultName: "07-202300102047-陈柏熹-答辩记录表.md",
+    fallbackBase: "答辩记录表",
+    rulesKey: "defense_rules",
+    checkTitle: "答辩记录表格式检查",
+    rulesTitle: "深圳技术大学答辩记录表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）答辩记录表",
+    desc: "选择「7 答辩记录表」后，导入或编辑答辩记录文稿，直接导出符合学校规范的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）答辩记录表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: defense\ndefense-time: \"2027年5月18日 14:30\"\ndefense-place: C4教学楼 302室\ntitle: 基于...\n---\n\n# 答辩问题及回答\n\n1. **问：**...",
+  },
+  grade: {
+    label: "成绩考核表",
+    defaultName: "08-202300102047-陈柏熹-成绩考核表.md",
+    fallbackBase: "成绩考核表",
+    rulesKey: "grade_rules",
+    checkTitle: "成绩考核表格式检查",
+    rulesTitle: "深圳技术大学成绩考核表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）成绩考核表",
+    desc: "选择「8 成绩考核表」后，导入或编辑成绩考核表文稿，直接导出符合学校规范的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）成绩考核表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: grade\ndepartment: 学院\nmajor: 专业\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\nfinal-score: \"91\"\n---\n\n# 答辩小组意见\n\n...",
+  },
+};
+
+export const DOC_ORDER = [
+  "taskbook",
+  "proposal",
+  "guidance",
+  "midterm",
+  "thesis",
+  "review",
+  "defense",
+  "grade",
+];
+
+export const DOC_OPTION_LABELS = {
+  taskbook: "1 任务书",
+  proposal: "2 开题报告",
+  guidance: "3 指导过程记录表",
+  midterm: "4 中期检查表",
+  thesis: "5 本科毕业论文",
+  review: "6 评阅人评审表",
+  defense: "7 答辩记录表",
+  grade: "8 成绩考核表",
+};
+
+export const DOC_TYPE_ALIASES = {
+  taskbook: "taskbook",
+  "任务书": "taskbook",
+  proposal: "proposal",
+  "开题报告": "proposal",
+  guidance: "guidance",
+  "指导过程记录表": "guidance",
+  "指导过程": "guidance",
+  "指导记录": "guidance",
+  midterm: "midterm",
+  "中期检查表": "midterm",
+  "中期检查": "midterm",
+  thesis: "thesis",
+  "论文": "thesis",
+  "本科毕业论文": "thesis",
+  review: "review",
+  "评阅人评审表": "review",
+  "评阅评审表": "review",
+  "评阅表": "review",
+  defense: "defense",
+  "答辩记录表": "defense",
+  "答辩记录": "defense",
+  grade: "grade",
+  "成绩考核表": "grade",
+  "成绩表": "grade",
+};
+
+export function detectExplicitDocType(txt) {
+  const m = txt.match(/^\ufeff?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/);
+  if (!m) return null;
+  const dm = m[1].match(/^(?:doc-type|doc_type|type)\s*:\s*(.+)$/im);
+  if (!dm) return null;
+  const v = dm[1].trim().replace(/^["']|["']$/g, "").toLowerCase();
+  return DOC_TYPE_ALIASES[v] || null;
+}
+
+export const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+
+export function getPaperCSS(dark = false) {
+  if (dark) {
+    return (
+      'body{color:#d4d8e8;background:#141518;margin:0;padding:25px clamp(18px,4vw,55px) 55px;font:16px/1.8 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;overflow-wrap:anywhere}' +
+      "h1,h2,h3,h4{color:#F3F5FF;line-height:1.35;margin:1.1em 0 .45em}h1{font-size:24px}h2{font-size:20px}h3{font-size:17px}" +
+      ".paper-title{color:#F3F5FF;font-weight:700;font-size:27px;margin:0 0 20px;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:14px}" +
+      ".tb-meta-card{background:#1d1f24;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;margin:0 0 20px;font-size:14px;line-height:1.65}" +
+      ".tb-meta-head{font-weight:700;color:#6E8FFB;margin-bottom:8px;font-size:15px}" +
+      ".tb-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.tb-meta-full{grid-column:1 / -1}" +
+      ".unlinked{color:#FFB273;background:rgba(255,165,92,.15);padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
+      "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid rgba(255,255,255,.1);padding:5px 12px}th{border-top:2px solid #6E8FFB;color:#F3F5FF}" +
+      "pre{background:#1d1f24;color:#ECEEF8;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#1d1f24;color:#ECEEF8;padding:1px 4px;border-radius:4px}" +
+      "figure{text-align:center;margin:1em 0}img,math{max-width:100%}figcaption,caption{color:#9AA0C2}" +
+      "blockquote{border-left:3px solid #6E8FFB;padding-left:14px;color:#9AA0C2}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
+    );
+  }
+  return (
+    'body{color:#333752;background:#fff;margin:0;padding:25px clamp(18px,4vw,55px) 55px;font:16px/1.8 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;overflow-wrap:anywhere}' +
+    "h1,h2,h3,h4{color:#00054B;line-height:1.35;margin:1.1em 0 .45em}h1{font-size:24px}h2{font-size:20px}h3{font-size:17px}" +
+    ".paper-title{color:#00054B;font-weight:700;font-size:27px;margin:0 0 20px;border-bottom:1px solid #E6E9F4;padding-bottom:14px}" +
+    ".tb-meta-card{background:#F8F9FC;border:1px solid #E6E9F4;border-radius:12px;padding:14px 16px;margin:0 0 20px;font-size:14px;line-height:1.65}" +
+    ".tb-meta-head{font-weight:700;color:#4A74FB;margin-bottom:8px;font-size:15px}" +
+    ".tb-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.tb-meta-full{grid-column:1 / -1}" +
+    ".unlinked{color:#C45A1A;background:#FFF5EB;padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
+    "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid #E6E9F4;padding:5px 12px}th{border-top:2px solid #4A74FB;color:#00054B}" +
+    "pre{background:#F5F6FA;color:#131523;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#F5F6FA;color:#131523;padding:1px 4px;border-radius:4px}" +
+    "figure{text-align:center;margin:1em 0}img,math{max-width:100%}figcaption,caption{color:#72759C}" +
+    "blockquote{border-left:3px solid #4A74FB;padding-left:14px;color:#565D64}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
+  );
+}
+
+export const paperCSS = getPaperCSS(false);
+
+function renderTaskbookCard(m) {
+  if (!m) return "";
+  const val = (v) => (v ? escapeHtml(v) : '<span class="muted">（未填）</span>');
+  const nature = m["topic-nature"] || "未勾选";
+  const source = m["topic-source"] || "未勾选";
+  return (
+    '<div class="tb-meta-card"><div class="tb-meta-head">任务书封面与选题信息预览</div><div class="tb-meta-grid">' +
+    `<div class="tb-meta-full"><strong>题目：</strong>${val(m["title-single"])}</div>` +
+    `<div><strong>届次：</strong>${val(m.year ? `${m.year} 届` : "")}</div>` +
+    `<div><strong>编号(学号)：</strong>${val(m["student-id"])}</div>` +
+    `<div><strong>学院：</strong>${val(m.department)}</div>` +
+    `<div><strong>专业：</strong>${val(m.major)}</div>` +
+    `<div><strong>班级：</strong>${val(m["class-name"])}</div>` +
+    `<div><strong>学号：</strong>${val(m["student-id"])}</div>` +
+    `<div><strong>学生姓名：</strong>${val(m.author)}</div>` +
+    `<div><strong>指导教师：</strong>${val(m.supervisor)}</div>` +
+    `<div><strong>选题性质：</strong>${escapeHtml(nature)}</div>` +
+    `<div><strong>选题来源：</strong>${escapeHtml(source)}${m["project-id"] ? `（编号 ${escapeHtml(m["project-id"])}）` : ""}</div>` +
+    "</div></div>"
+  );
+}
+
+function renderProposalCard(m) {
+  if (!m) return "";
+  const val = (v) => (v ? escapeHtml(v) : '<span class="muted">（未填）</span>');
+  return (
+    '<div class="tb-meta-card"><div class="tb-meta-head">开题报告表头信息预览</div><div class="tb-meta-grid">' +
+    `<div class="tb-meta-full"><strong>题目：</strong>${val(m["title-single"])}</div>` +
+    `<div><strong>学生姓名：</strong>${val(m.author)}</div>` +
+    `<div><strong>学号：</strong>${val(m["student-id"])}</div>` +
+    `<div><strong>专业：</strong>${val(m.major)}</div>` +
+    `<div><strong>学院：</strong>${val(m.department)}</div>` +
+    `<div class="tb-meta-full"><strong>指导教师：</strong>${val(m.supervisor)}</div>` +
+    "</div></div>"
+  );
+}
+
+function renderFormCard(type, m) {
+  if (!m) return "";
+  const val = (v) => (v ? escapeHtml(v) : '<span class="muted">（未填）</span>');
+  const full = (lbl, v) => `<div class="tb-meta-full"><strong>${lbl}：</strong>${val(v)}</div>`;
+  const cell = (lbl, v) => `<div><strong>${lbl}：</strong>${val(v)}</div>`;
+  const wrap = (title, items) =>
+    `<div class="tb-meta-card"><div class="tb-meta-head">${title}</div><div class="tb-meta-grid">${items.join("")}</div></div>`;
+
+  if (type === "guidance") {
+    return wrap("指导过程记录表表头预览", [full("题目", m["title-single"]), full("学生姓名", m.author)]);
+  }
+  if (type === "midterm") {
+    const chk = (v) => (v ? escapeHtml(v) : "未勾选");
+    return wrap("中期检查表与教师勾选预览", [
+      full("论文题目", m["title-single"]),
+      cell("学生姓名", m.author),
+      cell("学院", m.department),
+      cell("专业", m.major),
+      cell("班级", m["class-name"]),
+      cell("指导教师", m.supervisor),
+      cell("中期检查时间", m["check-date"]),
+      cell("进展情况", chk(m.progress)),
+      cell("认真程度", chk(m.attitude)),
+      cell("文献能力", chk(m.literature)),
+      cell("中期质量", chk(m.quality)),
+      cell("方向更改", chk(m["direction-changed"])),
+      cell("按期完成", chk(m["on-schedule"])),
+    ]);
+  }
+  if (type === "review") {
+    return wrap("评阅人评审表表头预览", [
+      cell("学院", m.department),
+      cell("专业", m.major),
+      full("论文（设计）题目", m["title-single"]),
+      cell("姓名", m.author),
+      cell("学号", m["student-id"]),
+      cell("评阅教师", m.reviewer),
+      cell("职称", m["reviewer-title"]),
+      full("建议成绩", m["suggested-score"]),
+    ]);
+  }
+  if (type === "defense") {
+    const sup = [m.supervisor, m["supervisor-title"]].filter(Boolean).join(" / ");
+    return wrap("答辩记录表表头预览", [
+      cell("答辩时间", m["defense-time"]),
+      cell("地点", m["defense-place"]),
+      full("题目", m["title-single"]),
+      cell("指导教师", sup),
+      cell("学生姓名", m.author),
+      cell("专业", m.major),
+      cell("学号", m["student-id"]),
+      full("答辩小组成员", m["committee-members"]),
+    ]);
+  }
+  if (type === "grade") {
+    return wrap("成绩考核表表头预览", [
+      cell("学院", m.department),
+      cell("专业", m.major),
+      full("论文（设计）题目", m["title-single"]),
+      cell("姓名", m.author),
+      cell("学号", m["student-id"]),
+      full("毕业论文（设计）成绩", m["final-score"]),
+    ]);
+  }
+  return "";
+}
+
+export function renderPreviewHeaderHtml(docType, r) {
+  if (docType === "taskbook") return renderTaskbookCard(r.taskbookMeta);
+  if (docType === "proposal") return renderProposalCard(r.proposalMeta);
+  if (r.formMeta) return renderFormCard(docType, r.formMeta);
+  return r.title ? `<div class="paper-title">${escapeHtml(r.title)}</div>` : "";
+}

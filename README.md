@@ -1,17 +1,14 @@
-# 论文工作台 · 深圳技术大学 Markdown → PDF 工具集（纯前端 WASM 版）
+# 论文工作台 · 深圳技术大学 Markdown → PDF 工具集（React + Vite）
 
-在线门户：**https://sztuopenhardware.github.io/sztu-md2pdf/**
+在线访问：**https://sztuopenhardware.github.io/sztu-md2pdf/**
 
-- **本科毕业论文与过程表格（已上线）**：https://sztuopenhardware.github.io/sztu-md2pdf/undergraduate-thesis/
-- **项目报告（即将上线）**：https://sztuopenhardware.github.io/sztu-md2pdf/project-report/
-
-纯静态浏览器 WebAssembly 排版工作台，无需安装 TeX Live / XeLaTeX / Word / Python / Pandoc，打开网页即可本地完成 Markdown 格式检查、实时数学公式预览与 1:1 对齐深圳技术大学官方模板的标准 A4 PDF 生成。**全程零服务端、零外部 CDN 请求、文稿与附件不离开本机浏览器。**
+基于 React + `styled-components` + Vite 构建的浏览器本地排版单页应用（SPA），无需安装 TeX Live / XeLaTeX / Word / Python / Pandoc，打开网页即可通过顶部导航在「本科毕业论文」与「项目报告」之间原地无刷新切换，在本地完成格式检查、实时数学公式预览与 1:1 对齐深圳技术大学官方模板的标准 A4 PDF 导出。**全程无服务器上传，文稿与附件始终保留在本机浏览器。**
 
 ---
 
-## 本科毕业论文与过程表格（`/undergraduate-thesis/`）支持 8 类文档
+## 本科毕业论文与过程表格（支持 8 类文档）
 
-在子工具页面顶部「文档类型」下拉框可直接切换，或上传顶部带有 `doc-type` YAML 声明的 `.md` 文件自动识别切换：
+在「本科毕业论文」工作台顶部「文档类型」下拉框可直接切换，或上传顶部带有 `doc-type` 声明的 `.md` 文件自动识别切换：
 
 | 序号 | 下拉框名称 | `doc-type` 值 / 别名 | 核心排版特性与 Markdown 约定 |
 |---|---|---|---|
@@ -24,14 +21,23 @@
 | 7 | `7 答辩记录表` | `defense` / `答辩记录表` | 时间/地点栏、7 列交叉表头、答辩问答记录区、成员名单及表外「记录员 / 组长 / 年月日」落款行，支持问答数学公式 |
 | 8 | `8 成绩考核表` | `grade` / `成绩考核表` | 学院/专业栏、答辩小组成员签名栏、答辩小组意见大框（含组长签名与年月日）及末行成绩栏（带小数点时自动给出取整提示） |
 
-> 所有表格中的**教师评语、成绩、中期勾选、签名与日期字段均支持留空**：在 YAML / 正文中填写则自动排版填入，留空则严格保留官方空白书写格、未勾选框或空白年月日位供打印手签。每类文档均内置可直接修改试用的完整示范 `.md`（点「载入示例」即可查看完整字段写法）。
+> 所有表格中的**教师评语、成绩、中期勾选、签名与日期字段均支持留空**：填写则自动排版填入，留空则严格保留官方空白书写格、未勾选框或空白年月日位供打印手签。每类文档均内置可直接修改试用的完整示范文稿（点「载入示例」即可查看）。
 
 ---
 
-## 字体模式说明
+## 本地开发与构建
 
-1. **阅读稿 · 开源字体（默认，开箱即用）**：内置 `NotoSerifSC.ttf`、`DejaVuSansMono.ttf` 与 `NewCMMath` 数学字体，任何操作系统打开网页即可直接导出 PDF。
-2. **学校模板字体（SZTU）**：使用 Chrome / Edge 的 **「授权读取本机字体」**（Local Font Access API）或点击 **「导入字体文件」** 加载本机 `Times New Roman`、`Arial`、`Courier New`、`SimSun`、`SimHei`、`KaiTi`、`FangSong`（以及可选 `STZhongsong` / `STXingkai` / `FZXiaoBiaoSong-B05S`）后即可按学校原生字体导出。
+```powershell
+# 1. 安装前端依赖（仅需 Node.js >= 18）
+npm install
+
+# 2. 启动本地实时热更新预览（默认 http://127.0.0.1:5173/）
+npm run dev
+
+# 3. 构建生产静态产物到 docs/ 并刷新版本清单
+npm run build
+python build_pages.py
+```
 
 ---
 
@@ -39,38 +45,10 @@
 
 | 路径 | 说明 |
 |---|---|
-| `docs/index.html`、`docs/style.css` | 门户导航首页与全站共享样式 |
-| `docs/undergraduate-thesis/` | 本科毕业论文与过程表格纯前端工作台（`index.html`、`src/`、`assets/`） |
-| `docs/project-report/` | 项目报告排版工作台子目录（即将上线占位页） |
-| `docs/fonts/` | 全站共享开源字体及 OFL 许可证 |
-| `docs/vendor/` | 全站共享自托管固定版本浏览器运行库（`@myriaddreamin/typst.ts` 0.7.0 WASM、`markdown-it`、`KaTeX`、`tex2typst`、`pdf-lib`） |
-| `build_pages.py` | 静态资源校验、第三方 vendor 补齐及 `version.json` / `?v=` 缓存版本号刷新脚本 |
+| `index.html`、`vite.config.js`、`package.json` | Vite + React 工程入口与生产构建配置（输出至 `docs/`） |
+| `src/App.jsx`、`src/styles/GlobalStyle.js` | 单页应用外壳、Apple 风格顶部胶囊切换栏（`TopNavRadio`）与全局主题样式 |
+| `src/components/` | `TopNavRadio.jsx`（顶部导航）、`ExportButton.jsx`（导出旋转加载按钮）、`ThesisWorkbench.jsx`（8 类文档工作台）、`ProjectReportView.jsx`（项目报告模块） |
+| `src/lib/` | `docConfig.js`、`checks.js`、`md2typst.js`、`preview.js`、`compiler.js` |
+| `docs/` | GitHub Pages 发布目录，含构建产物 `index.html` / `bundle/` 及自托管 `assets/`、`fonts/`、`vendor/` |
+| `build_pages.py` | 校验 `docs/assets/`、`docs/fonts/`、`docs/vendor/` 完整性并生成 `docs/assets/version.json` |
 | `.github/workflows/pages.yml` | GitHub Pages 手动触发部署备份工作流（仓库默认由 `main` 分支 `/docs` 目录发布） |
-
----
-
-## 本地预览与开发
-
-1. **本地启动静态预览**（需 Python 3 或任意静态 HTTP 服务器；直接双击 `index.html` 受 `file://` 模块与 WASM 限制无法运行）：
-
-   ```powershell
-   python -m http.server -d docs 8080
-   ```
-
-   随后浏览器访问 `http://127.0.0.1:8080/`（或直接访问子目录 `http://127.0.0.1:8080/undergraduate-thesis/`、`http://127.0.0.1:8080/project-report/`）。
-
-2. **修改模板、示例或前端 JS/CSS 后刷新缓存哈希**：
-
-   ```powershell
-   python build_pages.py
-   ```
-
-   脚本会自动校验 `docs/undergraduate-thesis/assets/` 与 `docs/fonts/` 完整性，更新 `docs/undergraduate-thesis/assets/version.json` 以及全站 HTML/JS 中的 `?v=` 缓存指纹。
-
----
-
-## 第三方组件与致谢
-
-- 深圳技术大学本科毕业论文格式规范与封面校名横幅 `school_title.pdf` 源自 [`SZTU-ACM/SZTU-Thesis-Latex-Template`](https://github.com/SZTU-ACM/SZTU-Thesis-Latex-Template)（GPL-3.0 许可证），本工具将其完整复刻为零依赖纯 Typst 模板。
-- Typst WASM 排版引擎由 [`@myriaddreamin/typst.ts`](https://github.com/Myriad-Dreamin/typst.ts)（v0.7.0）提供，配合 [`markdown-it`](https://github.com/markdown-it/markdown-it)、[`KaTeX`](https://github.com/KaTeX/KaTeX)、[`tex2typst`](https://github.com/qwinsi/tex2typst) 与 [`pdf-lib`](https://github.com/Hopding/pdf-lib) 在浏览器本地自托管运行。
-- 开源中文字体源自 [Google Fonts / Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)（许可证见 `docs/fonts/OFL.txt`），等宽与数学字体源自 `typst-assets`。未分发任何微软或华文商业字体。

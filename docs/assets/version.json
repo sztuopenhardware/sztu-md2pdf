@@ -1,7 +1,6 @@
 {
-  "build": "e050ad32",
-  "css": "bf1ead6a",
-  "js": "9ef730a0",
+  "build": "d5f969c2",
+  "bundle": "c134b012",
   "assets": {
     "layout.typ": "a564e0a9",
     "taskbook_layout.typ": "45412198",
@@ -11,7 +10,7 @@
     "review_layout.typ": "2b67d355",
     "defense_layout.typ": "c9259f1e",
     "grade_layout.typ": "459a3eeb",
-    "rules.json": "0bba7279",
+    "rules.json": "adda420d",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "131935d9",
     "examples/proposal.md": "d49e9b7f",

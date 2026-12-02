@@ -1,71 +1,17 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none';">
-  <title>SZTU Markdown → PDF 排版工作台 · sztu-md2pdf</title>
+  <title>论文工作台 · 深圳技术大学</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=bf1ead6a">
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css">
+  <script defer src="./vendor/tex2typst.min.js"></script>
+  <script defer src="./vendor/katex/katex.min.js"></script>
+  <script type="module" crossorigin src="./bundle/index-C_pzYsKH.js"></script>
 </head>
 <body>
-  <header class="mast">
-    <div class="wrap brand">
-      <span class="mark" aria-hidden="true">文</span>
-      <strong>论文工作台</strong>
-      <span class="en">SZTU MD2PDF</span>
-      <span class="local">浏览器 WASM · 离线零上传</span>
-    </div>
-  </header>
-  <main class="wrap">
-    <section class="intro">
-      <div>
-        <div class="kicker">SZTU　/　深圳技术大学文档规范排版工具集</div>
-        <h1>Markdown → 标准 PDF</h1>
-        <p>基于纯浏览器 Typst WebAssembly 引擎构建，无需安装 LaTeX 或 Word，选择下方对应子工具即可本地完成格式检查与标准 A4 PDF 生成。</p>
-      </div>
-    </section>
-
-    <section class="portal-grid" aria-label="文档子工具列表">
-      <article class="portal-card">
-        <div class="portal-head">
-          <h2>本科毕业论文与过程表格</h2>
-          <span class="tag-live">已上线</span>
-        </div>
-        <span class="portal-slug">/undergraduate-thesis/</span>
-        <p>1:1 复刻深圳技术大学本科毕业论文（设计）全流程 8 类官方模板，支持左侧编辑/上传 `.md`、右侧实时数学预览与本地 PDF 导出。</p>
-        <ul class="portal-list">
-          <li><strong>1 任务书</strong>、<strong>2 开题报告</strong>、<strong>3 指导过程记录表</strong>、<strong>4 中期检查表</strong></li>
-          <li><strong>5 本科毕业论文</strong>、<strong>6 评阅人评审表</strong>、<strong>7 答辩记录表</strong>、<strong>8 成绩考核表</strong></li>
-          <li>内置开源字体开箱即用，并支持加载本机学校字体（SimSun / SimHei / KaiTi 等）</li>
-        </ul>
-        <div class="portal-actions">
-          <a class="button primary" href="./undergraduate-thesis/">进入本科毕业论文工作台 →</a>
-        </div>
-      </article>
-
-      <article class="portal-card">
-        <div class="portal-head">
-          <h2>项目报告</h2>
-          <span class="tag-soon">即将上线</span>
-        </div>
-        <span class="portal-slug">/project-report/</span>
-        <p>面向深圳技术大学课程实验、综合实训与科研项目报告的纯前端 Markdown 转标准 PDF 工作台，将与本科毕业论文共享浏览器本地 WASM 引擎与字体资源。</p>
-        <ul class="portal-list">
-          <li>规范封面、目录、正文层级与图表公式自动编号</li>
-          <li>沿用零上传浏览器本地检查与 Typst 排版架构</li>
-          <li>模板规范接入后即可直接上传 `.md` 导出标准 PDF</li>
-        </ul>
-        <div class="portal-actions">
-          <a class="button secondary" href="./project-report/">查看子模块说明 →</a>
-        </div>
-      </article>
-    </section>
-
-    <footer>
-      <span>SZTU Markdown → PDF 排版工作台 · 纯前端 WASM（sztu-md2pdf）</span>
-      <span>全部解析与排版均在当前浏览器本地运行，不上传任何文稿。</span>
-    </footer>
-  </main>
+  <div id="root"></div>
 </body>
 </html>

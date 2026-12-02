@@ -1,0 +1,1533 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import styled from "styled-components";
+import { examine, unifiedDiff } from "../lib/checks.js";
+import { renderPreview } from "../lib/preview.js";
+import { uriKey } from "../lib/md2typst.js";
+import {
+  buildPdf,
+  loadLocalSystemFonts,
+  loadManualFontFiles,
+  loadRulesAndExample,
+  supportsLocalFontsApi,
+} from "../lib/compiler.js";
+import {
+  DOC_CONFIG,
+  DOC_OPTION_LABELS,
+  DOC_ORDER,
+  detectExplicitDocType,
+  getPaperCSS,
+  renderPreviewHeaderHtml,
+} from "../lib/docConfig.js";
+import ExportButton from "./ExportButton.jsx";
+import ImportMdButton from "./ImportMdButton.jsx";
+import TransferButton from "./TransferButton.jsx";
+import DocTypeSelect from "./DocTypeSelect.jsx";
+import CodeEditorPane from "./CodeEditorPane.jsx";
+import ConfirmCardModal from "./ConfirmCardModal.jsx";
+import PillActionButton from "./PillActionButton.jsx";
+
+const MAX_MD = 1024 * 1024;
+const MAX_ATTACHMENTS = 99;
+const STORAGE_KEY = "thesis-desk-sztu-pages-v3";
+const PREV_STORAGE_KEY = "thesis-desk-sztu-pages-v2";
+const LEGACY_STORAGE_KEY = "thesis-desk-sztu-pages-v1";
+
+const RULE_LABELS = {
+  COVER: "封面",
+  DECL: "诚信声明",
+  TOC: "目录",
+  KZH: "中文关键词",
+  KEN: "英文关键词",
+  ABSLABEL: "摘要标签",
+  ABS: "摘要",
+  HEAD: "标题层级",
+  HSTYLE: "标题样式",
+  FIG: "插图",
+  TAB: "表格",
+  EQ: "公式",
+  UNIT: "计量单位",
+  BODY: "正文",
+  LIST: "列表",
+  CITE: "引文",
+  REF: "参考文献",
+  ACK: "致谢",
+  APPX: "附录",
+  PAGE: "页面版式",
+  CHECK: "结构检查",
+  "TB-COVER": "封面信息",
+  "TB-NOTICE": "须知页",
+  "TB-CONTENT": "基本内容与要求",
+  "TB-SCHED": "进度安排",
+  "TB-REF": "参考文献",
+  "TB-TOPIC": "选题信息",
+  "TB-SIGN": "独立签字页",
+  "TB-PAGE": "页面版式",
+  "TB-CHECK": "结构检查",
+  "PR-HEAD": "表头信息",
+  "PR-BODY": "正文栏目",
+  "PR-REF": "参考文献",
+  "PR-CITE": "引文跳转",
+  "PR-SIGN": "独立签字页",
+  "PR-PAGE": "页面版式",
+  "PR-CHECK": "结构检查",
+  "GD-HEAD": "表头信息",
+  "GD-ROW": "指导记录",
+  "GD-PAGE": "页面版式",
+  "GD-CHECK": "结构检查",
+  "MT-HEAD": "表头信息",
+  "MT-BODY": "正文栏目",
+  "MT-TEACHER": "教师勾选与签字",
+  "MT-CHECK": "结构检查",
+  "RV-HEAD": "表头信息",
+  "RV-BODY": "评语与成绩",
+  "RV-CHECK": "结构检查",
+  "DF-HEAD": "表头信息",
+  "DF-QA": "答辩问答与落款",
+  "DF-CHECK": "结构检查",
+  "GR-HEAD": "表头信息",
+  "GR-OPINION": "小组意见与成绩",
+  "GR-CHECK": "结构检查",
+};
+
+function formatFileSize(bytes) {
+  if (!bytes || bytes < 1024) return "小于 1 KB";
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function createInitialDrafts() {
+  return Object.fromEntries(
+    DOC_ORDER.map((k) => [k, { name: DOC_CONFIG[k].defaultName, source: "", dirty: false }])
+  );
+}
+
+function readDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const rd = new FileReader();
+    rd.onload = () => resolve(String(rd.result));
+    rd.onerror = () => reject(new Error("附件读取失败"));
+    rd.readAsDataURL(file);
+  });
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
+  const [initData, setInitData] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [docType, setDocType] = useState("thesis");
+  const [source, setSource] = useState("");
+  const [currentName, setCurrentName] = useState(DOC_CONFIG.thesis.defaultName);
+  const [dirty, setDirty] = useState(false);
+  const [draftNote, setDraftNote] = useState("");
+  const [mode, setMode] = useState("reading");
+  const [filesMap, setFilesMap] = useState(() => new Map());
+  const [status, setStatus] = useState({ text: "正在加载编辑器…", error: false });
+  const [previewState, setPreviewState] = useState("等待载入");
+  const [previewDoc, setPreviewDoc] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [resultState, setResultState] = useState(null);
+  const [lastUndo, setLastUndo] = useState(null);
+  const [modalState, setModalState] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
+  const [assetErr, setAssetErr] = useState("");
+
+  const [schoolFontState, setSchoolFontState] = useState({
+    buffers: [],
+    label: "",
+    hasZhongsong: false,
+    hasCalibri: false,
+    hasXingkai: false,
+    hasFzxbs: false,
+  });
+
+  const draftsRef = useRef(createInitialDrafts());
+  const revRef = useRef(0);
+  const liveSeqRef = useRef(0);
+  const previewTimerRef = useRef(null);
+  const pdfUrlRef = useRef("");
+  const darkModeRef = useRef(darkMode);
+  const sourceRef = useRef(source);
+  const docTypeRef = useRef(docType);
+  const filesMapRef = useRef(filesMap);
+  const confirmResolverRef = useRef(null);
+  darkModeRef.current = darkMode;
+  sourceRef.current = source;
+  docTypeRef.current = docType;
+  filesMapRef.current = filesMap;
+
+  const textareaRef = useRef(null);
+  const iframeRef = useRef(null);
+  const scrollYRef = useRef(0);
+  const mdInputRef = useRef(null);
+  const assetInputRef = useRef(null);
+  const fontInputRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  const cfg = DOC_CONFIG[docType] || DOC_CONFIG.thesis;
+
+  const katexCssUrl = useMemo(
+    () => new URL("./vendor/katex/katex.min.css", window.location.href).href,
+    []
+  );
+
+  const forgetResult = useCallback(() => {
+    if (pdfUrlRef.current) {
+      URL.revokeObjectURL(pdfUrlRef.current);
+      pdfUrlRef.current = "";
+    }
+    setResultState(null);
+  }, []);
+
+  const persistDrafts = useCallback((nextDocType, nextName, nextSource, nextDirty, hasFiles) => {
+    draftsRef.current[nextDocType] = {
+      name: nextName,
+      source: nextSource,
+      dirty: nextDirty,
+    };
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          docType: nextDocType,
+          drafts: draftsRef.current,
+          hadFiles: hasFiles,
+        })
+      );
+    } catch {}
+  }, []);
+
+  const updateLivePreview = useCallback(
+    (seq, textToRender, activeType, activeFiles, isDark = darkModeRef.current) => {
+      try {
+        const r = renderPreview(textToRender, activeType);
+        if (seq !== liveSeqRef.current) return;
+        const body = r.html.replace(/<img\b[^>]*\bsrc="cid:paperasset-(\d+)"[^>]*>/g, (_, idx) => {
+          const ref = r.images[Number(idx)];
+          const item = activeFiles.get(uriKey(ref));
+          return item && item.dataUrl
+            ? `<img alt="${ref.replace(/"/g, "&quot;")}" src="${item.dataUrl}">`
+            : `<span class="unlinked">待添加图片：${ref.replace(/[<>&]/g, "")}</span>`;
+        });
+        const headHtml = renderPreviewHeaderHtml(activeType, r);
+        scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
+        const htmlDoc =
+          '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; img-src data:; base-uri \'none\'; form-action \'none\'">' +
+          `<link rel="stylesheet" href="${katexCssUrl}"><style>${getPaperCSS(isDark)}</style></head><body>` +
+          headHtml +
+          (body || "<p>输入正文内容，实时预览会在这里显示。</p>") +
+          "</body></html>";
+        setPreviewDoc(htmlDoc);
+        setPreviewState("已同步");
+      } catch (e) {
+        if (seq === liveSeqRef.current) {
+          setPreviewState("预览未更新");
+          setStatus({ text: e.message, error: true });
+        }
+      }
+    },
+    [katexCssUrl]
+  );
+
+  useEffect(() => {
+    if (!ready) return;
+    const seq = ++liveSeqRef.current;
+    updateLivePreview(seq, sourceRef.current, docTypeRef.current, filesMapRef.current, darkMode);
+  }, [darkMode, ready, updateLivePreview]);
+
+  const scheduleChange = useCallback(
+    (nextSource, nextType, nextName, nextDirty, nextFiles, { markEdit = true, customDraftNote } = {}) => {
+      revRef.current += 1;
+      if (markEdit) {
+        setLastUndo(null);
+      }
+      forgetResult();
+      setDraftNote(customDraftNote !== undefined ? customDraftNote : nextDirty ? "· 已编辑" : "");
+      setPreviewState("更新中");
+      clearTimeout(previewTimerRef.current);
+      const seq = ++liveSeqRef.current;
+      previewTimerRef.current = setTimeout(() => {
+        updateLivePreview(seq, nextSource, nextType, nextFiles);
+      }, 180);
+      persistDrafts(nextType, nextName, nextSource, nextDirty, nextFiles.size > 0);
+    },
+    [forgetResult, persistDrafts, updateLivePreview]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await loadRulesAndExample();
+        if (cancelled) return;
+        setInitData(data);
+        for (const k of DOC_ORDER) {
+          draftsRef.current[k].source = data.examples?.[k] ?? (k === "thesis" ? data.example : "");
+        }
+        let saved = null;
+        let prevV2 = null;
+        let legacy = null;
+        try {
+          saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+        } catch {}
+        if (!saved) {
+          try {
+            prevV2 = JSON.parse(sessionStorage.getItem(PREV_STORAGE_KEY));
+          } catch {}
+        }
+        if (!saved && !prevV2) {
+          try {
+            legacy = JSON.parse(sessionStorage.getItem(LEGACY_STORAGE_KEY));
+          } catch {}
+        }
+        const restored = saved || prevV2;
+        let initialType = "thesis";
+        if (restored?.drafts) {
+          initialType = DOC_ORDER.includes(restored.docType) ? restored.docType : "thesis";
+          for (const k of DOC_ORDER) {
+            if (restored.drafts[k] && typeof restored.drafts[k].source === "string") {
+              draftsRef.current[k] = {
+                name: restored.drafts[k].name || DOC_CONFIG[k].defaultName,
+                source: restored.drafts[k].source,
+                dirty: Boolean(restored.drafts[k].dirty),
+              };
+            }
+          }
+        } else if (legacy && typeof legacy.source === "string") {
+          draftsRef.current.thesis = {
+            name: legacy.name || DOC_CONFIG.thesis.defaultName,
+            source: legacy.source,
+            dirty: Boolean(legacy.dirty),
+          };
+        }
+        const cur = draftsRef.current[initialType];
+        setDocType(initialType);
+        setSource(cur.source);
+        setCurrentName(cur.name);
+        setDirty(cur.dirty);
+        setReady(true);
+        scheduleChange(cur.source, initialType, cur.name, cur.dirty, new Map(), { markEdit: false });
+        setStatus({
+          text:
+            restored?.hadFiles || legacy?.hadFiles
+              ? "已恢复本页面的文字草稿，请重新添加图片或文献附件。"
+              : "就绪。可切换文档类型，导入文稿或直接修改示例。",
+          error: false,
+        });
+      } catch (e) {
+        if (!cancelled) {
+          setStatus({ text: "初始化失败：" + e.message, error: true });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(previewTimerRef.current);
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+    };
+  }, [scheduleChange]);
+
+  useEffect(() => {
+    const dlg = dialogRef.current;
+    if (!dlg) return;
+    if (modalState) {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [modalState]);
+
+  const filenameBase = useCallback(
+    (nameVal = currentName, typeVal = docType) =>
+      nameVal.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]/g, "_") ||
+      DOC_CONFIG[typeVal]?.fallbackBase ||
+      "论文",
+    [currentName, docType]
+  );
+
+  const fontNote = useMemo(() => {
+    if (mode === "reading") {
+      return "当前使用内置通用字体，方便快速查看；正式提交请切换为学校规定字体。";
+    }
+    return schoolFontState.buffers.length
+      ? `已载入电脑字体（${schoolFontState.label}），提交前请再次核对版式。`
+      : "请点击「读取电脑字体」或「导入字体文件」（如宋体、黑体、楷体等）。";
+  }, [mode, schoolFontState]);
+
+  const requestConfirm = useCallback((opts) => {
+    if (confirmResolverRef.current) {
+      confirmResolverRef.current(false);
+      confirmResolverRef.current = null;
+    }
+    return new Promise((resolve) => {
+      confirmResolverRef.current = resolve;
+      setConfirmState(opts);
+    });
+  }, []);
+
+  const settleConfirm = useCallback((accepted) => {
+    const resolve = confirmResolverRef.current;
+    confirmResolverRef.current = null;
+    setConfirmState(null);
+    if (resolve) resolve(accepted);
+  }, []);
+
+  const confirmDiscard = useCallback(async () => {
+    if (!dirty) return true;
+    return requestConfirm({
+      title: "替换当前编辑内容？",
+      description: "当前文稿有未保存的修改，继续操作将覆盖编辑区内容。",
+      confirmText: "确认替换",
+      cancelText: "取消",
+      showSaveLink: true,
+    });
+  }, [dirty, requestConfirm]);
+
+  const handleSourceChange = (e) => {
+    const next = e.target.value;
+    setSource(next);
+    setDirty(true);
+    scheduleChange(next, docType, currentName, true, filesMap, { markEdit: true });
+  };
+
+  const handleSaveMd = useCallback(() => {
+    triggerDownload(new Blob([source], { type: "text/markdown;charset=utf-8" }), `${filenameBase()}.md`);
+    setDirty(false);
+    setDraftNote("· 已下载");
+    persistDrafts(docType, currentName, source, false, filesMap.size > 0);
+    setStatus({ text: "文稿已保存。", error: false });
+  }, [currentName, docType, filenameBase, filesMap.size, persistDrafts, source]);
+
+  const handleDocTypeChange = (e) => {
+    const nextType = e.target.value;
+    if (nextType === docType) return;
+    persistDrafts(docType, currentName, source, dirty, filesMap.size > 0);
+    const nextDraft = draftsRef.current[nextType];
+    const nextName = nextDraft.name || DOC_CONFIG[nextType].defaultName;
+    const nextSource = nextDraft.source || initData?.examples?.[nextType] || "";
+    const nextDirty = Boolean(nextDraft.dirty);
+    setDocType(nextType);
+    setCurrentName(nextName);
+    setSource(nextSource);
+    setDirty(nextDirty);
+    scheduleChange(nextSource, nextType, nextName, nextDirty, filesMap, { markEdit: false });
+    const label = DOC_CONFIG[nextType]?.label || nextType;
+    setStatus({
+      text:
+        nextType === "thesis"
+          ? "已切换至「本科毕业论文」模式。"
+          : `已切换至「${label}」模式，可直接上传对应文稿或基于示例编辑。`,
+      error: false,
+    });
+  };
+
+  const importMDFile = async (file) => {
+    if (!file) return;
+    if (!/\.(md|markdown|txt)$/i.test(file.name) || file.size > MAX_MD) {
+      throw new Error("请选择不超过 1 MB 的文稿文件。");
+    }
+    const txt = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    if (!(await confirmDiscard())) return;
+
+    const explicit = detectExplicitDocType(txt);
+    let nextType = docType;
+    let switched = false;
+    if (explicit && explicit !== docType) {
+      persistDrafts(docType, currentName, source, dirty, filesMap.size > 0);
+      nextType = explicit;
+      switched = true;
+    }
+
+    const emptyFiles = new Map();
+    setDocType(nextType);
+    setSource(txt);
+    setCurrentName(file.name);
+    setDirty(false);
+    setFilesMap(emptyFiles);
+    scheduleChange(txt, nextType, file.name, false, emptyFiles, { markEdit: false });
+
+    const label = DOC_CONFIG[nextType]?.label || "毕业论文";
+    setStatus({
+      text: switched
+        ? `已自动识别文档类型并切换至「${label}」，已导入 ${file.name}。`
+        : `已导入 ${file.name}；原文件不会被覆盖。`,
+      error: false,
+    });
+  };
+
+  const handleLoadExample = async () => {
+    if (!(await confirmDiscard())) return;
+    const emptyFiles = new Map();
+    const nextName = cfg.defaultName;
+    const nextSource = initData?.examples?.[docType] || "";
+    setFilesMap(emptyFiles);
+    setCurrentName(nextName);
+    setSource(nextSource);
+    setDirty(false);
+    scheduleChange(nextSource, docType, nextName, false, emptyFiles, { markEdit: false });
+    setStatus({
+      text: docType === "thesis" ? "已加载示例。" : `已加载${cfg.label}示例。`,
+      error: false,
+    });
+  };
+
+  const handleClearSource = async () => {
+    if (!source) return;
+    const ok = await requestConfirm({
+      title: "清空当前编辑区？",
+      description: "清空后当前内容将从编辑区移除，建议先保存文稿。",
+      confirmText: "确认清空",
+      cancelText: "取消",
+      showSaveLink: true,
+    });
+    if (!ok) return;
+    setSource("");
+    setDirty(true);
+    scheduleChange("", docType, currentName, true, filesMap, { markEdit: true });
+    setStatus({ text: "已清空当前编辑区内容。", error: false });
+  };
+
+  const goLine = (lineNum) => {
+    setModalState(null);
+    const el = textareaRef.current;
+    if (!el) return;
+    const rows = source.split("\n");
+    let pos = 0;
+    for (let i = 0; i < lineNum - 1; i++) pos += (rows[i] || "").length + 1;
+    el.focus();
+    el.setSelectionRange(pos, pos + (rows[lineNum - 1] || "").length);
+    el.scrollTop = Math.max(0, (lineNum - 3) * 26);
+    el.dispatchEvent(new Event("scroll"));
+  };
+
+  const handleCheckFormat = () => {
+    const capturedRev = revRef.current;
+    setStatus({ text: "正在检查格式…", error: false });
+    const [fixed, issues] = examine(source, docType);
+    const diff = unifiedDiff(source, fixed, "原稿", "修订稿");
+    setModalState({
+      kind: "check",
+      title: cfg.checkTitle,
+      rev: capturedRev,
+      fixed,
+      issues,
+      diff,
+    });
+    setStatus({ text: "检查完成。", error: false });
+  };
+
+  const handleApplySafeFix = () => {
+    if (!modalState || modalState.kind !== "check") return;
+    if (revRef.current !== modalState.rev) {
+      setStatus({ text: "文稿内容已发生变化，请重新检查。", error: true });
+      return;
+    }
+    const oldSource = source;
+    const nextSource = modalState.fixed;
+    setSource(nextSource);
+    setDirty(true);
+    setLastUndo(oldSource);
+    setModalState(null);
+    scheduleChange(nextSource, docType, currentName, true, filesMap, { markEdit: false });
+    setStatus({ text: "格式修正已应用。如需恢复，可在「格式检查」中撤销。", error: false });
+  };
+
+  const handleUndoFix = () => {
+    if (lastUndo === null) return;
+    const restored = lastUndo;
+    setSource(restored);
+    setDirty(true);
+    setLastUndo(null);
+    setModalState(null);
+    scheduleChange(restored, docType, currentName, true, filesMap, { markEdit: false });
+    setStatus({ text: "已恢复上次修正前的文本。", error: false });
+  };
+
+  const handleOpenRules = () => {
+    const list = initData?.rulesJson?.[cfg.rulesKey] || [];
+    setModalState({
+      kind: "rules",
+      title: cfg.rulesTitle,
+      rules: list,
+    });
+  };
+
+  const handleOpenAssets = () => {
+    setAssetErr("");
+    setModalState({ kind: "assets", title: "文稿附件" });
+  };
+
+  const handleAddFiles = async (fileList) => {
+    setAssetErr("");
+    const next = new Map(filesMap);
+    for (const f of fileList) {
+      const ext = f.name.split(".").pop().toLowerCase();
+      const mime = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        webp: "image/webp",
+        svg: "image/svg+xml",
+      }[ext];
+      if (!mime && !["bib", "pdf"].includes(ext)) {
+        throw new Error("不支持的文件格式：" + f.name);
+      }
+      if (f.size > 12 * 1024 ** 2 || next.has(f.name.toLowerCase()) || next.size >= MAX_ATTACHMENTS) {
+        throw new Error(`附件太大、重名或数量超过 ${MAX_ATTACHMENTS}。`);
+      }
+      if (!mime && [...next.values()].some((x) => x.ext === ext)) {
+        throw new Error("同类文献库或前置 PDF 只能选一份。");
+      }
+      if ([...next.values()].reduce((n, x) => n + x.size, 0) + f.size > 22 * 1024 ** 2) {
+        throw new Error("附件合计超过 22 MB。");
+      }
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const dataUrl = mime ? await readDataUrl(f) : "";
+      next.set(f.name.toLowerCase(), { name: f.name, size: f.size, mime, ext, bytes, dataUrl });
+    }
+    setFilesMap(next);
+    scheduleChange(source, docType, currentName, dirty, next, { markEdit: false });
+  };
+
+  const handleRemoveAsset = (key) => {
+    const next = new Map(filesMap);
+    next.delete(key);
+    setFilesMap(next);
+    scheduleChange(source, docType, currentName, dirty, next, { markEdit: false });
+  };
+
+  const handleAuthLocalFonts = async () => {
+    setStatus({ text: "请在浏览器弹窗中授权读取本机字体…", error: false });
+    const res = await loadLocalSystemFonts();
+    if (!res.buffers.length) {
+      throw new Error("未读取到所需学校字体，请尝试「导入字体文件」或切换「阅读稿」。");
+    }
+    setSchoolFontState({
+      buffers: res.buffers,
+      label: res.foundFamilies.join("、"),
+      hasZhongsong: Boolean(res.hasZhongsong),
+      hasCalibri: Boolean(res.hasCalibri),
+      hasXingkai: Boolean(res.hasXingkai),
+      hasFzxbs: Boolean(res.hasFzxbs),
+    });
+    if (res.missingFamilies.length) {
+      setStatus({ text: `已读取 ${res.foundFamilies.join("、")}；缺少：${res.missingFamilies.join("、")}`, error: true });
+    } else {
+      setStatus({ text: `已授权读取全部学校字体：${res.foundFamilies.join("、")}`, error: false });
+    }
+  };
+
+  const handleUploadFonts = async (fileList) => {
+    const res = await loadManualFontFiles(fileList);
+    if (res.buffers.length) {
+      setSchoolFontState({
+        buffers: res.buffers,
+        label: `${res.names.length} 个文件`,
+        hasZhongsong: Boolean(res.hasZhongsong),
+        hasCalibri: Boolean(res.hasCalibri),
+        hasXingkai: Boolean(res.hasXingkai),
+        hasFzxbs: Boolean(res.hasFzxbs),
+      });
+      setStatus({ text: `已导入字体文件：${res.names.join("、")}`, error: false });
+    }
+  };
+
+  const handleBuild = async () => {
+    if (building) return;
+    setBuilding(true);
+    const v = revRef.current;
+    forgetResult();
+    setResultState({
+      title: "正在生成 PDF",
+      progress: 0,
+      log: "",
+      pdfUrl: "",
+      pdfFilename: "",
+      report: null,
+    });
+    setStatus({ text: "正在整理排版并生成 PDF…", error: false });
+
+    let logAcc = "";
+    let progAcc = 0;
+
+    try {
+      const out = await buildPdf({
+        source,
+        mode,
+        docType,
+        attachments: [...filesMap.values()],
+        schoolFontBuffers: schoolFontState.buffers,
+        hasZhongsong: schoolFontState.hasZhongsong,
+        hasCalibri: schoolFontState.hasCalibri,
+        hasXingkai: schoolFontState.hasXingkai,
+        hasFzxbs: schoolFontState.hasFzxbs,
+        onEvent: (msg) => {
+          if (v !== revRef.current) return;
+          logAcc += msg + "\n";
+          const m = msg.match(/^步骤 (\d)\/6/);
+          if (m) progAcc = Number(m[1]);
+          setResultState((prev) => ({
+            ...(prev || {}),
+            title: "正在生成 PDF",
+            progress: progAcc,
+            log: logAcc,
+            pdfUrl: "",
+            pdfFilename: "",
+            pdfBytes: 0,
+            report: null,
+          }));
+        },
+      });
+      if (v !== revRef.current) {
+        setStatus({ text: "文稿已更改，请为当前版本重新生成 PDF。", error: false });
+        return;
+      }
+
+      const blob = new Blob([out.pdfBytes], { type: "application/pdf" });
+      const pdfUrl = URL.createObjectURL(blob);
+      pdfUrlRef.current = pdfUrl;
+      const pdfFilename = `${filenameBase()}${mode === "reading" ? "-阅读稿" : ""}-${out.pages}p.pdf`;
+
+      setResultState({
+        title: `PDF 已生成 · ${out.pages} 页`,
+        progress: 6,
+        log: logAcc,
+        pdfUrl,
+        pdfFilename,
+        pdfBytes: out.pdfBytes.byteLength,
+        report: out.report,
+      });
+      setStatus({ text: "PDF 已生成并开始下载，也可点击「在线查看」。", error: false });
+
+      const autoLink = document.createElement("a");
+      autoLink.href = pdfUrl;
+      autoLink.download = pdfFilename;
+      autoLink.click();
+    } catch (e) {
+      if (v === revRef.current) {
+        if (e.issues) {
+          for (const x of e.issues.filter((i) => i.level === "error")) {
+            logAcc += `第 ${x.line || "—"} 行：${x.before}\n`;
+          }
+        }
+        logAcc += e.message + "\n";
+        setResultState({
+          title: "未生成 PDF",
+          progress: progAcc,
+          log: logAcc,
+          pdfUrl: "",
+          pdfFilename: "",
+          report: null,
+        });
+        setStatus({ text: e.message, error: true });
+      }
+    } finally {
+      setBuilding(false);
+    }
+  };
+
+  return (
+    <Wrapper hidden={hidden}>
+      <Intro>
+        <div>
+          <div className="kicker" id="kicker">
+            {cfg.kicker}
+          </div>
+          <h1>论文编辑室</h1>
+          <p id="introDesc">{cfg.desc}</p>
+        </div>
+        <div className="actions">
+          <ImportMdButton
+            id="open"
+            label="导入文稿"
+            disabled={!ready}
+            onClick={() => mdInputRef.current?.click()}
+          />
+          <ExportButton
+            id="build"
+            loading={building}
+            disabled={!ready}
+            idleText="导出 PDF"
+            loadingText="正在导出 PDF..."
+            tooltip="导出标准 A4 PDF"
+            onClick={() => handleBuild().catch((e) => setStatus({ text: e.message, error: true }))}
+          />
+        </div>
+      </Intro>
+
+      <input
+        ref={mdInputRef}
+        type="file"
+        id="mdfile"
+        accept=".md,.markdown,.txt"
+        hidden
+        onChange={async (e) => {
+          try {
+            await importMDFile(e.target.files?.[0]);
+          } catch (err) {
+            setStatus({ text: err.message, error: true });
+          } finally {
+            e.target.value = "";
+          }
+        }}
+      />
+      <input
+        ref={assetInputRef}
+        type="file"
+        id="assets"
+        accept=".png,.jpg,.jpeg,.webp,.svg,.bib,.pdf"
+        multiple
+        hidden
+        onChange={async (e) => {
+          try {
+            await handleAddFiles([...(e.target.files || [])]);
+          } catch (err) {
+            setAssetErr(err.message);
+          } finally {
+            e.target.value = "";
+          }
+        }}
+      />
+      <input
+        ref={fontInputRef}
+        type="file"
+        id="fontFiles"
+        accept=".ttf,.otf,.ttc"
+        multiple
+        hidden
+        onChange={async (e) => {
+          try {
+            await handleUploadFonts([...(e.target.files || [])]);
+          } catch (err) {
+            setStatus({ text: err.message, error: true });
+          } finally {
+            e.target.value = "";
+          }
+        }}
+      />
+
+      <Shelf>
+        <div className="shelf-left">
+          <label htmlFor="docType" className="doc-type-label">
+            文档类型
+          </label>
+          <DocTypeSelect
+            id="docType"
+            accent="ocean"
+            dark={darkMode}
+            value={docType}
+            onChange={handleDocTypeChange}
+            options={DOC_ORDER.map((k) => ({ value: k, label: DOC_OPTION_LABELS[k] }))}
+          />
+          <span className="file-icon" aria-hidden="true">
+            文稿
+          </span>
+          <strong id="filename">{currentName}</strong>
+          <span id="draftState" className="muted">
+            {draftNote}
+          </span>
+        </div>
+        <div className="tools">
+          <TransferButton
+            id="save"
+            direction="export"
+            variant="secondary"
+            compact
+            label="保存文稿"
+            tooltip="保存当前文稿"
+            onClick={handleSaveMd}
+          />
+          <PillActionButton id="assetBtn" onClick={handleOpenAssets}>
+            附件 <span id="assetCount">{filesMap.size}</span>
+          </PillActionButton>
+          <PillActionButton id="check" onClick={handleCheckFormat}>
+            格式检查
+          </PillActionButton>
+        </div>
+      </Shelf>
+
+      <Workspace>
+        <div className="pane editor">
+          <CodeEditorPane
+            textareaRef={textareaRef}
+            dark={darkMode}
+            value={source}
+            disabled={!ready}
+            placeholder={cfg.placeholder}
+            dragging={dragging}
+            charCount={source.length}
+            onChange={handleSourceChange}
+            onClear={handleClearSource}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                e.preventDefault();
+                handleSaveMd();
+              }
+            }}
+            onDragEnter={(e) => {
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragLeave={(e) => {
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                setDragging(false);
+              }
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer?.types?.includes("Files")) return;
+              e.preventDefault();
+              setDragging(false);
+              importMDFile(e.dataTransfer.files?.[0]).catch((err) =>
+                setStatus({ text: err.message, error: true })
+              );
+            }}
+          />
+        </div>
+        <div className="pane preview">
+          <div className="bar">
+            <h2>实时预览</h2>
+            <span id="previewState" aria-live="polite">
+              {previewState}
+            </span>
+          </div>
+          <iframe
+            ref={iframeRef}
+            id="preview"
+            title="文档内容预览"
+            sandbox="allow-same-origin"
+            referrerPolicy="no-referrer"
+            srcDoc={previewDoc}
+            onLoad={() => {
+              try {
+                iframeRef.current?.contentWindow?.scrollTo(0, scrollYRef.current);
+              } catch {}
+            }}
+          />
+        </div>
+      </Workspace>
+
+      <ExportBar>
+        <label htmlFor="mode">PDF 排版</label>
+        <DocTypeSelect
+          id="mode"
+          accent="royal"
+          icon="pdf"
+          dark={darkMode}
+          ariaLabel="选择 PDF 排版字体模式"
+          value={mode}
+          onChange={(e) => {
+            revRef.current += 1;
+            forgetResult();
+            setMode(e.target.value);
+          }}
+          options={[
+            { value: "reading", label: "快速预览字体（打开即用）" },
+            { value: "school", label: "学校规定字体（使用电脑字体）" },
+          ]}
+        />
+        {mode === "school" && (
+          <span id="schoolFontControls" className="font-controls">
+            {supportsLocalFontsApi() && (
+              <PillActionButton
+                id="authLocalFonts"
+                onClick={() =>
+                  handleAuthLocalFonts().catch((err) => setStatus({ text: err.message, error: true }))
+                }
+              >
+                读取电脑字体
+              </PillActionButton>
+            )}
+            <TransferButton
+              id="uploadFonts"
+              direction="import"
+              variant="secondary"
+              compact
+              width="120px"
+              label="导入字体文件"
+              tooltip="选择电脑中的字体"
+              onClick={() => fontInputRef.current?.click()}
+            />
+          </span>
+        )}
+        <span className="muted" id="fontNote">
+          {fontNote}
+        </span>
+        <PillActionButton id="example" wrapperClassName="push-right" onClick={handleLoadExample}>
+          载入示例
+        </PillActionButton>
+        <PillActionButton id="rules" onClick={handleOpenRules}>
+          查看规则
+        </PillActionButton>
+      </ExportBar>
+
+      <Notice id="status" role="status" className={status.error ? "error" : ""}>
+        {status.text}
+      </Notice>
+
+      {resultState && (
+        <ResultPanel id="result">
+          <div className="panel-head">
+            <h2 id="resultTitle">{resultState.title}</h2>
+            <div id="downloads">
+              {resultState.pdfUrl && (
+                <>
+                  <PillActionButton as="a" href={resultState.pdfUrl} target="_blank" rel="noopener">
+                    在线查看
+                  </PillActionButton>
+                  <TransferButton
+                    as="a"
+                    href={resultState.pdfUrl}
+                    download={resultState.pdfFilename}
+                    direction="export"
+                    variant="primary"
+                    compact
+                    label="下载 PDF"
+                    tooltip={formatFileSize(resultState.pdfBytes)}
+                  />
+                  <TransferButton
+                    direction="export"
+                    variant="secondary"
+                    compact
+                    label="导出报告"
+                    tooltip="保存排版核对单"
+                    onClick={() =>
+                      triggerDownload(
+                        new Blob([JSON.stringify(resultState.report, null, 2)], {
+                          type: "application/json",
+                        }),
+                        `${filenameBase()}-格式报告.json`
+                      )
+                    }
+                  />
+                </>
+              )}
+            </div>
+          </div>
+          <progress id="progress" max={6} value={resultState.progress} aria-label="排版进度" />
+          <pre id="log">{resultState.log}</pre>
+        </ResultPanel>
+      )}
+
+      <Footer>
+        <span id="footerSpec">{cfg.footer}</span>
+        <span>右侧实时预览仅供参考，最终分页与版式以导出的 PDF 为准。</span>
+      </Footer>
+
+      <StyledDialog
+        ref={dialogRef}
+        id="dialog"
+        onCancel={(e) => {
+          e.preventDefault();
+          setModalState(null);
+        }}
+      >
+        <div className="panel-head">
+          <h2 id="dialogTitle">{modalState?.title || ""}</h2>
+          <PillActionButton id="close" compact ariaLabel="关闭面板" onClick={() => setModalState(null)}>
+            关闭
+          </PillActionButton>
+        </div>
+
+        <div id="dialogContent">
+          {modalState?.kind === "check" && (
+            <>
+              <p>
+                可一键修正 {modalState.issues.filter((x) => x.level === "fixed").length} 项，需先修改{" "}
+                {modalState.issues.filter((x) => x.level === "error").length} 项。建议核对项不会改动你的原文。
+              </p>
+              {modalState.issues.map((x, idx) => {
+                const kind = { error: "需先修改", review: "建议核对", fixed: "可一键修正" }[x.level] || x.level;
+                const ruleName = RULE_LABELS[x.rule] || x.rule;
+                return (
+                  <div className="entry" key={idx}>
+                    <strong>{`${ruleName} · ${kind} `}</strong>
+                    <span>{x.before}</span>
+                    {x.line && (
+                      <PillActionButton compact wrapperClassName="entry-btn" onClick={() => goLine(x.line)}>
+                        第 {x.line} 行
+                      </PillActionButton>
+                    )}
+                  </div>
+                );
+              })}
+              {modalState.diff && (
+                <>
+                  <h3>修改对比</h3>
+                  <pre className="diff">{modalState.diff}</pre>
+                </>
+              )}
+            </>
+          )}
+
+          {modalState?.kind === "rules" &&
+            modalState.rules.map((r, idx) => {
+              const ruleName = RULE_LABELS[r.id] || r.id;
+              return (
+                <div className="entry" key={idx}>
+                  <strong>{`${ruleName} · ${r.mode} · ${r.page} `}</strong>
+                  <span>{r.rule}</span>
+                </div>
+              );
+            })}
+
+          {modalState?.kind === "assets" && (
+            <>
+              <p>
+                {docType === "thesis"
+                  ? `可添加 PNG、JPG、WebP、SVG 图片、一份参考文献文件（.bib）和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按文件名自动对应文中插入的图片，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
+                  : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`}
+              </p>
+              {[...filesMap.entries()].map(([k, f]) => (
+                <div className="entry" key={k}>
+                  <span>{`${f.name} · ${Math.ceil(f.size / 1024)} KB`}</span>
+                  <PillActionButton compact wrapperClassName="entry-btn" onClick={() => handleRemoveAsset(k)}>
+                    移除
+                  </PillActionButton>
+                </div>
+              ))}
+              {!filesMap.size && <p>当前没有附件。</p>}
+              {assetErr && <p className="bad">{assetErr}</p>}
+            </>
+          )}
+        </div>
+
+        <div id="dialogActions">
+          {modalState?.kind === "check" && modalState.diff && (
+            <PillActionButton onClick={handleApplySafeFix}>一键修正格式</PillActionButton>
+          )}
+          {modalState?.kind === "check" && lastUndo !== null && (
+            <PillActionButton onClick={handleUndoFix}>撤销上次修正</PillActionButton>
+          )}
+          {modalState?.kind === "assets" && (
+            <PillActionButton onClick={() => assetInputRef.current?.click()}>选择附件</PillActionButton>
+          )}
+        </div>
+      </StyledDialog>
+
+      <ConfirmCardModal
+        open={Boolean(confirmState)}
+        dark={darkMode}
+        title={confirmState?.title || ""}
+        description={confirmState?.description || ""}
+        confirmText={confirmState?.confirmText || "确认"}
+        cancelText={confirmState?.cancelText || "取消"}
+        showSaveLink={Boolean(confirmState?.showSaveLink)}
+        onSaveFirst={handleSaveMd}
+        onConfirm={() => settleConfirm(true)}
+        onCancel={() => settleConfirm(false)}
+      />
+    </Wrapper>
+  );
+};
+
+const Wrapper = styled.div`
+  width: min(1530px, 95%);
+  margin: auto;
+
+  .sr {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 13px;
+  }
+`;
+
+const Intro = styled.section`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 0 20px;
+
+  .kicker {
+    font: 600 13px/1.3 "Microsoft YaHei", "PingFang SC", sans-serif;
+    letter-spacing: 0.06em;
+    color: var(--primary);
+  }
+
+  h1 {
+    font: 700 clamp(28px, 3vw, 38px) / 1.22 "Microsoft YaHei", "PingFang SC", sans-serif;
+    margin: 6px 0 8px;
+    letter-spacing: 0.02em;
+    color: var(--ink-navy);
+  }
+
+  p {
+    margin: 0;
+    color: var(--ink-body);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .secondary {
+    padding: 10px 20px;
+    font-weight: 600;
+    border-radius: 999px;
+    color: var(--ink-navy);
+    background: var(--surface);
+    border-color: var(--line-strong);
+  }
+
+  .secondary:hover {
+    background: var(--surface-soft);
+    border-color: var(--hover-border, #BFC7E3);
+  }
+
+  @media (max-width: 760px) {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px 0;
+  }
+`;
+
+const Shelf = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  padding: 11px 16px;
+  border-radius: 16px 16px 0 0;
+  min-height: 54px;
+
+  .shelf-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-type-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .file-icon {
+    font: 600 12px/1 "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: var(--primary);
+    background: var(--primary-soft);
+    padding: 5px 8px;
+    border-radius: 6px;
+  }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tools button {
+    white-space: nowrap;
+  }
+
+  @media (max-width: 760px) {
+    align-items: flex-start;
+    flex-direction: column;
+
+    strong {
+      font-size: 15px;
+    }
+
+    .tools {
+      flex-wrap: wrap;
+    }
+  }
+`;
+
+const Workspace = styled.section`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: clamp(390px, 58vh, 760px);
+  border: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft, 0 4px 20px rgba(0, 5, 75, 0.04));
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface);
+  }
+
+  .editor {
+    border-right: 1px solid var(--line);
+  }
+
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    height: 42px;
+    flex-shrink: 0;
+    background: var(--surface-bar, #F8F9FC);
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-navy);
+  }
+
+  .bar h2 {
+    font-size: 14px;
+    margin: 0;
+  }
+
+  .bar span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .preview iframe {
+    width: 100%;
+    flex: 1;
+    border: 0;
+    background: var(--surface);
+  }
+
+  @media (max-width: 760px) {
+    height: auto;
+    grid-template-columns: 1fr;
+
+    .editor {
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .pane {
+      height: 42vh;
+      min-height: 230px;
+    }
+  }
+`;
+
+const ExportBar = styled.section`
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 16px;
+  margin-top: 12px;
+  background: var(--glass-bg, rgba(255, 255, 255, 0.84));
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.72));
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft, 0 2px 10px rgba(0, 5, 75, 0.04));
+
+  label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-navy);
+  }
+
+  #fontNote {
+    color: var(--ink-body);
+  }
+
+  .font-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    white-space: nowrap;
+  }
+
+  .push-right {
+    margin-left: auto;
+  }
+
+  @media (max-width: 760px) {
+    .push-right {
+      margin-left: 0;
+    }
+  }
+`;
+
+const Notice = styled.div`
+  padding: 10px 16px;
+  margin-top: 10px;
+  background: var(--glass-bg, rgba(255, 255, 255, 0.84));
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.72));
+  border-radius: 12px;
+  color: var(--ink-body);
+  font-size: 14px;
+
+  &.error {
+    color: var(--danger);
+  }
+`;
+
+const ResultPanel = styled.section`
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  margin-top: 8px;
+  box-shadow: var(--shadow-soft, 0 4px 16px rgba(0, 5, 75, 0.04));
+
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  h2 {
+    font-size: 16px;
+    margin: 0;
+    color: var(--ink-navy);
+  }
+
+  #downloads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  progress {
+    accent-color: var(--primary);
+    width: 100%;
+    height: 8px;
+    margin-top: 12px;
+  }
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--surface-soft);
+    color: var(--ink);
+    padding: 12px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+`;
+
+const Footer = styled.footer`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--glass-bg, rgba(255, 255, 255, 0.84));
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.72));
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin: 12px 0 24px;
+  flex-wrap: wrap;
+  color: var(--ink-body);
+  font-size: 13px;
+`;
+
+const StyledDialog = styled.dialog`
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  width: min(700px, 94%);
+  max-height: 84vh;
+  color: inherit;
+  box-shadow: 0 16px 48px rgba(0, 5, 75, 0.12);
+
+  &::backdrop {
+    background: rgba(19, 21, 35, 0.35);
+  }
+
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 10px;
+  }
+
+  .panel-head h2 {
+    font-size: 16px;
+    margin: 0;
+    color: var(--ink-navy);
+  }
+
+  #dialogContent {
+    font-size: 15px;
+    color: var(--ink-body);
+  }
+
+  .entry {
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+
+  .entry button,
+  .entry .entry-btn {
+    margin-left: 8px;
+  }
+
+  .diff {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--surface-soft);
+    color: var(--ink);
+    padding: 12px;
+    font-size: 14px;
+    border-radius: 10px;
+    max-height: 250px;
+    overflow: auto;
+  }
+
+  .bad {
+    color: var(--danger);
+  }
+
+  #dialogActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+`;
+
+export default ThesisWorkbench;

@@ -1,4 +1,4 @@
-import MarkdownIt from "../../vendor/markdown-it.esm.min.mjs";
+import MarkdownIt from "markdown-it";
 import {
   defenseSectionName,
   gradeSectionName,
@@ -8,7 +8,7 @@ import {
   reviewSectionName,
   sectionName,
   taskbookSectionName,
-} from "./checks.js?v=9ef730a0";
+} from "./checks.js";
 
 export function uriKey(s) {
   try {
@@ -76,7 +76,7 @@ export function parseFrontmatter(source) {
     }
   }
   if (end < 0) {
-    throw new Error("YAML 元数据没有结束标记");
+    throw new Error("文首信息栏缺少结束分隔线（---）");
   }
 
   const meta = {};
@@ -866,7 +866,7 @@ function renderInlineTokens(children, ctx) {
       case "link_open": {
         const href = t.attrGet("href") || "";
         if (href && !/^(?:#|https?:\/\/|mailto:)/i.test(href)) {
-          ctx.extraIssues.push(["CHECK", "相对文件链接在 PDF 中未必可携带：" + href]);
+          ctx.extraIssues.push(["CHECK", "本地文件链接在导出的 PDF 中可能无法打开：" + href]);
         }
         if (href && /^(?:https?:\/\/|mailto:)/i.test(href)) {
           out += `#link(${typstStr(href)})[`;
@@ -895,7 +895,7 @@ function renderInlineTokens(children, ctx) {
         break;
       }
       case "html_inline":
-        throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+        throw new Error("包含网页或排版源码标签，导出时可能无法显示，请改用普通文本或常规文档写法。");
       default:
         if (t.content) out += renderTextSegments(t.content, ctx);
     }
@@ -1022,7 +1022,7 @@ function stripLeadingLabel(inlineContent, regex) {
 function renderCommonBlockToken(tokens, idx, ctx, pushFn, listStack, placeholders) {
   const t = tokens[idx];
   if (t.type === "html_block") {
-    throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+    throw new Error("包含网页或排版源码标签，导出时可能无法显示，请改用普通文本或常规文档写法。");
   }
   if (t.type === "blockquote_open") {
     pushFn("#quote(block: true)[");
@@ -1174,7 +1174,7 @@ export function buildTaskbookTypstDocument({ source, reading, hasXingkai = false
   }
 
   if (ctx.cited) {
-    throw new Error("任务书模式不支持 [@key] 自动文献引用，请直接填写参考文献条目。");
+    throw new Error("任务书模式不支持自动文献引用标记，请直接填写参考文献条目。");
   }
 
   const preamble = [
@@ -1328,7 +1328,7 @@ export function buildProposalTypstDocument({ source, reading, attachments, layou
   }
 
   if (ctx.cited) {
-    throw new Error("开题报告模式不支持 [@key] 自动文献引用，请直接填写参考文献条目。");
+    throw new Error("开题报告模式不支持自动文献引用标记，请直接填写参考文献条目。");
   }
 
   const preamble = [
@@ -1473,7 +1473,7 @@ export function buildGuidanceTypstDocument({ source, reading, attachments, layou
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type === "html_block") {
-      throw new Error("含原生 HTML/TeX/Typst 块；为避免静默丢失，先转换为语义 Markdown。");
+      throw new Error("包含网页或排版源码标签，导出时可能无法显示，请改用普通文本或常规文档写法。");
     }
     if (t.type === "heading_open") {
       const lvl = parseInt(t.tag.slice(1), 10);
@@ -1563,7 +1563,7 @@ export function buildGuidanceTypstDocument({ source, reading, attachments, layou
   flushRec();
 
   if (ctx.cited) {
-    throw new Error("指导过程记录表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+    throw new Error("指导过程记录表模式不支持自动文献引用标记，请直接填写文字内容。");
   }
 
   const recordEntries = records.map((r) => {
@@ -1607,7 +1607,7 @@ export function buildMidtermTypstDocument({ source, reading, hasFzxbs = false, h
   });
 
   if (ctx.cited) {
-    throw new Error("中期检查表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+    throw new Error("中期检查表模式不支持自动文献引用标记，请直接填写文字内容。");
   }
 
   const joinSec = (arr) => arr.join("\n\n").trim();
@@ -1660,7 +1660,7 @@ export function buildReviewTypstDocument({ source, reading, attachments, layoutT
   });
 
   if (ctx.cited) {
-    throw new Error("评阅人评审表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+    throw new Error("评阅人评审表模式不支持自动文献引用标记，请直接填写文字内容。");
   }
 
   const cmtTyp = sections.comment.join("\n\n").trim();
@@ -1700,7 +1700,7 @@ export function buildDefenseTypstDocument({ source, reading, attachments, layout
   });
 
   if (ctx.cited) {
-    throw new Error("答辩记录表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+    throw new Error("答辩记录表模式不支持自动文献引用标记，请直接填写文字内容。");
   }
 
   // Allow optional "# 答辩小组成员名单" section if YAML omitted committee-members
@@ -1747,7 +1747,7 @@ export function buildGradeTypstDocument({ source, reading, attachments, layoutTy
   });
 
   if (ctx.cited) {
-    throw new Error("成绩考核表模式不支持 [@key] 自动文献引用，请直接填写文字内容。");
+    throw new Error("成绩考核表模式不支持自动文献引用标记，请直接填写文字内容。");
   }
 
   const opTyp = sections.opinion.join("\n\n").trim();
@@ -1777,15 +1777,15 @@ export function buildGradeTypstDocument({ source, reading, attachments, layoutTy
 export function buildTypstDocument({ source, reading, hasZhongsong = false, hasCalibri = false, attachments, layoutTyp, hasFrontPdf }) {
   const { meta, body } = parseFrontmatter(source);
   if ("chapters" in meta) {
-    throw new Error("检测到 Harness 的章节清单；请先合成单篇 MD，不能只转换 main.md。");
+    throw new Error("检测到分章节索引文件；请先将各章节合并为一个完整的文稿后再导入。");
   }
   const bibAtt = attachments.find((a) => a.ext === "bib");
   if ("bibliography" in meta && !bibAtt) {
-    throw new Error("请导入本地 .bib 文献库。");
+    throw new Error("请点击「附件」导入参考文献文件（.bib）。");
   }
   for (const bad of ["include-before", "include-after", "header-includes", "abstract", "csl"]) {
     if (bad in meta) {
-      throw new Error("不执行元数据中的插入内容或隐式样式；摘要请写为一级标题，参考文献使用 .bib 附件。");
+      throw new Error("文首信息栏不支持自动导入外部文件或自定义样式；摘要请直接写作一级标题，参考文献请通过「附件」添加 .bib 文件。");
     }
   }
 
@@ -1857,7 +1857,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
         ctx.area = area;
         present.add(area);
         if (area === "ref" && bibAtt) {
-          throw new Error("使用 .bib 文献库时请移除手工「参考文献」章，自动文献表将由模板统一生成。");
+          throw new Error("使用参考文献文件（.bib）自动生成列表时，请删去手写的「参考文献」章节，以免重复。");
         }
         if (area === "zh" || area === "en" || area === "ref" || area === "ack") {
           continue;
@@ -1957,7 +1957,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
   }
 
   if (ctx.cited && !bibAtt) {
-    throw new Error("检测到 [@key] 引用，缺少 .bib 本地文献库。");
+    throw new Error("文中包含文献引用标记，请在「附件」中添加对应的参考文献文件（.bib）。");
   }
 
   const preamble = [

@@ -1,4 +1,4 @@
-import MarkdownIt from "../../vendor/markdown-it.esm.min.mjs";
+import MarkdownIt from "markdown-it";
 import {
   extractDefenseInfo,
   extractGradeInfo,
@@ -9,7 +9,7 @@ import {
   extractTaskbookInfo,
   parseFrontmatter,
   preprocessMarkdown,
-} from "./md2typst.js?v=9ef730a0";
+} from "./md2typst.js";
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({

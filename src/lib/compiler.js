@@ -1,6 +1,5 @@
-import "../../vendor/typst-main.bundle.js";
-import { PDFDocument } from "../../vendor/pdf-lib.esm.min.js";
-import { examine } from "./checks.js?v=9ef730a0";
+import { PDFDocument } from "pdf-lib";
+import { examine } from "./checks.js";
 import {
   buildDefenseTypstDocument,
   buildGradeTypstDocument,
@@ -10,7 +9,7 @@ import {
   buildReviewTypstDocument,
   buildTaskbookTypstDocument,
   buildTypstDocument,
-} from "./md2typst.js?v=9ef730a0";
+} from "./md2typst.js";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
@@ -22,6 +21,7 @@ export const SCHOOL_FONT_FAMILIES = [
   "FangSong",
 ];
 
+let typstBundlePromise = null;
 let wasmModulePromise = null;
 let schoolTitlePdfPromise = null;
 let openFontsPromise = null;
@@ -31,9 +31,17 @@ let lastVersionManifest = null;
 const textFallbackCache = new Map();
 const compilerCache = new Map();
 
-function getTypstModule() {
+async function ensureTypstModule() {
+  if (globalThis.TypstCompileModule) {
+    return globalThis.TypstCompileModule;
+  }
+  if (!typstBundlePromise) {
+    const bundleUrl = new URL("./vendor/typst-main.bundle.js", window.location.href).href;
+    typstBundlePromise = import(/* @vite-ignore */ bundleUrl);
+  }
+  await typstBundlePromise;
   const mod = globalThis.TypstCompileModule;
-  if (!mod) throw new Error("Typst WASM 模块尚未加载完成。");
+  if (!mod) throw new Error("排版引擎尚未加载完成，请稍候重试。");
   return mod;
 }
 
@@ -143,7 +151,7 @@ async function getLayoutAsset(docType) {
 async function getWasmModule() {
   if (!wasmModulePromise) {
     wasmModulePromise = (async () => {
-      const bytes = await fetchBytes("../vendor/typst_ts_web_compiler_bg.wasm");
+      const bytes = await fetchBytes("./vendor/typst_ts_web_compiler_bg.wasm");
       return await WebAssembly.compile(bytes);
     })();
   }
@@ -160,10 +168,10 @@ async function getSchoolTitlePdf() {
 async function getOpenFonts() {
   if (!openFontsPromise) {
     openFontsPromise = Promise.all([
-      fetchBytes("../fonts/NotoSerifSC.ttf"),
-      fetchBytes("../fonts/DejaVuSansMono.ttf"),
-      fetchBytes("../fonts/NewCMMath-Regular.otf"),
-      fetchBytes("../fonts/NewCMMath-Bold.otf"),
+      fetchBytes("./fonts/NotoSerifSC.ttf"),
+      fetchBytes("./fonts/DejaVuSansMono.ttf"),
+      fetchBytes("./fonts/NewCMMath-Regular.otf"),
+      fetchBytes("./fonts/NewCMMath-Bold.otf"),
     ]);
   }
   return openFontsPromise;
@@ -175,7 +183,7 @@ async function getCompiler(mode, schoolFontBuffers) {
     MemoryAccessModel,
     withAccessModel,
     loadFonts,
-  } = getTypstModule();
+  } = await ensureTypstModule();
 
   let cacheKey = mode;
   let fontBuffers;
@@ -183,7 +191,7 @@ async function getCompiler(mode, schoolFontBuffers) {
     fontBuffers = await getOpenFonts();
   } else {
     if (!schoolFontBuffers || !schoolFontBuffers.length) {
-      throw new Error("学校模板模式需要本机中文字体：请先点击「授权读取本机字体」或「导入字体文件」，或切换「阅读稿 · 开源字体」。");
+      throw new Error("学校模板模式需要电脑中文字体：请先点击「读取电脑字体」或「导入字体文件」，或切换「快速预览字体（打开即用）」。");
     }
     const openFonts = await getOpenFonts();
     fontBuffers = [...schoolFontBuffers, ...openFonts];
@@ -225,7 +233,7 @@ function bufferContainsFamily(bytes, family) {
 
 export async function loadLocalSystemFonts() {
   if (!supportsLocalFontsApi()) {
-    throw new Error("当前浏览器不支持 Local Font Access API，请使用「导入字体文件」或切换「阅读稿」。");
+    throw new Error("当前浏览器不支持直接读取电脑字体，请改用「导入字体文件」或切换「快速预览字体」。");
   }
   const wanted = new Set([...SCHOOL_FONT_FAMILIES, "STZhongsong", "Calibri", "STXingkai", "FZXiaoBiaoSong-B05S", "方正小标宋简体"]);
   const localFonts = await window.queryLocalFonts();
@@ -288,17 +296,17 @@ function formatDiag(d) {
 
 const DOC_BUILD_META = {
   thesis: {
-    label: "SZTU 本科模板",
+    label: "深圳技术大学本科毕业论文模板",
     profile: null,
     rulesKey: "rules",
     minPages: 1,
     allowFront: true,
     reviewRule: "COVER",
-    reviewMsg: "已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面元数据，答辩后按要求手签扫描替换声明页。",
+    reviewMsg: "已由模板自动生成深圳技术大学封面与诚信声明；提交前请核对封面信息，答辩后按要求手签扫描替换声明页。",
   },
   taskbook: {
-    label: "SZTU 任务书模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）任务书模板",
+    label: "深圳技术大学任务书模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）任务书模板",
     rulesKey: "taskbook_rules",
     minPages: 4,
     minPageErr: "任务书 PDF 页数异常（少于 4 页）。",
@@ -306,8 +314,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学任务书模板生成封面、须知页与任务书主表；打印提交前请核对学院、学号、选题勾选及签字栏。",
   },
   proposal: {
-    label: "SZTU 开题报告模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）开题报告模板",
+    label: "深圳技术大学开题报告模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）开题报告模板",
     rulesKey: "proposal_rules",
     minPages: 2,
     minPageErr: "开题报告 PDF 页数异常（少于 2 页）。",
@@ -315,8 +323,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学开题报告模板生成表头、四大正文栏及独立签字末页；打印提交前请核对表头信息与签字栏。",
   },
   guidance: {
-    label: "SZTU 指导过程记录表模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）指导过程记录表模板",
+    label: "深圳技术大学指导过程记录表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）指导过程记录表模板",
     rulesKey: "guidance_rules",
     minPages: 1,
     minPageErr: "指导过程记录表 PDF 页数异常。",
@@ -324,8 +332,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学指导过程记录表模板生成 PDF；打印提交前请核对题目、姓名及指导教师签名栏。",
   },
   midterm: {
-    label: "SZTU 中期检查表模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）中期检查表模板",
+    label: "深圳技术大学中期检查表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）中期检查表模板",
     rulesKey: "midterm_rules",
     minPages: 2,
     minPageErr: "中期检查表 PDF 页数异常（少于 2 页）。",
@@ -333,8 +341,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学中期检查表模板生成表头、正文区及独立教师勾选与签字末页；打印提交前请核对各项内容。",
   },
   review: {
-    label: "SZTU 评阅人评审表模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）评阅人评审表模板",
+    label: "深圳技术大学评阅人评审表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）评阅人评审表模板",
     rulesKey: "review_rules",
     minPages: 1,
     minPageErr: "评阅人评审表 PDF 页数异常。",
@@ -342,8 +350,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学评阅人评审表模板生成 PDF；打印提交前请核对评阅人信息、评语、建议成绩与签字栏。",
   },
   defense: {
-    label: "SZTU 答辩记录表模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）答辩记录表模板",
+    label: "深圳技术大学答辩记录表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）答辩记录表模板",
     rulesKey: "defense_rules",
     minPages: 1,
     minPageErr: "答辩记录表 PDF 页数异常。",
@@ -351,8 +359,8 @@ const DOC_BUILD_META = {
     reviewMsg: "已按深圳技术大学答辩记录表模板生成 PDF；打印提交前请核对答辩时间地点、成员名单、记录员与组长签字栏。",
   },
   grade: {
-    label: "SZTU 成绩考核表模板",
-    profile: "深圳技术大学（SZTU）· 本科毕业论文（设计）成绩考核表模板",
+    label: "深圳技术大学成绩考核表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）成绩考核表模板",
     rulesKey: "grade_rules",
     minPages: 1,
     minPageErr: "成绩考核表 PDF 页数异常。",
@@ -378,7 +386,7 @@ export async function buildPdf({
   const emit = (stage, msg) => {
     const elapsed_s = Math.round((performance.now() - started) / 10) / 100;
     events.push({ stage, message: msg, elapsed_s });
-    onEvent?.(`[${stage}] +${elapsed_s.toFixed(2)}s  ${msg}`);
+    onEvent?.(`步骤 ${stage}：${msg}`);
   };
 
   if (mode !== "reading" && mode !== "school") {
@@ -390,34 +398,33 @@ export async function buildPdf({
   }
   const utf8Bytes = new TextEncoder().encode(source);
   if (utf8Bytes.byteLength > 1024 * 1024) {
-    throw new Error("Markdown 须为 UTF-8，大小不超过 1 MiB。");
+    throw new Error("文稿文件过大，请控制在 1 MB 以内。");
   }
   const cleanSource = source.replace(/^\ufeff/, "");
   if (!cleanSource.trim()) {
-    throw new Error("稿件为空。");
+    throw new Error("文稿内容为空，请先输入或导入内容。");
   }
 
-  emit("1/6", "读取 UTF-8 Markdown 和规则");
+  emit("1/6", "读取文稿内容与格式规范");
   const { rulesJson } = await loadRulesAndExample();
 
-  emit("2/6", "解析段落、检查规则和行号");
+  emit("2/6", "检查文档结构、版式与行号");
   const [fixed, foundBefore] = examine(cleanSource, docType);
 
-  emit("3/6", "生成安全修复副本并复检幂等性");
+  emit("3/6", "执行安全格式整理与复核");
   const [again, remaining] = examine(fixed, docType);
   if (again !== fixed) {
-    throw new Error("修复幂等性检查失败。");
+    throw new Error("自动整理格式时出现异常，请稍后重试。");
   }
   const blocking = remaining.filter((x) => x.level === "error");
   if (blocking.length) {
-    const err = new Error("存在阻断性结构错误，请按行号修正。");
+    const err = new Error("文稿存在需要优先修改的结构问题，请点击「格式检查」按行号修改。");
     err.issues = remaining;
     throw err;
   }
 
   const { text: layoutTyp, version: tplVer } = await getLayoutAsset(docType);
-  const tplTag = tplVer ? `（${tplVer}）` : "";
-  emit("4/6", `解析全文、核对本地附件并按 ${buildMeta.label}${tplTag}组装排版源`);
+  emit("4/6", `核对附件并按${buildMeta.label}整理排版内容`);
 
   const reading = mode === "reading";
   const frontAtt = buildMeta.allowFront ? (attachments.find((a) => a.ext === "pdf") || null) : null;
@@ -463,7 +470,7 @@ export async function buildPdf({
     remaining.push({ rule, line: null, before: msg, after: null, level: "review" });
   }
 
-  emit("5/6", "Typst WASM 引擎编译 PDF（首次需加载字体与模板资源）");
+  emit("5/6", "正在生成标准 PDF（首次使用可能稍慢）");
   const compiler = await getCompiler(mode, schoolFontBuffers);
   compiler.resetShadow();
   compiler.addSource("/main.typ", mainTyp);
@@ -487,13 +494,13 @@ export async function buildPdf({
   const diags = (compiled.diagnostics || []).map(formatDiag);
   const errors = (compiled.diagnostics || []).filter((d) => String(d?.severity || "error").toLowerCase() === "error");
   if (!compiled.result || errors.length) {
-    throw new Error("Typst 编译失败：" + (diags.join("; ") || "未知错误"));
+    throw new Error("PDF 生成失败：" + (diags.join("; ") || "未知错误"));
   }
   if (diags.length) {
-    throw new Error("排版器警告，未发布：" + diags.join("; "));
+    throw new Error("排版存在格式警告，暂未生成 PDF：" + diags.join("; "));
   }
 
-  emit("6/6", "校验纵向 A4 尺寸、拼接前置 PDF 与生成审计报告");
+  emit("6/6", "校验 A4 页面尺寸并整理检查报告");
   let finalBytes = compiled.result;
   let frontCount = 0;
 
@@ -517,11 +524,11 @@ export async function buildPdf({
   for (let i = 0; i < pageCount; i++) {
     const { width, height } = finalDoc.getPage(i).getSize();
     if (Math.abs(width - 595.28) > 2 || Math.abs(height - 841.89) > 2) {
-      throw new Error(`第 ${i + 1} 页不是纵向 A4（实际 ${width.toFixed(1)}×${height.toFixed(1)} pt）。`);
+      throw new Error(`第 ${i + 1} 页不是标准纵向 A4 页面，请检查上传的封面 PDF 尺寸。`);
     }
   }
   if (finalBytes.byteLength > 48 * 1024 * 1024) {
-    throw new Error("成品超过 48 MiB，请压缩图片。");
+    throw new Error("生成的 PDF 超过 48 MB，请适当压缩文内图片后重试。");
   }
 
   if (!buildMeta.allowFront || !frontAtt) {
@@ -535,8 +542,8 @@ export async function buildPdf({
   }
 
   const seconds = Math.round((performance.now() - started) / 10) / 100;
-  events.push({ stage: "done", message: `已输出 ${pageCount} 页；保留人工复核清单`, elapsed_s: seconds });
-  onEvent?.(`[done] +${seconds.toFixed(2)}s  已输出 ${pageCount} 页；保留人工复核清单`);
+  events.push({ stage: "done", message: `完成（耗时 ${seconds} 秒）：已生成 ${pageCount} 页 PDF`, elapsed_s: seconds });
+  onEvent?.(`完成（耗时 ${seconds} 秒）：已生成 ${pageCount} 页 PDF，提交前请对照核对清单人工复核。`);
 
   const activeRules = rulesJson[buildMeta.rulesKey] || [];
   const report = {
