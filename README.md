@@ -1,6 +1,6 @@
 # 论文工作台 · 深圳技术大学本科毕业论文与过程表格（纯前端 WASM 版）
 
-在线体验：**https://sztuopenhardware.github.io/sztu-undergraduate-thesis/**
+在线体验：**https://sztuopenhardware.github.io/sztu-md2pdf/**
 
 纯静态浏览器 WebAssembly 排版工作台，无需安装 TeX Live / XeLaTeX / Word / Python / Pandoc，打开网页即可本地完成 Markdown 格式检查、实时数学公式预览与 1:1 对齐深圳技术大学官方模板的标准 A4 PDF 生成。**全程零服务端、零外部 CDN 请求、文稿与附件不离开本机浏览器。**
 

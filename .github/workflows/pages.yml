@@ -1,4 +1,4 @@
-name: Deploy Thesis-Desk WASM to GitHub Pages
+name: Deploy sztu-md2pdf WASM to GitHub Pages
 
 on:
   workflow_dispatch:

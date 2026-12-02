@@ -53,7 +53,7 @@ def download_file(url: str, dest: Path):
     last_err = None
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Thesis-Desk-PagesBuilder"})
+            req = urllib.request.Request(url, headers={"User-Agent": "sztu-md2pdf-PagesBuilder"})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = resp.read()
             dest.write_bytes(data)
@@ -161,7 +161,7 @@ def main():
     katex_fonts_dir = vendor_dir / "katex" / "fonts"
     if not katex_fonts_dir.is_dir() or not any(katex_fonts_dir.glob("*.woff2")):
         katex_meta_url = "https://data.jsdelivr.com/v1/packages/npm/katex@0.19.1?structure=flat"
-        req = urllib.request.Request(katex_meta_url, headers={"User-Agent": "Thesis-Desk-PagesBuilder"})
+        req = urllib.request.Request(katex_meta_url, headers={"User-Agent": "sztu-md2pdf-PagesBuilder"})
         katex_files = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))["files"]
         for item in katex_files:
             name = item["name"]
