@@ -1,6 +1,6 @@
 import "../../vendor/typst-main.bundle.js";
 import { PDFDocument } from "../../vendor/pdf-lib.esm.min.js";
-import { examine } from "./checks.js?v=be07a83a";
+import { examine } from "./checks.js?v=9ef730a0";
 import {
   buildDefenseTypstDocument,
   buildGradeTypstDocument,
@@ -10,7 +10,7 @@ import {
   buildReviewTypstDocument,
   buildTaskbookTypstDocument,
   buildTypstDocument,
-} from "./md2typst.js?v=be07a83a";
+} from "./md2typst.js?v=9ef730a0";
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",

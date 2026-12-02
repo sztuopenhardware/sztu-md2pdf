@@ -5,7 +5,7 @@ body{margin:0}
 .wrap{width:min(1530px,95%);margin:auto}
 .mast{background:#132f2a;color:white;border-bottom:4px solid #83b99f}
 .brand{display:flex;align-items:center;min-height:59px;gap:12px}
-.mark{border:1px solid #9cc2ac;font:600 20px/30px serif;text-align:center;width:31px;color:#d3eadb}
+.mark{border:1px solid #9cc2ac;font:600 20px/30px "Microsoft YaHei","PingFang SC",sans-serif;text-align:center;width:31px;color:#d3eadb}
 .brand strong{font-size:17px;letter-spacing:.09em}
 .en,.kicker,.local{font:600 12px/1.3 Consolas,monospace;letter-spacing:.14em}
 .en{color:#a7c7b8}
@@ -13,7 +13,7 @@ body{margin:0}
 .intro,.shelf,.export,.panel-head,footer,.bar,.actions,.tools,.font-controls{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .intro{padding:26px 0 21px}
 .kicker{color:#42735e}
-.intro h1{font:700 clamp(28px,3vw,38px)/1.2 "SimSun",serif;margin:6px 0 8px;letter-spacing:.06em}
+.intro h1{font:700 clamp(28px,3vw,38px)/1.2 "Microsoft YaHei","PingFang SC",sans-serif;margin:6px 0 8px;letter-spacing:.06em}
 .intro p{margin:0;color:var(--muted);font-size:15px}
 button,.button,select{font:inherit;font-size:14px;cursor:pointer;border:1px solid var(--line);background:#fff;color:#233b33;border-radius:5px;padding:7px 12px;text-decoration:none}
 button:hover,.button:hover{background:#e5f1e9}
@@ -36,7 +36,7 @@ button:focus-visible,.button:focus-visible,select:focus-visible,textarea:focus-v
 .bar{height:41px;flex-shrink:0;background:#eaf0ed;padding:0 16px;border-bottom:1px solid var(--line)}
 h2{font-size:16px;margin:0}
 .bar h2{font-size:14px}
-.editor textarea{display:block;resize:none;border:none;outline:none;width:100%;flex:1;line-height:1.75;font-size:15px;font-family:Consolas,"Microsoft YaHei",monospace;padding:19px;color:#203c35;background:#fbfdfc;tab-size:4}
+.editor textarea{display:block;resize:none;border:none;outline:none;width:100%;flex:1;line-height:1.75;font-size:15px;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;padding:19px;color:#203c35;background:#fbfdfc;tab-size:4}
 .editor textarea:focus-visible{outline-offset:-3px}
 .preview iframe{width:100%;flex:1;border:0;background:#fff}
 .export{justify-content:flex-start;flex-wrap:wrap;padding:13px 0 8px}
@@ -66,7 +66,7 @@ dialog .panel-head{border-bottom:1px solid var(--line);padding-bottom:10px}
 .portal-card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:12px;transition:border-color .15s ease,box-shadow .15s ease}
 .portal-card:hover{border-color:#83b99f;box-shadow:0 8px 28px #122b260f}
 .portal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.portal-card h2{font:700 21px/1.3 "SimSun",serif;margin:0;color:#132f2a}
+.portal-card h2{font:700 21px/1.3 "Microsoft YaHei","PingFang SC",sans-serif;margin:0;color:#132f2a}
 .portal-slug{font:600 12px/1.3 Consolas,monospace;color:var(--muted);background:#f0f5f2;padding:4px 8px;border-radius:4px;align-self:flex-start}
 .tag-live,.tag-soon{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .tag-live{background:#e2f2ea;color:#0f5c46;border:1px solid #a8d4be}

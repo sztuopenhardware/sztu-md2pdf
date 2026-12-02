@@ -1,13 +1,13 @@
-import { examine, unifiedDiff } from "./checks.js?v=be07a83a";
-import { renderPreview } from "./preview.js?v=be07a83a";
-import { uriKey } from "./md2typst.js?v=be07a83a";
+import { examine, unifiedDiff } from "./checks.js?v=9ef730a0";
+import { renderPreview } from "./preview.js?v=9ef730a0";
+import { uriKey } from "./md2typst.js?v=9ef730a0";
 import {
   buildPdf,
   loadLocalSystemFonts,
   loadManualFontFiles,
   loadRulesAndExample,
   supportsLocalFontsApi,
-} from "./compiler.js?v=be07a83a";
+} from "./compiler.js?v=9ef730a0";
 
 const $ = (id) => document.getElementById(id);
 const src = $("source");
@@ -234,7 +234,7 @@ function changed(mark = true) {
 }
 
 const paperCSS =
-  'body{color:#263c36;background:#fff;margin:0;padding:25px clamp(18px,4vw,55px) 55px;font:16px/1.8 "Times New Roman","SimSun",serif;overflow-wrap:anywhere}' +
+  'body{color:#263c36;background:#fff;margin:0;padding:25px clamp(18px,4vw,55px) 55px;font:16px/1.8 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;overflow-wrap:anywhere}' +
   "h1,h2,h3,h4{line-height:1.35;margin:1.1em 0 .45em}h1{font-size:24px}h2{font-size:20px}h3{font-size:17px}" +
   ".paper-title{font-weight:700;font-size:27px;margin:0 0 20px;border-bottom:1px solid #ccd8d3;padding-bottom:14px}" +
   ".tb-meta-card{background:#f5faf7;border:1px solid #bfd3c8;border-radius:6px;padding:14px 16px;margin:0 0 20px;font-size:14px;line-height:1.65}" +

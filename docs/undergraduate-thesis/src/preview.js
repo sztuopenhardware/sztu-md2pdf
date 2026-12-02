@@ -9,7 +9,7 @@ import {
   extractTaskbookInfo,
   parseFrontmatter,
   preprocessMarkdown,
-} from "./md2typst.js?v=be07a83a";
+} from "./md2typst.js?v=9ef730a0";
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({

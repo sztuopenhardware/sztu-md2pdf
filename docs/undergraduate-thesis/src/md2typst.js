@@ -8,7 +8,7 @@ import {
   reviewSectionName,
   sectionName,
   taskbookSectionName,
-} from "./checks.js?v=be07a83a";
+} from "./checks.js?v=9ef730a0";
 
 export function uriKey(s) {
   try {
