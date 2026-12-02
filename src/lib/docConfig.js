@@ -95,6 +95,18 @@ export const DOC_CONFIG = {
     footer: "深圳技术大学本科毕业论文（设计）成绩考核表模板 · 按官方模板排版",
     placeholder: "---\ndoc-type: grade\ndepartment: 学院\nmajor: 专业\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\nfinal-score: \"91\"\n---\n\n# 答辩小组意见\n\n...",
   },
+  practice_report: {
+    label: "实践课程报告",
+    defaultName: "实践课程报告.md",
+    fallbackBase: "实践课程报告",
+    rulesKey: "practice_report_rules",
+    checkTitle: "实践课程报告格式检查",
+    rulesTitle: "深圳技术大学实践课程报告模板格式说明",
+    kicker: "深圳技术大学　/　实践课程报告",
+    desc: "导入文稿或直接编辑下方结构模板，一键生成含标准封面、自动目录、论文规范正文与教师批阅末页的标准 A4 PDF。",
+    footer: "深圳技术大学实践课程报告模板 · 封面与批阅末页按官方模板排版 · 正文沿用本科毕业论文规范",
+    placeholder: "---\ndoc-type: practice_report\ncourse-name: 工程项目实践\ncourse-code: SG00000\nproject-name: 实践项目名称\ninstructor: 指导教师\nstudent-name: 姓名\nstudent-id: \"2022000000\"\nclass-name: 班级名称\npractice-location: 实践地点\npractice-time: 2026.03.01-2026.06.20\nsubmit-date: 2026年6月25日\n---\n\n# 项目背景与任务目标\n\n请在此撰写正文内容...",
+  },
 };
 
 export const DOC_ORDER = [
@@ -108,6 +120,8 @@ export const DOC_ORDER = [
   "grade",
 ];
 
+export const REPORT_DOC_ORDER = ["practice_report"];
+
 export const DOC_OPTION_LABELS = {
   taskbook: "1 任务书",
   proposal: "2 开题报告",
@@ -117,6 +131,7 @@ export const DOC_OPTION_LABELS = {
   review: "6 评阅人评审表",
   defense: "7 答辩记录表",
   grade: "8 成绩考核表",
+  practice_report: "1 实践课程报告",
 };
 
 export const DOC_TYPE_ALIASES = {
@@ -144,6 +159,12 @@ export const DOC_TYPE_ALIASES = {
   grade: "grade",
   "成绩考核表": "grade",
   "成绩表": "grade",
+  practice_report: "practice_report",
+  "practice-report": "practice_report",
+  "实践课程报告": "practice_report",
+  "实践报告": "practice_report",
+  "课程报告": "practice_report",
+  "项目报告": "practice_report",
 };
 
 export function detectExplicitDocType(txt) {
@@ -296,6 +317,20 @@ function renderFormCard(type, m) {
       cell("姓名", m.author),
       cell("学号", m["student-id"]),
       full("毕业论文（设计）成绩", m["final-score"]),
+    ]);
+  }
+  if (type === "practice_report") {
+    return wrap("实践课程报告封面信息预览", [
+      cell("课程名称", m["course-name"]),
+      cell("课程编号", m["course-code"]),
+      full("项目名称", m["project-name"]),
+      cell("任课教师", m.instructor),
+      cell("班级", m["class-name"]),
+      cell("学生姓名", m["student-name"]),
+      cell("学号", m["student-id"]),
+      cell("报告/实践地点", m["practice-location"]),
+      cell("报告/实践时间", m["practice-time"]),
+      full("提交时间", m["submit-date"]),
     ]);
   }
   return "";

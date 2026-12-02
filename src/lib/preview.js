@@ -4,6 +4,7 @@ import {
   extractGradeInfo,
   extractGuidanceInfo,
   extractMidtermInfo,
+  extractPracticeReportInfo,
   extractProposalInfo,
   extractReviewInfo,
   extractTaskbookInfo,
@@ -90,6 +91,7 @@ export function renderPreview(source, docType = "thesis") {
     review: extractReviewInfo,
     defense: extractDefenseInfo,
     grade: extractGradeInfo,
+    practice_report: extractPracticeReportInfo,
   };
   const formMeta = formMetaExtractors[docType] ? formMetaExtractors[docType](meta).info : null;
 

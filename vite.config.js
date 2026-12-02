@@ -20,6 +20,7 @@ const MIME_MAP = {
   ".typ": "text/plain; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".bib": "text/plain; charset=utf-8",
+  ".svg": "image/svg+xml; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
 };
 
@@ -69,6 +70,9 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    watch: {
+      ignored: ["**/项目报告/**", "**/*.docx", "**/*.doc"],
+    },
   },
   build: {
     outDir: "docs",

@@ -2,10 +2,10 @@ import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import TopNavRadio from "./components/TopNavRadio.jsx";
 import ThesisWorkbench from "./components/ThesisWorkbench.jsx";
-import ProjectReportView from "./components/ProjectReportView.jsx";
 import BackgroundPattern from "./components/BackgroundPattern.jsx";
 import ThemeSwitch from "./components/ThemeSwitch.jsx";
 import BrandCubeIcon from "./components/BrandCubeIcon.jsx";
+import { REPORT_DOC_ORDER } from "./lib/docConfig.js";
 
 const NAV_ITEMS = [
   { id: "thesis", label: "本科毕业论文" },
@@ -60,9 +60,18 @@ const App = () => {
         </StickyHeader>
 
         <main>
-          <ThesisWorkbench hidden={activeModule !== "thesis"} darkMode={darkMode} />
-          {activeModule === "report" && (
-            <ProjectReportView onSwitchToThesis={() => setActiveModule("thesis")} />
+          {activeModule === "thesis" ? (
+            <ThesisWorkbench key="thesis" darkMode={darkMode} />
+          ) : (
+            <ThesisWorkbench
+              key="report"
+              darkMode={darkMode}
+              docOrder={REPORT_DOC_ORDER}
+              defaultDocType="practice_report"
+              storageKey="project-report-sztu-pages-v1"
+              legacyKeys={[]}
+              headingTitle="项目报告编辑室"
+            />
           )}
         </main>
       </AppLayer>

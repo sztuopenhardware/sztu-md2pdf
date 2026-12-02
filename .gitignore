@@ -5,6 +5,7 @@ template/
 任务书/
 开题报告/
 表格/
+项目报告/
 __pycache__/
 *.pyc
 .venv/

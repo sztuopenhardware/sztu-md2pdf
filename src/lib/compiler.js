@@ -5,6 +5,7 @@ import {
   buildGradeTypstDocument,
   buildGuidanceTypstDocument,
   buildMidtermTypstDocument,
+  buildPracticeReportTypstDocument,
   buildProposalTypstDocument,
   buildReviewTypstDocument,
   buildTaskbookTypstDocument,
@@ -24,6 +25,7 @@ export const SCHOOL_FONT_FAMILIES = [
 let typstBundlePromise = null;
 let wasmModulePromise = null;
 let schoolTitlePdfPromise = null;
+let schoolEmblemSvgPromise = null;
 let openFontsPromise = null;
 let rulesPromise = null;
 let lastVersionManifest = null;
@@ -100,6 +102,7 @@ export async function loadRulesAndExample() {
         reviewRes,
         defenseRes,
         gradeRes,
+        practiceReportRes,
       ] = await Promise.all([
         fetchFreshText("rules.json", "rules.json", manifest),
         fetchFreshText("examples/thesis.md", "示例论文", manifest),
@@ -110,6 +113,7 @@ export async function loadRulesAndExample() {
         fetchFreshText("examples/review.md", "评阅人评审表示例", manifest),
         fetchFreshText("examples/defense.md", "答辩记录表示例", manifest),
         fetchFreshText("examples/grade.md", "成绩考核表示例", manifest),
+        fetchFreshText("examples/practice_report.md", "实践课程报告示例", manifest),
       ]);
       const thesisEx = exampleRes.text;
       return {
@@ -124,6 +128,7 @@ export async function loadRulesAndExample() {
           review: reviewRes.text,
           defense: defenseRes.text,
           grade: gradeRes.text,
+          practice_report: practiceReportRes.text,
         },
       };
     })();
@@ -140,6 +145,7 @@ const LAYOUT_ASSET_FILES = {
   review: "review_layout.typ",
   defense: "defense_layout.typ",
   grade: "grade_layout.typ",
+  practice_report: "practice_report_layout.typ",
 };
 
 async function getLayoutAsset(docType) {
@@ -163,6 +169,13 @@ async function getSchoolTitlePdf() {
     schoolTitlePdfPromise = fetchBytes("./assets/school_title.pdf");
   }
   return schoolTitlePdfPromise;
+}
+
+async function getSchoolEmblemSvg() {
+  if (!schoolEmblemSvgPromise) {
+    schoolEmblemSvgPromise = fetchBytes("./assets/sztu-emblem.svg");
+  }
+  return schoolEmblemSvgPromise;
 }
 
 async function getOpenFonts() {
@@ -367,6 +380,16 @@ const DOC_BUILD_META = {
     reviewRule: "GR-HEAD",
     reviewMsg: "已按深圳技术大学成绩考核表模板生成 PDF；打印提交前请核对答辩小组成员签名、组长签名及最终成绩。",
   },
+  practice_report: {
+    label: "深圳技术大学实践课程报告模板",
+    profile: "深圳技术大学 · 实践课程报告模板",
+    rulesKey: "practice_report_rules",
+    needsEmblem: true,
+    minPages: 2,
+    minPageErr: "实践课程报告 PDF 页数异常（少于 2 页）。",
+    reviewRule: "PRP-COVER",
+    reviewMsg: "已按深圳技术大学实践课程报告模板生成封面、目录、正文与指导教师批阅意见末页；提交前请核对封面课程信息与正文图表编号。",
+  },
 };
 
 export async function buildPdf({
@@ -462,6 +485,14 @@ export async function buildPdf({
     review: () => buildReviewTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
     defense: () => buildDefenseTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
     grade: () => buildGradeTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
+    practice_report: () =>
+      buildPracticeReportTypstDocument({
+        source: fixed,
+        reading,
+        hasZhongsong: !reading && hasZhongsong,
+        attachments,
+        layoutTyp,
+      }),
   };
 
   const compiledDoc = builders[docType]();
@@ -477,6 +508,10 @@ export async function buildPdf({
   if (buildMeta.allowFront && !frontAtt) {
     const titleBytes = await getSchoolTitlePdf();
     compiler.mapShadow("/assets/school_title.pdf", titleBytes);
+  }
+  if (buildMeta.needsEmblem) {
+    const emblemBytes = await getSchoolEmblemSvg();
+    compiler.mapShadow("/assets/sztu-emblem.svg", emblemBytes);
   }
   for (const [assetKey, att] of usedAssets.entries()) {
     compiler.mapShadow(`/assets/${assetKey}`, att.bytes);

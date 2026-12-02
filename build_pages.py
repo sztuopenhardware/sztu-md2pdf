@@ -30,6 +30,7 @@ MUTABLE_ASSETS = (
     "review_layout.typ",
     "defense_layout.typ",
     "grade_layout.typ",
+    "practice_report_layout.typ",
     "rules.json",
     "examples/thesis.md",
     "examples/taskbook.md",
@@ -39,6 +40,7 @@ MUTABLE_ASSETS = (
     "examples/review.md",
     "examples/defense.md",
     "examples/grade.md",
+    "examples/practice_report.md",
 )
 
 
@@ -103,7 +105,7 @@ def main():
 
     # 1. Verify required templates, rules, banner, and examples in docs/assets/
     assets_dir = DOCS / "assets"
-    required_assets = list(MUTABLE_ASSETS) + ["school_title.pdf"]
+    required_assets = list(MUTABLE_ASSETS) + ["school_title.pdf", "sztu-emblem.svg"]
     for rel in required_assets:
         p = assets_dir / rel
         if not p.is_file() or p.stat().st_size == 0:

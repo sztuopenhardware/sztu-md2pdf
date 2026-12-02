@@ -28,9 +28,9 @@ import PillActionButton from "./PillActionButton.jsx";
 
 const MAX_MD = 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
-const STORAGE_KEY = "thesis-desk-sztu-pages-v3";
-const PREV_STORAGE_KEY = "thesis-desk-sztu-pages-v2";
-const LEGACY_STORAGE_KEY = "thesis-desk-sztu-pages-v1";
+const DEFAULT_STORAGE_KEY = "thesis-desk-sztu-pages-v3";
+const DEFAULT_PREV_KEY = "thesis-desk-sztu-pages-v2";
+const DEFAULT_LEGACY_KEY = "thesis-desk-sztu-pages-v1";
 
 const RULE_LABELS = {
   COVER: "封面",
@@ -87,6 +87,13 @@ const RULE_LABELS = {
   "GR-HEAD": "表头信息",
   "GR-OPINION": "小组意见与成绩",
   "GR-CHECK": "结构检查",
+  "PRP-COVER": "封面信息",
+  "PRP-TOC": "自动目录",
+  "PRP-ABS": "摘要",
+  "PRP-BODY": "正文与标题",
+  "PRP-PAGE": "页眉页脚",
+  "PRP-EVAL": "批阅与成绩末页",
+  "PRP-CHECK": "结构检查",
 };
 
 function formatFileSize(bytes) {
@@ -95,9 +102,9 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function createInitialDrafts() {
+function createInitialDrafts(docOrder = DOC_ORDER) {
   return Object.fromEntries(
-    DOC_ORDER.map((k) => [k, { name: DOC_CONFIG[k].defaultName, source: "", dirty: false }])
+    docOrder.map((k) => [k, { name: DOC_CONFIG[k].defaultName, source: "", dirty: false }])
   );
 }
 
@@ -119,12 +126,20 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
+const ThesisWorkbench = ({
+  hidden = false,
+  darkMode = false,
+  docOrder = DOC_ORDER,
+  defaultDocType = "thesis",
+  storageKey = DEFAULT_STORAGE_KEY,
+  legacyKeys = [DEFAULT_PREV_KEY, DEFAULT_LEGACY_KEY],
+  headingTitle = "论文编辑室",
+}) => {
   const [initData, setInitData] = useState(null);
   const [ready, setReady] = useState(false);
-  const [docType, setDocType] = useState("thesis");
+  const [docType, setDocType] = useState(defaultDocType);
   const [source, setSource] = useState("");
-  const [currentName, setCurrentName] = useState(DOC_CONFIG.thesis.defaultName);
+  const [currentName, setCurrentName] = useState((DOC_CONFIG[defaultDocType] || DOC_CONFIG.thesis).defaultName);
   const [dirty, setDirty] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [mode, setMode] = useState("reading");
@@ -149,7 +164,9 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
     hasFzxbs: false,
   });
 
-  const draftsRef = useRef(createInitialDrafts());
+  const draftsRef = useRef(createInitialDrafts(docOrder));
+  const legacyKeysRef = useRef(legacyKeys);
+  legacyKeysRef.current = legacyKeys;
   const revRef = useRef(0);
   const liveSeqRef = useRef(0);
   const previewTimerRef = useRef(null);
@@ -172,7 +189,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
   const fontInputRef = useRef(null);
   const dialogRef = useRef(null);
 
-  const cfg = DOC_CONFIG[docType] || DOC_CONFIG.thesis;
+  const cfg = DOC_CONFIG[docType] || DOC_CONFIG[defaultDocType] || DOC_CONFIG.thesis;
 
   const katexCssUrl = useMemo(
     () => new URL("./vendor/katex/katex.min.css", window.location.href).href,
@@ -187,23 +204,26 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
     setResultState(null);
   }, []);
 
-  const persistDrafts = useCallback((nextDocType, nextName, nextSource, nextDirty, hasFiles) => {
-    draftsRef.current[nextDocType] = {
-      name: nextName,
-      source: nextSource,
-      dirty: nextDirty,
-    };
-    try {
-      sessionStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          docType: nextDocType,
-          drafts: draftsRef.current,
-          hadFiles: hasFiles,
-        })
-      );
-    } catch {}
-  }, []);
+  const persistDrafts = useCallback(
+    (nextDocType, nextName, nextSource, nextDirty, hasFiles) => {
+      draftsRef.current[nextDocType] = {
+        name: nextName,
+        source: nextSource,
+        dirty: nextDirty,
+      };
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            docType: nextDocType,
+            drafts: draftsRef.current,
+            hadFiles: hasFiles,
+          })
+        );
+      } catch {}
+    },
+    [storageKey]
+  );
 
   const updateLivePreview = useCallback(
     (seq, textToRender, activeType, activeFiles, isDark = darkModeRef.current) => {
@@ -270,30 +290,31 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
         const data = await loadRulesAndExample();
         if (cancelled) return;
         setInitData(data);
-        for (const k of DOC_ORDER) {
+        for (const k of docOrder) {
           draftsRef.current[k].source = data.examples?.[k] ?? (k === "thesis" ? data.example : "");
         }
         let saved = null;
-        let prevV2 = null;
-        let legacy = null;
         try {
-          saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+          saved = JSON.parse(sessionStorage.getItem(storageKey));
         } catch {}
-        if (!saved) {
-          try {
-            prevV2 = JSON.parse(sessionStorage.getItem(PREV_STORAGE_KEY));
-          } catch {}
+        let legacyFallback = null;
+        if (!saved && Array.isArray(legacyKeysRef.current)) {
+          for (const legacyKey of legacyKeysRef.current) {
+            try {
+              const cand = JSON.parse(sessionStorage.getItem(legacyKey));
+              if (cand) {
+                legacyFallback = cand;
+                break;
+              }
+            } catch {}
+          }
         }
-        if (!saved && !prevV2) {
-          try {
-            legacy = JSON.parse(sessionStorage.getItem(LEGACY_STORAGE_KEY));
-          } catch {}
-        }
-        const restored = saved || prevV2;
-        let initialType = "thesis";
+        const restored = saved?.drafts ? saved : legacyFallback?.drafts ? legacyFallback : null;
+        const legacy = !restored && legacyFallback && typeof legacyFallback.source === "string" ? legacyFallback : null;
+        let initialType = defaultDocType;
         if (restored?.drafts) {
-          initialType = DOC_ORDER.includes(restored.docType) ? restored.docType : "thesis";
-          for (const k of DOC_ORDER) {
+          initialType = docOrder.includes(restored.docType) ? restored.docType : defaultDocType;
+          for (const k of docOrder) {
             if (restored.drafts[k] && typeof restored.drafts[k].source === "string") {
               draftsRef.current[k] = {
                 name: restored.drafts[k].name || DOC_CONFIG[k].defaultName,
@@ -302,7 +323,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
               };
             }
           }
-        } else if (legacy && typeof legacy.source === "string") {
+        } else if (legacy && docOrder.includes("thesis")) {
           draftsRef.current.thesis = {
             name: legacy.name || DOC_CONFIG.thesis.defaultName,
             source: legacy.source,
@@ -334,7 +355,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
       clearTimeout(previewTimerRef.current);
       if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
     };
-  }, [scheduleChange]);
+  }, [defaultDocType, docOrder, scheduleChange, storageKey]);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -441,7 +462,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
     const explicit = detectExplicitDocType(txt);
     let nextType = docType;
     let switched = false;
-    if (explicit && explicit !== docType) {
+    if (explicit && explicit !== docType && docOrder.includes(explicit)) {
       persistDrafts(docType, currentName, source, dirty, filesMap.size > 0);
       nextType = explicit;
       switched = true;
@@ -742,7 +763,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
           <div className="kicker" id="kicker">
             {cfg.kicker}
           </div>
-          <h1>论文编辑室</h1>
+          <h1>{headingTitle}</h1>
           <p id="introDesc">{cfg.desc}</p>
         </div>
         <div className="actions">
@@ -826,7 +847,7 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
             dark={darkMode}
             value={docType}
             onChange={handleDocTypeChange}
-            options={DOC_ORDER.map((k) => ({ value: k, label: DOC_OPTION_LABELS[k] }))}
+            options={docOrder.map((k) => ({ value: k, label: DOC_OPTION_LABELS[k] }))}
           />
           <span className="file-icon" aria-hidden="true">
             文稿
@@ -1093,7 +1114,9 @@ const ThesisWorkbench = ({ hidden = false, darkMode = false }) => {
               <p>
                 {docType === "thesis"
                   ? `可添加 PNG、JPG、WebP、SVG 图片、一份参考文献文件（.bib）和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按文件名自动对应文中插入的图片，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
-                  : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`}
+                  : docType === "practice_report"
+                    ? `实践课程报告模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片以及可选的参考文献文件（.bib），按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
+                    : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`}
               </p>
               {[...filesMap.entries()].map(([k, f]) => (
                 <div className="entry" key={k}>

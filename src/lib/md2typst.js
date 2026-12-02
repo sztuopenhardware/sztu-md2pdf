@@ -4,6 +4,7 @@ import {
   gradeSectionName,
   guidanceSectionName,
   midtermSectionName,
+  practiceReportSectionName,
   proposalSectionName,
   reviewSectionName,
   sectionName,
@@ -493,18 +494,71 @@ export function extractSztuInfo(meta) {
   };
 }
 
+export function extractPracticeReportInfo(meta) {
+  const projectName = metaStr(meta, "project-name", "project_name") || parseTitleSingle(meta);
+  const [evY, evM, evD] = parseYmdDate(metaStr(meta, "eval-date", "eval_date"));
+
+  const kwZh = [];
+  for (const item of metaList(meta, "keywords", "keywords-zh")) {
+    kwZh.push(...item.split(/[;；]/).map((x) => x.trim()).filter(Boolean));
+  }
+  const kwEn = [];
+  for (const item of metaList(meta, "keywords-en", "keywords_en")) {
+    kwEn.push(...item.split(/[;；]/).map((x) => x.trim()).filter(Boolean));
+  }
+
+  const info = {
+    "course-name": metaStr(meta, "course-name", "course_name", "course"),
+    "course-code": metaStr(meta, "course-code", "course_code", "course-id", "course_id"),
+    "project-name": projectName,
+    "project-name-en":
+      metaStr(meta, "project-name-en", "project_name_en", "title-en", "title_en") ||
+      "Shenzhen Technology University Practice Course Report",
+    instructor: metaStr(meta, "instructor", "teacher", "supervisor"),
+    "student-name": metaStr(meta, "student-name", "student_name", "author", "student", "name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    "class-name": metaStr(meta, "class-name", "class_name", "class"),
+    "practice-location": metaStr(meta, "practice-location", "practice_location", "location", "place"),
+    "practice-time": metaStr(meta, "practice-time", "practice_time", "period", "duration"),
+    "submit-date": metaStr(meta, "submit-date", "submit_date", "date"),
+    "cover-score": metaStr(meta, "cover-score", "cover_score", "score"),
+    "teacher-comment": metaStr(meta, "teacher-comment", "teacher_comment", "eval-comment", "eval_comment"),
+    "eval-col1": metaStr(meta, "eval-col1", "eval_col1"),
+    "eval-col2": metaStr(meta, "eval-col2", "eval_col2"),
+    "eval-col3": metaStr(meta, "eval-col3", "eval_col3"),
+    "eval-col4": metaStr(meta, "eval-col4", "eval_col4"),
+    "score-daily": metaStr(meta, "score-daily", "score_daily"),
+    "score-project": metaStr(meta, "score-project", "score_project"),
+    "score-report": metaStr(meta, "score-report", "score_report"),
+    "score-total": metaStr(meta, "score-total", "score_total"),
+    "teacher-sign": metaStr(meta, "teacher-sign", "teacher_sign"),
+    "eval-year": evY,
+    "eval-month": evM,
+    "eval-day": evD,
+  };
+
+  return {
+    title: projectName || info["course-name"] || "实践课程报告",
+    info,
+    infoTyp: infoToTypst(info),
+    keywordsZh: kwZh,
+    keywordsEn: kwEn,
+  };
+}
+
 export function texToTypstMath(tex) {
   const raw = String(tex || "").trim();
   if (!raw) return "";
+  const safe = raw.replace(/(?<!\\)%/g, "\\%");
   const fn = globalThis.tex2typst;
   if (typeof fn === "function") {
     try {
-      return String(fn(raw)).trim();
+      return String(fn(safe)).trim();
     } catch {
-      return raw;
+      return safe;
     }
   }
-  return raw;
+  return safe;
 }
 
 export function parseGridTable(lines) {
@@ -2005,5 +2059,247 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
     bibAtt,
     extraIssues: ctx.extraIssues,
     sztuMeta,
+  };
+}
+
+export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong = false, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const bibAtt = attachments.find((a) => a.ext === "bib");
+  if ("bibliography" in meta && !bibAtt) {
+    throw new Error("请点击「附件」导入参考文献文件（.bib）。");
+  }
+
+  const prpMeta = extractPracticeReportInfo(meta);
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+
+  const refNums = new Set();
+  if (!bibAtt) {
+    let scanArea = null;
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const tok = tokens[idx];
+      if (tok.type === "heading_open") {
+        const lvl = parseInt(tok.tag.slice(1), 10);
+        if (lvl === 1) scanArea = practiceReportSectionName((tokens[idx + 1]?.content || "").trim());
+        idx += 2;
+        continue;
+      }
+      if (scanArea === "ref" && tok.type === "paragraph_open") {
+        const raw = unescapeMd((tokens[idx + 1]?.content || "").trim());
+        const mRef = raw.match(/^\[(\d+)\]/);
+        if (mRef) refNums.add(parseInt(mRef[1], 10));
+        idx += 2;
+      }
+    }
+  }
+
+  const ctx = createDocContext(attachments, footnotes, refNums);
+  const emittedRefLabels = new Set();
+
+  const sections = { zh: [], en: [], body: [], reflection: [], ref: [], appendix: [], eval: [] };
+  const present = new Set();
+  const seenHeadingIds = new Set();
+  let area = null;
+  let listStack = [];
+
+  function pushToSection(chunk) {
+    if (!chunk) return;
+    if (area === null) {
+      area = "body";
+      present.add("body");
+    }
+    sections[area].push(chunk);
+  }
+
+  function uniqueLabel(raw) {
+    const base = raw.trim().replace(/[^A-Za-z0-9_\u4e00-\u9fff-]/g, "-") || "prp-sec";
+    let cand = base;
+    let n = 2;
+    while (seenHeadingIds.has(cand)) {
+      cand = `${base}-${n++}`;
+    }
+    seenHeadingIds.add(cand);
+    return cand;
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+
+      if (lvl === 1) {
+        area = practiceReportSectionName(htext);
+        ctx.area = area;
+        present.add(area);
+        if (area === "ref" && bibAtt) {
+          throw new Error("使用参考文献文件（.bib）自动生成列表时，请删去手写的「参考文献」章节，以免重复。");
+        }
+        if (area === "zh" || area === "en" || area === "ref" || area === "reflection" || area === "eval") {
+          continue;
+        }
+        if (area === "appendix") {
+          const stripped = htext.replace(/^\s*附录(?:\s*[：:]\s*|\s+|$)/, "").trim();
+          const lbl = uniqueLabel("prp-appendix-" + (stripped || "sec"));
+          if (stripped) {
+            pushToSection(`= ${renderTextSegments(stripped, ctx)}\n<${lbl}>`);
+          } else {
+            pushToSection(`#heading(level: 1)[]\n<${lbl}>`);
+          }
+          continue;
+        }
+      }
+      if (area === "eval") {
+        pushToSection(`*${renderInlineTokens(inlineTok.children, ctx)}*`);
+        continue;
+      }
+      const lbl = uniqueLabel(htext);
+      pushToSection(`${"=".repeat(lvl)} ${renderInlineTokens(inlineTok.children, ctx)}\n<${lbl}>`);
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") {
+          pushToSection(renderGridTableTypst(ph.table, ph.caption, ctx));
+        } else if (ph.kind === "displaymath") {
+          pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
+        }
+        continue;
+      }
+
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      if (area === "zh" || area === "en") {
+        const isZh = area === "zh";
+        const kwMatch = trimmed.match(
+          isZh
+            ? /^(?:【\s*关键词\s*[：:]?\s*】[：:]?\s*|关键词\s*[：:]\s*)(.*)$/i
+            : /^(?:【\s*Key\s*words?\s*[：:]?\s*】[：:]?\s*|Key\s*words?\s*[：:]\s*)(.*)$/i
+        );
+        if (kwMatch) {
+          const parsed = kwMatch[1].split(/[;；]/).map((x) => x.trim()).filter(Boolean);
+          if (parsed.length) {
+            if (isZh) prpMeta.keywordsZh = parsed;
+            else prpMeta.keywordsEn = parsed;
+          }
+          continue;
+        }
+        const absPrefix = isZh
+          ? /^(?:【\s*摘要\s*[：:]?\s*】[：:]?\s*|摘要\s*[：:]\s*)/i
+          : /^(?:【\s*Abstract\s*[：:]?\s*】[：:]?\s*|Abstract\s*[：:]\s*)/i;
+        if (absPrefix.test(trimmed)) {
+          const rest = stripLeadingLabel(trimmed, absPrefix);
+          if (rest && rest.trim()) {
+            pushToSection(renderTextSegments(rest.trim(), ctx));
+          }
+          continue;
+        }
+      }
+
+      if (isStandaloneImageInline(inlineTok)) {
+        pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        continue;
+      }
+
+      if (area === "ref" && !bibAtt && refNums.size) {
+        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]/);
+        if (mRef) {
+          const n = parseInt(mRef[1], 10);
+          if (!emittedRefLabels.has(n)) {
+            emittedRefLabels.add(n);
+            pushToSection(`#box[]<sztu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
+            continue;
+          }
+        }
+      }
+
+      pushToSection(renderInlineTokens(inlineTok.children, ctx));
+    }
+  }
+
+  if (ctx.cited && !bibAtt) {
+    throw new Error("文中包含文献引用标记，请在「附件」中添加对应的参考文献文件（.bib）。");
+  }
+
+  const preamble = [
+    `#let prp-reading = ${reading ? "true" : "false"}`,
+    `#let prp-has-zhongsong = ${!reading && hasZhongsong ? "true" : "false"}`,
+    `#let prp-has-bib = ${bibAtt ? "true" : "false"}`,
+    `#let prp-info = ${prpMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const joinSec = (arr) => arr.join("\n\n");
+  const parts = [preamble, layoutTyp, "#prp-cover()\n#prp-toc()\n"];
+
+  if (present.has("zh") || present.has("en")) {
+    parts.push("#{\n  show: prp-abstract-pages");
+    if (present.has("zh")) {
+      parts.push(`  prp-abstract-cn(keywords: ${typstArray(prpMeta.keywordsZh)})[\n${joinSec(sections.zh)}\n  ]`);
+    }
+    if (present.has("en")) {
+      parts.push(`  prp-abstract-en(keywords: ${typstArray(prpMeta.keywordsEn)})[\n${joinSec(sections.en)}\n  ]`);
+    }
+    parts.push("}\n");
+  }
+
+  const hasMainChunks =
+    present.has("body") ||
+    present.has("reflection") ||
+    present.has("ref") ||
+    Boolean(bibAtt) ||
+    present.has("appendix");
+
+  if (hasMainChunks) {
+    const mainParts = [];
+    if (sections.body.length) mainParts.push(joinSec(sections.body));
+    if (present.has("reflection")) {
+      mainParts.push(`#prp-reflection[\n${joinSec(sections.reflection)}\n]`);
+    }
+    if (bibAtt) {
+      mainParts.push("#prp-bibliography()");
+    } else if (present.has("ref")) {
+      mainParts.push(`#prp-manual-references[\n${joinSec(sections.ref)}\n]`);
+    }
+    if (present.has("appendix")) {
+      mainParts.push(`#show: prp-appendix\n${joinSec(sections.appendix)}`);
+    }
+    mainParts.push('#metadata("body-end") <prp-body-end>');
+    parts.push(`#prp-mainmatter[\n${mainParts.join("\n\n")}\n]\n`);
+  }
+
+  if (present.has("eval") && sections.eval.length) {
+    parts.push(`#prp-eval-page(comment-body: [\n${joinSec(sections.eval)}\n])\n`);
+  } else {
+    parts.push("#prp-eval-page()\n");
+  }
+
+  return {
+    mainTyp: parts.join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt,
+    extraIssues: ctx.extraIssues,
   };
 }
