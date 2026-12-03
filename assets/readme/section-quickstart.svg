@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="124" viewBox="0 0 1200 124"
+     role="img" aria-labelledby="title desc">
+  <title id="title">03 / QUICK START — 一分钟上手：在线使用或本地二次开发</title>
+  <desc id="desc">章节标题横幅：介绍如何通过 GitHub Pages 在线直接使用或通过 Node.js 与 Python 在本地启动开发与构建。</desc>
+
+  <defs>
+    <linearGradient id="barGrad3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A74FB" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="122" rx="20" fill="#FAFAFC" stroke="#DCE5FE" stroke-width="2" />
+
+  <rect x="32" y="24" width="6" height="76" rx="3" fill="url(#barGrad3)" />
+
+  <path d="M 1152 22 L 1172 22 L 1172 42" stroke="#9AA0C2" stroke-width="1.5" fill="none" opacity="0.8" />
+
+  <text x="58" y="45" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB" letter-spacing="1.2">03 / QUICK START</text>
+  <text x="58" y="94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="38" font-weight="800" fill="#00054B">一分钟上手：在线使用或本地二次开发</text>
+</svg>

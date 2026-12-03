@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="124" viewBox="0 0 1200 124"
+     role="img" aria-labelledby="title desc">
+  <title id="title">01 / DOCUMENT SUITE — 一套工作台，覆盖毕设 8 类文档与实践报告</title>
+  <desc id="desc">章节标题横幅：介绍深圳技术大学本科毕业论文工作台支持的 8 类过程文档及实践课程报告共 9 类官方模板。</desc>
+
+  <defs>
+    <linearGradient id="barGrad1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A74FB" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="122" rx="20" fill="#FAFAFC" stroke="#DCE5FE" stroke-width="2" />
+
+  <!-- Left royal blue accent rule -->
+  <rect x="32" y="24" width="6" height="76" rx="3" fill="url(#barGrad1)" />
+
+  <!-- Corner registration mark -->
+  <path d="M 1152 22 L 1172 22 L 1172 42" stroke="#9AA0C2" stroke-width="1.5" fill="none" opacity="0.8" />
+
+  <text x="58" y="45" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB" letter-spacing="1.2">01 / DOCUMENT SUITE</text>
+  <text x="58" y="94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="38" font-weight="800" fill="#00054B">一套工作台，覆盖毕设 8 类文档与实践报告</text>
+</svg>

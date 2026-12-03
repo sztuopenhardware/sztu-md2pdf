@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="390" viewBox="0 0 1200 390"
+     role="img" aria-labelledby="title desc">
+  <title id="title">论文工作台 sztu-md2pdf — 深圳技术大学浏览器本地 Markdown 转标准 PDF 工具集</title>
+  <desc id="desc">左侧展示项目名称与核心价值：在浏览器本地用 Markdown 编写并 1:1 导出深圳技术大学本科毕业论文与实践报告 PDF；右侧展示从 thesis.md 到标准 A4 排版 PDF 的转换示意与格式合规标识。</desc>
+
+  <defs>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A74FB" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="cubeTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#4A74FB" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed background for light & dark GitHub pages -->
+  <rect x="1" y="1" width="1198" height="388" rx="24" fill="#FAFAFC" stroke="#DCE5FE" stroke-width="2" />
+
+  <!-- Subtle drafting grid hairlines -->
+  <g stroke="#E6E9F4" stroke-width="1" opacity="0.75">
+    <line x1="200" y1="2" x2="200" y2="388" />
+    <line x1="400" y1="2" x2="400" y2="388" />
+    <line x1="600" y1="2" x2="600" y2="388" />
+    <line x1="800" y1="2" x2="800" y2="388" />
+    <line x1="1000" y1="2" x2="1000" y2="388" />
+  </g>
+
+  <!-- A4 corner registration marks -->
+  <g stroke="#9AA0C2" stroke-width="1.5" fill="none" opacity="0.8">
+    <path d="M 24 42 L 24 24 L 42 24" />
+    <path d="M 1158 24 L 1176 24 L 1176 42" />
+    <path d="M 24 348 L 24 366 L 42 366" />
+    <path d="M 1158 366 L 1176 366 L 1176 348" />
+  </g>
+
+  <!-- Left column: identity & plain-language value -->
+  <g id="title-block" transform="translate(64 52)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <!-- Eyebrow pill with geometric cube motif -->
+    <rect x="0" y="0" width="336" height="38" rx="19" fill="#EEF2FF" stroke="#C8D7FE" stroke-width="1.2" />
+    <g transform="translate(14 8)">
+      <polygon points="11,1 21,6.5 11,12 1,6.5" fill="url(#cubeTop)" />
+      <polygon points="1,6.5 11,12 11,22 1,16.5" fill="#4A74FB" />
+      <polygon points="21,6.5 11,12 11,22 21,16.5" fill="#00054B" />
+    </g>
+    <text x="44" y="25" font-size="17" font-weight="600" fill="#00054B" letter-spacing="0.3">SZTU · 浏览器本地学术排版工作台</text>
+
+    <!-- Main project title + repo slug -->
+    <text x="0" y="114" font-size="54" font-weight="800" fill="#00054B" letter-spacing="1">论文工作台</text>
+    <rect x="292" y="74" width="164" height="42" rx="10" fill="#EEF2FF" stroke="#C8D7FE" stroke-width="1.2" />
+    <text x="374" y="102" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#4A74FB">sztu-md2pdf</text>
+
+    <!-- Two-line value statement -->
+    <text x="0" y="172" font-size="22" font-weight="500" fill="#333752">写 Markdown，在浏览器本地直接导出</text>
+    <text x="0" y="208" font-size="22" font-weight="500" fill="#333752">1:1 对齐深圳技术大学规范的标准 A4 PDF</text>
+
+    <!-- Three concise capability chips -->
+    <g transform="translate(0 244)">
+      <rect x="0" y="0" width="152" height="42" rx="12" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <text x="76" y="27" text-anchor="middle" font-size="18" font-weight="600" fill="#00054B">9 类官方模板</text>
+
+      <rect x="166" y="0" width="212" height="42" rx="12" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <text x="272" y="27" text-anchor="middle" font-size="18" font-weight="600" fill="#00054B">Typst WASM 本地编译</text>
+
+      <rect x="392" y="0" width="156" height="42" rx="12" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <text x="470" y="27" text-anchor="middle" font-size="18" font-weight="600" fill="#00054B">零安装 · 零上传</text>
+    </g>
+  </g>
+
+  <!-- Right column: project-native Markdown -> A4 PDF specimen -->
+  <g id="project-proof" transform="translate(652 44)">
+    <!-- Source Markdown card -->
+    <g id="md-source" transform="translate(0 24)">
+      <rect x="0" y="0" width="204" height="254" rx="14" fill="#131523" />
+      <circle cx="20" cy="20" r="4.5" fill="#E0473C" />
+      <circle cx="35" cy="20" r="4.5" fill="#F59E0B" />
+      <circle cx="50" cy="20" r="4.5" fill="#22C55E" />
+      <text x="68" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#9AA0C2">thesis.md</text>
+      <line x1="14" y1="38" x2="190" y2="38" stroke="#262A40" stroke-width="1" />
+
+      <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16">
+        <text x="16" y="68" fill="#72759C">---</text>
+        <text x="16" y="94" fill="#7DD3FC">doc-type: thesis</text>
+        <text x="16" y="120" fill="#72759C">---</text>
+        <text x="16" y="156" fill="#F3F5FF" font-weight="700"># 摘要</text>
+        <text x="16" y="188" fill="#A5B4FC">$$ Δxᵢ = x̄ - xᵢ $$</text>
+        <text x="16" y="220" fill="#86EFAC">![图1](fig1.png)</text>
+      </g>
+    </g>
+
+    <!-- Compiler bridge -->
+    <g id="compiler-bridge" transform="translate(212 122)">
+      <rect x="0" y="0" width="60" height="32" rx="16" fill="url(#accentGrad)" />
+      <text x="30" y="21" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" fill="#FFFFFF">Typst</text>
+      <path d="M 6 46 L 48 46 M 41 39 L 50 46 L 41 53" stroke="#4A74FB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    </g>
+
+    <!-- Output A4 sheet -->
+    <g id="a4-output" transform="translate(280 4)">
+      <!-- Subtle depth sheet -->
+      <rect x="6" y="8" width="212" height="292" rx="12" fill="#E6E9F4" />
+      <!-- Crisp A4 sheet -->
+      <rect x="0" y="0" width="212" height="292" rx="12" fill="#FFFFFF" stroke="#C8D7FE" stroke-width="1.5" />
+
+      <!-- Running header -->
+      <text x="106" y="28" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" fill="#72759C">深圳技术大学本科毕业论文</text>
+      <line x1="20" y1="38" x2="192" y2="38" stroke="#D7DBEC" stroke-width="1" />
+
+      <!-- Thesis title & body lines -->
+      <text x="106" y="64" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#00054B">微结构位移重复性分析</text>
+      <rect x="22" y="78" width="168" height="7" rx="3.5" fill="#E6E9F4" />
+      <rect x="22" y="92" width="142" height="7" rx="3.5" fill="#E6E9F4" />
+
+      <!-- Equation block -->
+      <rect x="22" y="110" width="168" height="36" rx="8" fill="#F5F6FA" stroke="#DCE5FE" stroke-width="1" />
+      <text x="76" y="133" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#131523">Δxᵢ = x̄ − xᵢ</text>
+      <text x="179" y="133" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#72759C">(3-1)</text>
+
+      <!-- Three-line academic table -->
+      <line x1="22" y1="164" x2="190" y2="164" stroke="#00054B" stroke-width="2" />
+      <rect x="22" y="168" width="168" height="14" fill="#EEF2FF" />
+      <line x1="22" y1="184" x2="190" y2="184" stroke="#9AA0C2" stroke-width="1" />
+      <rect x="26" y="191" width="60" height="6" rx="3" fill="#D7DBEC" />
+      <rect x="104" y="191" width="76" height="6" rx="3" fill="#D7DBEC" />
+      <rect x="26" y="205" width="74" height="6" rx="3" fill="#D7DBEC" />
+      <rect x="114" y="205" width="66" height="6" rx="3" fill="#D7DBEC" />
+      <line x1="22" y1="220" x2="190" y2="220" stroke="#00054B" stroke-width="2" />
+
+      <!-- Running footer -->
+      <text x="106" y="246" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#72759C">第 1 页，共 24 页</text>
+
+      <!-- Check passed pill -->
+      <rect x="88" y="260" width="116" height="28" rx="14" fill="#ECFDF3" stroke="#86EFAC" stroke-width="1.2" />
+      <text x="146" y="279" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#15803D">✓ 格式合规</text>
+    </g>
+  </g>
+</svg>

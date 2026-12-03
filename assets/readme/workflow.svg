@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="356" viewBox="0 0 1200 356"
+     role="img" aria-labelledby="title desc">
+  <title id="title">浏览器本地四步排版流水线</title>
+  <desc id="desc">展示论文工作台在本地浏览器中执行的四个阶段：01 编写与导入、02 实时预览校验、03 本地 WASM 编译、04 标准 A4 导出，以及底部 Strict CSP 隐私边界说明。</desc>
+
+  <defs>
+    <linearGradient id="stepAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4A74FB" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="354" rx="24" fill="#FAFAFC" stroke="#DCE5FE" stroke-width="2" />
+
+  <!-- Subtle drafting hairlines -->
+  <g stroke="#E6E9F4" stroke-width="1" opacity="0.7">
+    <line x1="314" y1="2" x2="314" y2="266" />
+    <line x1="600" y1="2" x2="600" y2="266" />
+    <line x1="886" y1="2" x2="886" y2="266" />
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <!-- Stage 01 -->
+    <g transform="translate(48 34)">
+      <rect x="0" y="0" width="246" height="222" rx="16" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <rect x="20" y="20" width="48" height="28" rx="8" fill="#EEF2FF" />
+      <text x="44" y="40" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB">01</text>
+      <text x="20" y="84" font-size="22" font-weight="800" fill="#00054B">编写与导入</text>
+      <line x1="20" y1="100" x2="226" y2="100" stroke="#E6E9F4" stroke-width="1" />
+      <text x="20" y="132" font-size="18" fill="#333752">Markdown / YAML</text>
+      <text x="20" y="164" font-size="18" fill="#333752">doc-type 自动识别</text>
+      <text x="20" y="196" font-size="18" fill="#333752">图片与 .bib 附件</text>
+    </g>
+
+    <!-- Arrow 1 -> 2 -->
+    <path d="M 300 145 L 326 145 M 319 138 L 328 145 L 319 152" stroke="#4A74FB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+    <!-- Stage 02 -->
+    <g transform="translate(334 34)">
+      <rect x="0" y="0" width="246" height="222" rx="16" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <rect x="20" y="20" width="48" height="28" rx="8" fill="#EEF2FF" />
+      <text x="44" y="40" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB">02</text>
+      <text x="20" y="84" font-size="22" font-weight="800" fill="#00054B">实时预览校验</text>
+      <line x1="20" y1="100" x2="226" y2="100" stroke="#E6E9F4" stroke-width="1" />
+      <text x="20" y="132" font-size="18" fill="#333752">KaTeX 实时公式预览</text>
+      <text x="20" y="164" font-size="18" fill="#333752">50+ 条官方格式规则</text>
+      <text x="20" y="196" font-size="18" fill="#333752">即时定位问题行</text>
+    </g>
+
+    <!-- Arrow 2 -> 3 -->
+    <path d="M 586 145 L 612 145 M 605 138 L 614 145 L 605 152" stroke="#4A74FB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+    <!-- Stage 03 -->
+    <g transform="translate(620 34)">
+      <rect x="0" y="0" width="246" height="222" rx="16" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <rect x="20" y="20" width="48" height="28" rx="8" fill="#EEF2FF" />
+      <text x="44" y="40" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB">03</text>
+      <text x="20" y="84" font-size="22" font-weight="800" fill="#00054B">本地 WASM 编译</text>
+      <line x1="20" y1="100" x2="226" y2="100" stroke="#E6E9F4" stroke-width="1" />
+      <text x="20" y="132" font-size="18" fill="#333752">tex2typst 公式转换</text>
+      <text x="20" y="164" font-size="18" fill="#333752">Typst WASM 引擎</text>
+      <text x="20" y="196" font-size="18" fill="#333752">官方 .typ 版式模板</text>
+    </g>
+
+    <!-- Arrow 3 -> 4 -->
+    <path d="M 872 145 L 898 145 M 891 138 L 900 145 L 891 152" stroke="#4A74FB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+    <!-- Stage 04 -->
+    <g transform="translate(906 34)">
+      <rect x="0" y="0" width="246" height="222" rx="16" fill="#FFFFFF" stroke="#DCE5FE" stroke-width="1.5" />
+      <rect x="20" y="20" width="48" height="28" rx="8" fill="#EEF2FF" />
+      <text x="44" y="40" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" fill="#4A74FB">04</text>
+      <text x="20" y="84" font-size="22" font-weight="800" fill="#00054B">标准 A4 导出</text>
+      <line x1="20" y1="100" x2="226" y2="100" stroke="#E6E9F4" stroke-width="1" />
+      <text x="20" y="132" font-size="18" fill="#333752">pdf-lib 拼合校名封面</text>
+      <text x="20" y="164" font-size="18" fill="#333752">本机或开源字体回退</text>
+      <text x="20" y="196" font-size="18" fill="#333752">一键导出规范 PDF</text>
+    </g>
+
+    <!-- Privacy guarantee bar -->
+    <rect x="48" y="280" width="1104" height="46" rx="12" fill="#EEF2FF" stroke="#C8D7FE" stroke-width="1.2" />
+    <rect x="48" y="280" width="8" height="46" rx="4" fill="url(#stepAccent)" />
+    <text x="606" y="309" text-anchor="middle" font-size="18" font-weight="600" fill="#00054B">隐私边界：Strict CSP (connect-src 'self') · 全程无服务器上传，文稿、图片与导出 PDF 始终保留在本机</text>
+  </g>
+</svg>
