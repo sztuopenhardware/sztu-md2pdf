@@ -14,7 +14,6 @@ import {
 
 export const SCHOOL_FONT_FAMILIES = [
   "Times New Roman",
-  "Arial",
   "Courier New",
   "SimSun",
   "SimHei",
@@ -369,7 +368,9 @@ const DOC_BUILD_META = {
     profile: "深圳技术大学 · 本科毕业论文（设计）评阅人评审表模板",
     rulesKey: "review_rules",
     minPages: 1,
+    maxPages: 1,
     minPageErr: "评阅人评审表 PDF 页数异常。",
+    maxPageErr: "SINGLE_PAGE_OVERFLOW：按深圳技术大学规范，评阅人评审表必须严格控制在 1 页内（禁止缩字或跨页）。当前内容已超出单页容量，请精简评语或标题后再导出。",
     reviewRule: "RV-HEAD",
     reviewMsg: "已按深圳技术大学评阅人评审表模板生成 PDF；打印提交前请核对评阅人信息、评语、建议成绩与签字栏。",
   },
@@ -378,7 +379,9 @@ const DOC_BUILD_META = {
     profile: "深圳技术大学 · 本科毕业论文（设计）答辩记录表模板",
     rulesKey: "defense_rules",
     minPages: 1,
+    maxPages: 1,
     minPageErr: "答辩记录表 PDF 页数异常。",
+    maxPageErr: "SINGLE_PAGE_OVERFLOW：按深圳技术大学规范，答辩记录表必须严格控制在 1 页内（禁止缩字或跨页）。当前内容已超出单页容量，请精简答辩问答或成员名单后再导出。",
     reviewRule: "DF-HEAD",
     reviewMsg: "已按深圳技术大学答辩记录表模板生成 PDF；打印提交前请核对答辩时间地点、成员名单、记录员与组长签字栏。",
   },
@@ -387,7 +390,9 @@ const DOC_BUILD_META = {
     profile: "深圳技术大学 · 本科毕业论文（设计）成绩考核表模板",
     rulesKey: "grade_rules",
     minPages: 1,
+    maxPages: 1,
     minPageErr: "成绩考核表 PDF 页数异常。",
+    maxPageErr: "SINGLE_PAGE_OVERFLOW：按深圳技术大学规范，成绩考核表必须严格控制在 1 页内（禁止缩字或跨页）。当前内容已超出单页容量，请精简答辩小组意见后再导出。",
     reviewRule: "GR-HEAD",
     reviewMsg: "已按深圳技术大学成绩考核表模板生成 PDF；打印提交前请核对答辩小组成员签名、组长签名及最终成绩。",
   },
@@ -567,6 +572,9 @@ export async function buildPdf({
   if (pageCount < buildMeta.minPages) {
     throw new Error(buildMeta.minPageErr || "生成 PDF 页数异常。");
   }
+  if (buildMeta.maxPages && pageCount > buildMeta.maxPages) {
+    throw new Error(`${buildMeta.maxPageErr}（当前排布为 ${pageCount} 页）`);
+  }
   for (let i = 0; i < pageCount; i++) {
     const { width, height } = finalDoc.getPage(i).getSize();
     if (Math.abs(width - 595.28) > 2 || Math.abs(height - 841.89) > 2) {
@@ -575,6 +583,27 @@ export async function buildPdf({
   }
   if (finalBytes.byteLength > 48 * 1024 * 1024) {
     throw new Error("生成的 PDF 超过 48 MB，请适当压缩文内图片后重试。");
+  }
+
+  if (!reading) {
+    if (docType === "thesis" && !hasZhongsong) {
+      remaining.push({
+        rule: "BODY",
+        line: null,
+        before: "学校字体模式下未检测到「华文中宋（STZhongsong）」，中文摘要大标题已自动回退宋体；正式提交前建议补装或导入华文中宋字体。",
+        after: null,
+        level: "review",
+      });
+    }
+    if (docType === "midterm" && !hasFzxbs) {
+      remaining.push({
+        rule: "MT-HEAD",
+        line: null,
+        before: "学校字体模式下未检测到「方正小标宋简体（FZXiaoBiaoSong-B05S）」，大标题已自动回退备用字体；正式提交前建议补装或导入方正小标宋简体。",
+        after: null,
+        level: "review",
+      });
+    }
   }
 
   if (!buildMeta.allowFront || !frontAtt) {

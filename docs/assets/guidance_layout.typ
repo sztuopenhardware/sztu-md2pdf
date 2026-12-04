@@ -17,12 +17,14 @@
   (
     宋体: "Noto Serif SC",
     黑体: "Noto Serif SC",
+    标题黑体: "Noto Serif SC",
     等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
   )
 } else {
   (
     宋体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun"),
     黑体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimHei"),
+    标题黑体: "SimHei",
     等宽: ((name: "Courier New", covers: "latin-in-cjk"), "SimHei"),
   )
 }
@@ -48,7 +50,7 @@
 
 #set page(
   paper: "a4",
-  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.4mm, right: 29.4mm),
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.84mm, right: 29.84mm),
   header: none,
   footer: none,
 )
@@ -57,7 +59,7 @@
 #show strong: it => gd-fakebold(it.body)
 #show raw.where(block: true): it => {
   set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.45em)
-  set text(font: gd-fonts.等宽, size: 9.5pt)
+  set text(font: gd-fonts.等宽, size: 9.5pt, top-edge: "ascender", bottom-edge: "descender")
   it
 }
 #show raw.where(block: false): set text(font: gd-fonts.等宽)
@@ -69,10 +71,10 @@
   block(above: 0pt, below: 12pt, width: 100%, breakable: false)[
     #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0.45em, justify: false)
     #align(center)[
-      #gd-fakebold(font: gd-fonts.黑体, size: 字号.小二)[深圳技术大学本科毕业论文（设计）]
+      #gd-fakebold(font: gd-fonts.标题黑体, size: 字号.小二)[深圳技术大学本科毕业论文（设计）]
     ]
     #align(center)[
-      #gd-fakebold(font: gd-fonts.黑体, size: 字号.小二)[指导过程记录表]
+      #gd-fakebold(font: gd-fonts.标题黑体, size: 字号.小二)[指导过程记录表]
     ]
   ]
 
@@ -117,10 +119,10 @@
     ]
 
     let content-cell = table.cell(align: left + top)[
-      #set text(font: gd-fonts.宋体, size: 字号.五号)
-      #set par(justify: true, leading: 0.65em, spacing: 0.45em, first-line-indent: 0pt)
-      #set list(indent: 1em, body-indent: 0.35em, spacing: 0.4em)
-      #set enum(indent: 1em, body-indent: 0.35em, spacing: 0.4em)
+      #set text(font: gd-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+      #set par(justify: true, leading: 5.1pt, spacing: 4.5pt, first-line-indent: 0pt)
+      #set list(indent: 1em, body-indent: 0.35em, spacing: 4pt)
+      #set enum(indent: 1em, body-indent: 0.35em, spacing: 4pt)
       #c-val
     ]
 
@@ -135,7 +137,7 @@
   }
 
   {
-    set table(stroke: 0.5pt + black, inset: (x: 2.2mm, y: 2mm))
+    set table(stroke: 0.5pt + black, inset: (x: 1.905mm, y: 2mm))
     table(
       columns: (59.4fr, 279.0fr, 90.0fr),
       table.header(

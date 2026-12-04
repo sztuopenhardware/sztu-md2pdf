@@ -1,4 +1,4 @@
-// SZTU Undergraduate Thesis Reviewer Evaluation Form Typst Layout (1:1 port of 6 评阅人评审表.doc)
+// SZTU Undergraduate Thesis Reviewer Evaluation Form Typst Layout (2026 calibrated spec)
 
 #let 字号 = (
   大号: 36pt,
@@ -17,12 +17,14 @@
   (
     宋体: "Noto Serif SC",
     黑体: "Noto Serif SC",
+    标题黑体: "Noto Serif SC",
     等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
   )
 } else {
   (
     宋体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun"),
     黑体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimHei"),
+    标题黑体: "SimHei",
     等宽: ((name: "Courier New", covers: "latin-in-cjk"), "SimHei"),
   )
 }
@@ -42,7 +44,7 @@
 #let rv-date-line(y, m, d) = {
   set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
   text(font: rv-fonts.宋体, size: 字号.四号)[
-    #box(width: 30pt, align(center)[#y])年#box(width: 22pt, align(center)[#m])月#box(width: 22pt, align(center)[#d])日
+    #box(width: 12.35mm, align(center)[#y])年#box(width: 9.88mm, align(center)[#m])月#box(width: 9.88mm, align(center)[#d])日
   ]
 }
 
@@ -50,16 +52,16 @@
 
 #set page(
   paper: "a4",
-  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.8mm, right: 29.8mm),
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.803mm, right: 29.878mm),
   header: none,
   footer: none,
 )
-#set text(font: rv-fonts.宋体, size: 字号.四号, lang: "zh", region: "cn")
-#set par(justify: true, leading: 0.75em, spacing: 0.5em, first-line-indent: 0pt)
+#set text(font: rv-fonts.宋体, size: 字号.五号, lang: "zh", region: "cn")
+#set par(justify: true, leading: 5.1pt, spacing: 5.1pt, first-line-indent: 0pt)
 #show strong: it => rv-fakebold(it.body)
 #show raw.where(block: true): it => {
   set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.45em)
-  set text(font: rv-fonts.等宽, size: 9.5pt)
+  set text(font: rv-fonts.等宽, size: 9.5pt, top-edge: "ascender", bottom-edge: "descender")
   it
 }
 #show raw.where(block: false): set text(font: rv-fonts.等宽)
@@ -67,59 +69,50 @@
 #let sztu-review(comment: [], has-comment: false) = {
   show link: set text(fill: black)
 
-  // Title block
-  block(above: 0pt, below: 12pt, width: 100%, breakable: false)[
-    #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0.45em, justify: false)
-    #align(center)[
-      #rv-fakebold(font: rv-fonts.黑体, size: 字号.小二)[深圳技术大学本科毕业论文(设计)]
+  // Fixed header block locking table top at y = 58.42 mm
+  block(above: 0pt, below: 0pt, width: 150.319mm, height: 33.02mm, breakable: false)[
+    #place(top + left, dy: 2.68mm, box(width: 100%)[
+      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
+      #align(center)[#rv-fakebold(font: rv-fonts.标题黑体, size: 字号.小二)[深圳技术大学本科毕业论文(设计)]]
+    ])
+    #place(top + left, dy: 13.69mm, box(width: 100%)[
+      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
+      #align(center)[#rv-fakebold(font: rv-fonts.标题黑体, size: 字号.小二)[评阅人评审表]]
+    ])
+    #place(top + left, dx: 4.807mm, dy: 25.03mm)[
+      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
+      #rv-fakebold(font: rv-fonts.黑体, size: 字号.三号)[学院：]#text(font: rv-fonts.宋体, size: 字号.三号)[#rv-info.at("department", default: "")]
     ]
-    #align(center)[
-      #rv-fakebold(font: rv-fonts.黑体, size: 字号.小二)[评阅人评审表]
+    #place(top + left, dx: 92.297mm, dy: 25.03mm)[
+      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
+      #rv-fakebold(font: rv-fonts.黑体, size: 字号.三号)[专业：]#text(font: rv-fonts.宋体, size: 字号.三号)[#rv-info.at("major", default: "")]
     ]
   ]
 
-  // Subtitle row: 学院 / 专业
-  block(above: 0pt, below: 8pt, width: 100%, breakable: false)[
-    #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-    #grid(
-      columns: (1fr, 1fr),
-      column-gutter: 8pt,
-      [
-        #text(font: rv-fonts.黑体, size: 字号.四号)[学院：]
-        #text(font: rv-fonts.宋体, size: 字号.四号)[#rv-info.at("department", default: "")]
-      ],
-      [
-        #text(font: rv-fonts.黑体, size: 字号.四号)[专业：]
-        #text(font: rv-fonts.宋体, size: 字号.四号)[#rv-info.at("major", default: "")]
-      ],
-    )
-  ]
-
-  let rv-kv(label, val) = {
-    set par(first-line-indent: 0pt, leading: 0.55em, spacing: 0pt, justify: false)
-    text(font: rv-fonts.黑体, size: 字号.四号)[#label]
-    text(font: rv-fonts.宋体, size: 字号.四号)[#val]
+  let rv-kv(label, val, leading-val: 4.2pt) = {
+    set par(first-line-indent: 0pt, leading: leading-val, spacing: 0pt, justify: false)
+    text(font: rv-fonts.黑体, size: 字号.四号)[#label] + text(font: rv-fonts.宋体, size: 字号.四号)[#val]
   }
 
-  let comment-head = block(above: 0pt, below: 8pt, sticky: true)[
-    #set par(first-line-indent: 0pt, leading: 0.55em, spacing: 0pt, justify: true)
-    #text(font: rv-fonts.黑体, size: 字号.四号)[评阅教师评语（从选题价值和难度、工作量、材料翔实性与论证严密性、创新性、撰写的水平与规范性等方面进行评述）：]
+  let comment-head = block(above: 0pt, below: 4pt, sticky: true)[
+    #set par(first-line-indent: 0pt, leading: 5.5pt, spacing: 0pt, justify: true)
+    #text(font: rv-fonts.黑体, size: 字号.四号)[评阅教师评语]#text(font: rv-fonts.宋体, size: 字号.五号)[（从选题价值和难度、工作量、材料翔实性与论证严密性、创新性、撰写的水平与规范性等方面进行评述）]#text(font: rv-fonts.黑体, size: 字号.四号)[：]
   ]
 
   let comment-body = if has-comment {
     block(above: 0pt, below: 0pt, width: 100%)[
-      #set text(font: rv-fonts.宋体, size: 字号.小四)
-      #set par(justify: true, leading: 0.8em, spacing: 0.55em, first-line-indent: (amount: 2em, all: true))
+      #set text(font: rv-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+      #set par(justify: true, leading: 5.1pt, spacing: 5.1pt, first-line-indent: (amount: 2em, all: true))
       #show heading: it => block(
-        above: 6pt,
-        below: 3pt,
+        above: 5pt,
+        below: 2.5pt,
         sticky: true,
-        par(first-line-indent: 0pt, justify: false, leading: 0.6em, spacing: 0pt)[
-          #rv-fakebold(font: rv-fonts.宋体, size: 字号.小四)[#it.body]
+        par(first-line-indent: 0pt, justify: false, leading: 5.1pt, spacing: 0pt)[
+          #rv-fakebold(font: rv-fonts.宋体, size: 字号.五号)[#it.body]
         ],
       )
-      #set list(indent: 2em, body-indent: 0.4em, spacing: 4pt)
-      #set enum(indent: 2em, body-indent: 0.4em, spacing: 4pt)
+      #set list(indent: 2em, body-indent: 0.25em, spacing: 3pt)
+      #set enum(indent: 2em, body-indent: 0.25em, spacing: 3pt)
       #show list: set par(first-line-indent: 0pt)
       #show enum: set par(first-line-indent: 0pt)
       #comment
@@ -128,14 +121,15 @@
     []
   }
 
-  let sign-tail = block(above: 10pt, below: 0pt, width: 100%, breakable: false)[
-    #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-    #align(right)[
+  let sign-tail = box(width: 146.509mm, height: 18pt)[
+    #place(top + left, dx: 35.88mm, dy: 0pt)[
+      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
       #text(font: rv-fonts.黑体, size: 字号.四号)[签名：]
-      #box(width: 85pt, align(center)[
+      #box(width: 34mm, align(center)[
         #text(font: rv-fonts.宋体, size: 字号.四号)[#rv-info.at("reviewer-sign", default: "")]
       ])
-      #h(6pt)
+    ]
+    #place(top + left, dx: 90.19mm, dy: 0pt)[
       #rv-date-line(
         rv-info.at("review-year", default: ""),
         rv-info.at("review-month", default: ""),
@@ -144,15 +138,27 @@
     ]
   ]
 
-  {
-    set table(stroke: 0.5pt + black, inset: (x: 3mm, y: 2.5mm))
-    table(
-      columns: (213.0fr, 213.1fr),
-      rows: (auto, 34pt, 34pt, auto, 38pt),
+  context {
+    let title-node = rv-kv("论文（设计）题目：", rv-info.at("title-single", default: ""), leading-val: 4.2pt)
+    let title-m = measure(block(width: 146.509mm)[#title-node])
+    let r0-h = calc.max(11.176mm, title-m.height + 6mm)
+    let title-delta = r0-h - 11.176mm
+    let r3-target = 167.876mm - title-delta
+    let r3-inner-target = r3-target - 5.2mm
+    let top-part = [
+      #comment-head
+      #comment-body
+    ]
+    let top-h = measure(block(width: 146.509mm)[#top-part]).height
+    let tail-h = measure(block(width: 146.509mm)[#sign-tail]).height
+    let pad-h = calc.max(4mm, r3-inner-target - top-h - tail-h)
+
+    set table(stroke: 0.5pt + black, inset: (x: 1.905mm, y: 0mm))
+    block(above: 0pt, below: 0pt, width: 150.319mm)[#table(
+      columns: (75.1595mm, 75.1595mm),
+      rows: (r0-h, 11.176mm, 11.176mm, auto, 11.176mm),
       // R0
-      table.cell(colspan: 2, align: left + horizon)[
-        #grid(columns: (0pt, 1fr), box(height: 20pt), rv-kv("论文（设计）题目：", rv-info.at("title-single", default: "")))
-      ],
+      table.cell(colspan: 2, align: left + horizon)[#title-node],
       // R1
       table.cell(align: left + horizon)[#rv-kv("姓名：", rv-info.at("author", default: ""))],
       table.cell(align: left + horizon)[#rv-kv("学号：", rv-info.at("student-id", default: ""))],
@@ -160,27 +166,15 @@
       table.cell(align: left + horizon)[#rv-kv("评阅教师姓名：", rv-info.at("reviewer", default: ""))],
       table.cell(align: left + horizon)[#rv-kv("职称：", rv-info.at("reviewer-title", default: ""))],
       // R3
-      table.cell(colspan: 2, align: left + top)[
-        #layout(bounds => context {
-          let top-part = [
-            #comment-head
-            #comment-body
-          ]
-          let top-h = measure(block(width: bounds.width)[#top-part]).height
-          let tail-h = measure(block(width: bounds.width)[#sign-tail]).height
-          let target-inner-h = 385pt
-          let pad-h = calc.max(12pt, target-inner-h - top-h - tail-h)
-          [
-            #top-part
-            #v(pad-h)
-            #sign-tail
-          ]
-        })
+      table.cell(colspan: 2, align: left + top, inset: (x: 1.905mm, top: 3.2mm, bottom: 2.0mm))[
+        #block(above: 0pt, below: 0pt, width: 100%)[#top-part]
+        #v(pad-h, weak: true)
+        #block(above: 0pt, below: 0pt, width: 100%)[#sign-tail]
       ],
       // R4
       table.cell(colspan: 2, align: left + horizon)[
         #rv-kv("建议成绩：", rv-info.at("suggested-score", default: ""))
       ],
-    )
+    )]
   }
 }

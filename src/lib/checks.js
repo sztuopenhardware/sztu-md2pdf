@@ -563,6 +563,16 @@ function examineMidterm(source) {
   });
 }
 
+function formBodyTextLength(tokens) {
+  let len = 0;
+  for (let j = 0; j < tokens.length; j++) {
+    if (tokens[j].type === "inline" && j > 0 && tokens[j - 1].type !== "heading_open") {
+      len += (tokens[j].content || "").trim().length;
+    }
+  }
+  return len;
+}
+
 function examineReview(source) {
   return examineFormCommon(source, {
     docLabel: "评阅人评审表",
@@ -581,6 +591,12 @@ function examineReview(source) {
       [["reviewer", "reviewer-name"], "评阅教师姓名"],
       [["reviewer-title", "title-rank"], "职称"],
     ],
+    extraChecks(_yamlMeta, tokens, _seen, issue) {
+      const len = formBodyTextLength(tokens);
+      if (len > 950) {
+        issue("RV-BODY", null, `评语正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
+      }
+    },
   });
 }
 
@@ -602,6 +618,12 @@ function examineDefense(source) {
       [["major", "priormajor"], "专业"],
       [["student-id", "student_id"], "学号"],
     ],
+    extraChecks(_yamlMeta, tokens, _seen, issue) {
+      const len = formBodyTextLength(tokens);
+      if (len > 900) {
+        issue("DF-QA", null, `答辩问答与成员区正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
+      }
+    },
   });
 }
 
@@ -621,10 +643,14 @@ function examineGrade(source) {
       [["author", "student", "name"], "姓名"],
       [["student-id", "student_id"], "学号"],
     ],
-    extraChecks(yamlMeta, _tokens, _seen, issue) {
+    extraChecks(yamlMeta, tokens, _seen, issue) {
       const score = yamlMeta["final-score"] || yamlMeta["final_score"] || yamlMeta["score"] || "";
       if (/\d+\.\d+/.test(score)) {
         issue("GR-OPINION", null, `成绩「${score}」含小数点；按表格要求如有小数点请四舍五入保留整数。`);
+      }
+      const len = formBodyTextLength(tokens);
+      if (len > 800) {
+        issue("GR-OPINION", null, `答辩小组意见约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
       }
     },
   });
@@ -793,6 +819,7 @@ export function examine(source, docType = "thesis") {
   const levels = [];
   const seen = [];
   const keys = new Set();
+  const manualRefs = [];
   let area = null;
 
   function issue(rule, line, oldVal, newVal = null, level = "review") {
@@ -845,11 +872,32 @@ export function examine(source, docType = "thesis") {
 
     if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
 
-    if (area === "ref" && /https?:\/\/|\bdoi\s*:|\b10\.\d{4,9}\//i.test(t.content)) {
-      issue("REF", i + 1, "文后发现 DOI/网址；核对是否为文章类型，不删除原始记录。");
+    if (area === "ref") {
+      if (/https?:\/\/|\bdoi\s*:|\b10\.\d{4,9}\//i.test(t.content)) {
+        issue("REF", i + 1, "文后发现 DOI/网址；核对是否为文章类型，不删除原始记录。");
+      }
+      const mRef = t.content.trim().match(/^(?:\\?\[(\d+)\\?\])\s*(.*)$/);
+      if (mRef) {
+        manualRefs.push(mRef[2] || t.content.trim());
+      }
     }
 
     const children = t.children || [];
+    for (const ch of children) {
+      if (ch.type === "image") {
+        const cap = (ch.content || (ch.children || []).map((x) => x.content || "").join("")).trim();
+        if (cap && /[。．.!！？?；;：:,，、]$/.test(cap)) {
+          issue("FIG", i + 1, `图题末尾不应加句末标点：「${cap}」`);
+        }
+      }
+    }
+    if (j >= 2 && tokens[j - 2].type === "table_close" && /^:\s*(.+)$/.test(t.content.trim())) {
+      const tabCap = t.content.trim().replace(/^:\s*/, "").trim();
+      if (tabCap && /[。．.!！？?；;：:,，、]$/.test(tabCap)) {
+        issue("TAB", i + 1, `表题末尾不应加句末标点：「${tabCap}」`);
+      }
+    }
+
     if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
     if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
 
@@ -925,6 +973,13 @@ export function examine(source, docType = "thesis") {
     issue("CHECK", null, "本模板需要按中文摘要、Abstract、正文章、参考文献、致谢、附录排列（也兼容后置 Abstract）。", null, "error");
   } else if (altOk && !sztuOk && seen.includes("en")) {
     issue("CHECK", null, "检测到英文摘要位于致谢之后；导出深圳技术大学本科 PDF 时将按模板规范置于中文摘要之后、正文之前。");
+  }
+
+  if (seen.includes("ref")) {
+    const foreignManual = manualRefs.filter((txt) => !/[\u4e00-\u9fff]/.test(txt)).length;
+    if (manualRefs.length < 10 || foreignManual < 2) {
+      issue("REF", null, `当前「参考文献」共 ${manualRefs.length} 篇（外文约 ${foreignManual} 篇）；按学校规范正式论文通常要求不少于 10 篇参考文献且外文不少于 2 篇。`);
+    }
   }
 
   return [lines.join(""), issues];

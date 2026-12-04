@@ -779,7 +779,7 @@ function unescapeMd(s) {
   return String(s || "").replace(/\\([\\`*_{}[\]()#+\-.!~])/g, "$1");
 }
 
-function formatCitationSuperscript(inner, refNums) {
+function formatCitationSuperscript(inner, refNums, useThesisSup = false) {
   const text = String(inner || "").trim();
   if (!refNums || !refNums.size || !/^(?:\[\s*\d+(?:\s*[,，、\-–—~]\s*\d+)*\s*\])+$/.test(text)) {
     return null;
@@ -788,11 +788,12 @@ function formatCitationSuperscript(inner, refNums) {
   if (!nums.some((n) => refNums.has(n))) {
     return null;
   }
+  const wrapSup = (s) => (useThesisSup ? `#sztu-cite-sup[${s}]` : `#super[${s}]`);
   const single = text.match(/^\[\s*(\d+)\s*\]$/);
   if (single) {
     const n = parseInt(single[1], 10);
     if (refNums.has(n)) {
-      return `#super[#link(<sztu-ref-${n}>)[\\[${n}\\]]]`;
+      return wrapSup(`#link(<sztu-ref-${n}>)[\\[${n}\\]]`);
     }
   }
   const body = text
@@ -803,7 +804,7 @@ function formatCitationSuperscript(inner, refNums) {
       const n = parseInt(m, 10);
       return refNums.has(n) ? `#link(<sztu-ref-${n}>)[${n}]` : m;
     });
-  return `#super[${body}]`;
+  return wrapSup(body);
 }
 
 function renderTextSegments(rawText, ctx) {
@@ -848,7 +849,7 @@ function renderTextSegments(rawText, ctx) {
       if (closed > i + 1) {
         const inner = unescapeMd(s.slice(i + 1, closed));
         const cit = ctx.area !== "ref" && ctx.refNums?.size
-          ? formatCitationSuperscript(inner, ctx.refNums)
+          ? formatCitationSuperscript(inner, ctx.refNums, Boolean(ctx.thesisCiteSup))
           : null;
         out += cit ?? `#super[${escapeTypstText(inner)}]`;
         i = closed + 1;
@@ -978,14 +979,27 @@ function renderGridTableTypst(tbl, caption, ctx) {
     }
     return content;
   };
-  if (tbl.headerRows.length) {
-    for (const row of tbl.headerRows) {
-      lines.push(`    table.header(${row.map(emitCell).join(", ")},),`);
+  if (ctx.threeLineTables) {
+    if (tbl.headerRows.length) {
+      const hdrItems = tbl.headerRows.flatMap((row) => row.map(emitCell)).join(", ");
+      lines.push(`    table.header(repeat: true, table.hline(stroke: 1.1pt), ${hdrItems}, table.hline(stroke: 0.6pt)),`);
+    } else {
+      lines.push("    table.hline(stroke: 1.1pt),");
     }
-    lines.push("    table.hline(stroke: 0.6pt),");
-  }
-  for (const row of tbl.bodyRows) {
-    lines.push(`    ${row.map(emitCell).join(", ")},`);
+    for (const row of tbl.bodyRows) {
+      lines.push(`    ${row.map(emitCell).join(", ")},`);
+    }
+    lines.push("    table.hline(stroke: 1.1pt),");
+  } else {
+    if (tbl.headerRows.length) {
+      for (const row of tbl.headerRows) {
+        lines.push(`    table.header(${row.map(emitCell).join(", ")},),`);
+      }
+      lines.push("    table.hline(stroke: 0.6pt),");
+    }
+    for (const row of tbl.bodyRows) {
+      lines.push(`    ${row.map(emitCell).join(", ")},`);
+    }
   }
   lines.push("  )]");
   if (caption) {
@@ -1046,12 +1060,25 @@ function renderPipeTableTypst(tbl, caption, ctx) {
     `    columns: ${nCols},`,
     `    align: ${alignsTyp},`,
   ];
-  for (const row of tbl.headerRows) {
-    lines.push(`    table.header(${row.map((c) => `[${c}]`).join(", ")},),`);
-  }
-  if (tbl.headerRows.length) lines.push("    table.hline(stroke: 0.6pt),");
-  for (const row of tbl.bodyRows) {
-    lines.push(`    ${row.map((c) => `[${c}]`).join(", ")},`);
+  if (ctx.threeLineTables) {
+    if (tbl.headerRows.length) {
+      const hdrItems = tbl.headerRows.flatMap((row) => row.map((c) => `[${c}]`)).join(", ");
+      lines.push(`    table.header(repeat: true, table.hline(stroke: 1.1pt), ${hdrItems}, table.hline(stroke: 0.6pt)),`);
+    } else {
+      lines.push("    table.hline(stroke: 1.1pt),");
+    }
+    for (const row of tbl.bodyRows) {
+      lines.push(`    ${row.map((c) => `[${c}]`).join(", ")},`);
+    }
+    lines.push("    table.hline(stroke: 1.1pt),");
+  } else {
+    for (const row of tbl.headerRows) {
+      lines.push(`    table.header(${row.map((c) => `[${c}]`).join(", ")},),`);
+    }
+    if (tbl.headerRows.length) lines.push("    table.hline(stroke: 0.6pt),");
+    for (const row of tbl.bodyRows) {
+      lines.push(`    ${row.map((c) => `[${c}]`).join(", ")},`);
+    }
   }
   lines.push("  )]");
   if (caption) {
@@ -1134,7 +1161,7 @@ function renderCommonBlockToken(tokens, idx, ctx, pushFn, listStack, placeholder
   return null;
 }
 
-function createDocContext(attachments, footnotes, refNums = new Set()) {
+function createDocContext(attachments, footnotes, refNums = new Set(), { threeLineTables = false, thesisCiteSup = false } = {}) {
   const attachmentsMap = new Map();
   attachments.forEach((a, idx) => {
     if (a.mime || a.ext === "svg") {
@@ -1149,6 +1176,8 @@ function createDocContext(attachments, footnotes, refNums = new Set()) {
     cited: false,
     refNums,
     area: null,
+    threeLineTables,
+    thesisCiteSup,
   };
 }
 
@@ -1426,7 +1455,7 @@ export function buildProposalTypstDocument({ source, reading, attachments, layou
   };
 }
 
-function parseFormSections({ body, attachments, sectionKeys, defaultArea, classifySection, subheadingMode = "bold" }) {
+function parseFormSections({ body, attachments, sectionKeys, defaultArea, classifySection, subheadingMode = "bold", midtermOutlineMode = false }) {
   const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
   const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
   const tokens = md.parse(preText, {});
@@ -1456,6 +1485,10 @@ function parseFormSections({ body, attachments, sectionKeys, defaultArea, classi
           ctx.area = sec;
           continue;
         }
+      }
+      if (midtermOutlineMode && area === "outline" && /^主要研究内容/.test(htext)) {
+        pushToSection(`#mt-research-heading[${renderInlineTokens(inlineTok.children, ctx)}]`);
+        continue;
       }
       if (subheadingMode === "heading") {
         const outLvl = Math.max(2, lvl);
@@ -1493,6 +1526,19 @@ function parseFormSections({ body, attachments, sectionKeys, defaultArea, classi
         const marker = cur.kind === "ol" ? "+ " : "- ";
         pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
         continue;
+      }
+
+      if (midtermOutlineMode && area === "outline") {
+        const mResearch = unescapeMd(trimmed).match(/^(主要研究内容[：:]?)\s*(.*)$/);
+        if (mResearch) {
+          pushToSection(`#mt-research-heading[${escapeTypstText(mResearch[1])}]`);
+          if (mResearch[2]) {
+            const restInline = md.parseInline(mResearch[2], {});
+            const restChildren = restInline?.[0]?.children || [];
+            pushToSection(renderInlineTokens(restChildren, ctx));
+          }
+          continue;
+        }
       }
 
       pushToSection(renderInlineTokens(inlineTok.children, ctx));
@@ -1658,6 +1704,7 @@ export function buildMidtermTypstDocument({ source, reading, hasFzxbs = false, h
     defaultArea: "outline",
     classifySection: midtermSectionName,
     subheadingMode: "heading",
+    midtermOutlineMode: true,
   });
 
   if (ctx.cited) {
@@ -1868,8 +1915,12 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
     }
   }
 
-  const ctx = createDocContext(attachments, footnotes, refNums);
+  const ctx = createDocContext(attachments, footnotes, refNums, {
+    threeLineTables: true,
+    thesisCiteSup: true,
+  });
   const emittedRefLabels = new Set();
+  const manualRefTexts = [];
 
   const sections = { zh: [], en: [], body: [], ref: [], ack: [], appendix: [] };
   const present = new Set();
@@ -1993,15 +2044,18 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
         continue;
       }
 
-      if (area === "ref" && !bibAtt && refNums.size) {
-        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]/);
+      if (area === "ref" && !bibAtt) {
+        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]\s*(.*)$/);
         if (mRef) {
           const n = parseInt(mRef[1], 10);
-          if (!emittedRefLabels.has(n)) {
-            emittedRefLabels.add(n);
-            pushToSection(`#box[]<sztu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
-            continue;
-          }
+          manualRefTexts.push(mRef[2] || trimmed);
+          const restRaw = rawContent.trim().replace(/^(?:\\?\[(\d+)\\?\])\s*/, "");
+          const restInline = md.parseInline(restRaw, {});
+          const restChildren = restInline?.[0]?.children || [];
+          const restTyp = renderInlineTokens(restChildren, ctx);
+          const lblPrefix = !emittedRefLabels.has(n) ? (emittedRefLabels.add(n), `#box[]<sztu-ref-${n}>`) : "";
+          pushToSection(`${lblPrefix}#sztu-ref-entry(${typstStr(String(n))})[${restTyp}]`);
+          continue;
         }
       }
 
@@ -2012,6 +2066,33 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
 
   if (ctx.cited && !bibAtt) {
     throw new Error("文中包含文献引用标记，请在「附件」中添加对应的参考文献文件（.bib）。");
+  }
+
+  if (bibAtt) {
+    const bibText = new TextDecoder("utf-8").decode(bibAtt.bytes);
+    const entries = bibText.split(/(?=^@\w+\s*\{)/m).filter((blk) => {
+      const m = blk.match(/^@(\w+)\s*\{/);
+      return m && !["comment", "preamble", "string"].includes(m[1].toLowerCase());
+    });
+    const foreignCount = entries.filter((blk) => {
+      if (/\blanguage\s*=\s*[{"']?(?:zh|chinese)/i.test(blk)) return false;
+      const bodyOnly = blk.replace(/^@\w+\s*\{[^,]*,/, "");
+      return !/[\u4e00-\u9fff]/.test(bodyOnly);
+    }).length;
+    if (entries.length < 10 || foreignCount < 2) {
+      ctx.extraIssues.push([
+        "REF",
+        `当前 .bib 文献库共 ${entries.length} 篇（外文约 ${foreignCount} 篇）；按学校规范正式论文通常要求不少于 10 篇参考文献且外文不少于 2 篇。`,
+      ]);
+    }
+  } else if (present.has("ref")) {
+    const foreignManual = manualRefTexts.filter((txt) => !/[\u4e00-\u9fff]/.test(txt)).length;
+    if (manualRefTexts.length < 10 || foreignManual < 2) {
+      ctx.extraIssues.push([
+        "REF",
+        `当前「参考文献」共 ${manualRefTexts.length} 篇（外文约 ${foreignManual} 篇）；按学校规范正式论文通常要求不少于 10 篇参考文献且外文不少于 2 篇。`,
+      ]);
+    }
   }
 
   const preamble = [

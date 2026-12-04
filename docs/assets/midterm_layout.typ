@@ -60,35 +60,20 @@
   ])
 ]
 
-#let mt-cell-val(val, align-mode: center, size: 字号.小四, min-size: 9pt, wrap: false) = {
+#let mt-cell-val(val, align-mode: center, size: 字号.五号, wrap: false) = {
   let s = str(val)
   if s == "" {
     []
   } else if wrap {
-    set par(first-line-indent: 0pt, leading: 0.55em, spacing: 0pt, justify: false)
-    text(font: mt-fonts.宋体, size: size)[#s]
+    align(align-mode + horizon)[
+      #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0pt, justify: false)
+      #text(font: mt-fonts.宋体, size: size)[#s]
+    ]
   } else {
-    layout(bounds => {
-      let max-w = bounds.width - 1pt
-      align(align-mode + horizon)[
-        #context {
-          let chosen = size
-          let cur = size
-          while cur >= min-size {
-            let m = measure(text(font: mt-fonts.宋体, size: cur)[#s])
-            if m.width <= max-w {
-              chosen = cur
-              break
-            }
-            cur = cur - 0.5pt
-            chosen = cur
-          }
-          if chosen < min-size { chosen = min-size }
-          set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-          text(font: mt-fonts.宋体, size: chosen)[#s]
-        }
-      ]
-    })
+    align(align-mode + horizon)[
+      #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0pt, justify: false)
+      #text(font: mt-fonts.宋体, size: size)[#s]
+    ]
   }
 }
 
@@ -99,18 +84,27 @@
   ]
 }
 
-#let mt-sign-line(label, val) = {
+#let mt-sign-line(label, val, blank-w: 45mm) = {
   set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
   text(font: mt-fonts.宋体, size: 字号.小四)[
-    #label#box(width: 85pt, align(center)[#val])
+    #label#box(width: blank-w, align(center)[#val])
   ]
 }
+
+#let mt-research-heading(body) = block(
+  above: 12pt,
+  below: 3pt,
+  sticky: true,
+  par(first-line-indent: 0pt, justify: false, leading: 0.45em, spacing: 0pt)[
+    #text(font: mt-fonts.宋体, size: 字号.小四, top-edge: "ascender", bottom-edge: "descender")[#body]
+  ],
+)
 
 #let horizontalrule = line(length: 100%, stroke: 0.5pt)
 
 #set page(
   paper: "a4",
-  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.8mm, right: 29.8mm),
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 29.84mm, right: 29.84mm),
   header: none,
   footer: none,
 )
@@ -149,49 +143,63 @@
   ]
 
   let mt-label-cell(txt) = table.cell(align: center + horizon)[
-    #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-    #text(font: mt-fonts.宋体, size: 字号.小四)[#txt]
+    #grid(
+      columns: (0pt, 1fr),
+      box(height: 6.4mm),
+      align(center + horizon)[
+        #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
+        #text(font: mt-fonts.宋体, size: 字号.小四)[#txt]
+      ],
+    )
   ]
 
-  let mt-body-cell(title, body, has-body, blank-h) = table.cell(colspan: 4)[
-    #block(above: 0pt, below: 5pt, sticky: true)[
-      #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-      #text(font: mt-fonts.宋体, size: 字号.小四)[#title]
-    ]
-    #if has-body {
-      set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
-      set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: (amount: 2em, all: true))
-      show heading: it => block(
-        above: 5pt,
-        below: 2.5pt,
-        sticky: true,
-        par(first-line-indent: 0pt, justify: false, leading: 4.5pt, spacing: 0pt)[
-          #mt-fakebold(font: mt-fonts.宋体, size: 字号.五号)[#it.body]
-        ],
-      )
-      set list(indent: 2em, body-indent: 0.4em, spacing: 4pt)
-      set enum(indent: 2em, body-indent: 0.4em, spacing: 4pt)
-      show list: set par(first-line-indent: 0pt)
-      show enum: set par(first-line-indent: 0pt)
-      show quote: set par(first-line-indent: 0pt)
-      show figure: set par(first-line-indent: 0pt)
-      show table: it => {
-        set text(font: mt-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")
-        set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.45em)
-        it
+  let mt-body-cell(title, body, has-body, blank-h, min-h: 0mm) = table.cell(colspan: 4)[
+    #let inner = [
+      #block(above: 0pt, below: 0pt, sticky: true)[
+        #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0pt, justify: false)
+        #text(font: mt-fonts.宋体, size: 字号.小四)[#title]
+      ]
+      #if has-body {
+        set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+        set par(justify: true, leading: 2.5pt, spacing: 3pt, first-line-indent: (amount: 2em, all: true))
+        show heading: it => block(
+          above: 5pt,
+          below: 2.5pt,
+          sticky: true,
+          par(first-line-indent: 0pt, justify: false, leading: 2.5pt, spacing: 0pt)[
+            #mt-fakebold(font: mt-fonts.宋体, size: 字号.五号)[#it.body]
+          ],
+        )
+        set list(indent: 2em, body-indent: 0.25em, spacing: 3pt)
+        set enum(indent: 2em, body-indent: 0.25em, spacing: 3pt)
+        show list: set par(first-line-indent: 0pt)
+        show enum: set par(first-line-indent: 0pt)
+        show quote: set par(first-line-indent: 0pt)
+        show figure: set par(first-line-indent: 0pt)
+        show table: it => {
+          set text(font: mt-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")
+          set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.45em)
+          it
+        }
+        body
+        v(4mm)
+      } else {
+        v(blank-h)
       }
-      body
+    ]
+    #if min-h > 0mm {
+      grid(columns: (0pt, 1fr), box(height: min-h), inner)
     } else {
-      v(blank-h)
+      inner
     }
   ]
 
   // Table 1: Student info + Outline + Progress detail
   {
-    set table(stroke: 0.5pt + black, inset: (x: 2.5mm, y: 2mm))
+    set table(stroke: 0.5pt + black, inset: (x: 1.905mm, y: 1.5mm))
     table(
-      columns: (70.95fr, 137.6fr, 84.75fr, 132.8fr),
-      rows: (26.65pt, 26.65pt, 26.65pt, 26.65pt, auto, auto),
+      columns: (25.03mm, 48.54mm, 29.90mm, 46.85mm),
+      rows: (auto, auto, auto, auto, auto, auto),
       // R0
       mt-label-cell("学生姓名"),
       table.cell(align: center + horizon)[#mt-cell-val(mt-info.at("author", default: ""))],
@@ -211,8 +219,8 @@
       mt-label-cell("论文题目"),
       table.cell(colspan: 3, align: left + horizon)[#mt-cell-val(mt-info.at("title-single", default: ""), align-mode: left, wrap: true)],
       // R4-R5
-      mt-body-cell("毕业论文（设计）的目录和主要研究内容：", outline, has-outline, 68mm),
-      mt-body-cell("毕业论文（设计）工作进展情况（详述）：", progress-detail, has-progress-detail, 68mm),
+      mt-body-cell("毕业论文（设计）的目录和主要研究内容：", outline, has-outline, 30mm),
+      mt-body-cell("毕业论文（设计）工作进展情况（详述）：", progress-detail, has-progress-detail, 45mm, min-h: 52.12mm),
     )
   }
 
@@ -220,7 +228,7 @@
 
   // Table 2: Dedicated final teacher & review-group page (R6-R14)
   {
-    set table(stroke: 0.5pt + black, inset: (x: 2.5mm, y: 1.8mm))
+    set table(stroke: 0.5pt + black, inset: (x: 1.905mm, y: 1.5mm))
 
     let progress = mt-info.at("progress", default: "")
     let attitude = mt-info.at("attitude", default: "")
@@ -229,96 +237,106 @@
     let dir-chg = mt-info.at("direction-changed", default: "")
     let on-sched = mt-info.at("on-schedule", default: "")
 
-    let q-cell(body) = block(breakable: false, width: 100%)[
-      #set text(font: mt-fonts.宋体, size: 字号.小四)
-      #set par(first-line-indent: 0pt, leading: 0.6em, spacing: 0.35em, justify: false)
-      #body
+    let q-cell(min-h: 9.28mm, body) = block(breakable: false, width: 100%)[
+      #grid(
+        columns: (0pt, 1fr),
+        box(height: min-h),
+        {
+          set text(font: mt-fonts.宋体, size: 字号.小四)
+          set par(first-line-indent: 0pt, leading: 0.55em, spacing: 0.35em, justify: false)
+          body
+        },
+      )
     ]
 
     let sup-op-str = str(mt-info.at("supervisor-opinion", default: ""))
     let grp-op-str = str(mt-info.at("group-opinion", default: ""))
 
-    let r13 = block(breakable: false, width: 100%, height: 185pt)[
+    let r13 = block(breakable: false, width: 100%, height: 81mm)[
       #par(first-line-indent: 0pt, leading: 0.5em, spacing: 0pt, justify: false)[
         #text(font: mt-fonts.宋体, size: 字号.小四)[存在的问题及后期指导工作意见：]
       ]
       #v(4pt)
       #if has-supervisor-opinion {
-        set text(font: mt-fonts.宋体, size: 字号.五号)
-        set par(justify: true, leading: 4.5pt, spacing: 4pt, first-line-indent: (amount: 2em, all: true))
+        set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+        set par(justify: true, leading: 2.5pt, spacing: 3pt, first-line-indent: (amount: 2em, all: true))
         supervisor-opinion
       } else if sup-op-str != "" {
-        set text(font: mt-fonts.宋体, size: 字号.五号)
-        set par(justify: true, leading: 4.5pt, spacing: 4pt, first-line-indent: 2em)
+        set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+        set par(justify: true, leading: 2.5pt, spacing: 3pt, first-line-indent: 2em)
         [#sup-op-str]
       }
       #v(1fr)
-      #align(right)[#mt-sign-line("指导教师签名：", mt-info.at("supervisor-sign", default: ""))]
-      #v(6pt)
-      #align(right)[
-        #mt-date-line(
-          mt-info.at("supervisor-year", default: ""),
-          mt-info.at("supervisor-month", default: ""),
-          mt-info.at("supervisor-day", default: ""),
-        )
+      #pad(right: 7.5mm)[
+        #align(right)[#mt-sign-line("指导教师签名：", mt-info.at("supervisor-sign", default: ""), blank-w: 45mm)]
+        #v(6pt)
+        #align(right)[
+          #mt-date-line(
+            mt-info.at("supervisor-year", default: ""),
+            mt-info.at("supervisor-month", default: ""),
+            mt-info.at("supervisor-day", default: ""),
+          )
+        ]
       ]
     ]
 
-    let r14 = block(breakable: false, width: 100%, height: 185pt)[
+    let r14 = block(breakable: false, width: 100%, height: 69mm)[
       #par(first-line-indent: 0pt, leading: 0.5em, spacing: 0pt, justify: false)[
         #text(font: mt-fonts.宋体, size: 字号.小四)[审查小组检查意见：]
       ]
       #v(4pt)
       #if has-group-opinion {
-        set text(font: mt-fonts.宋体, size: 字号.五号)
-        set par(justify: true, leading: 4.5pt, spacing: 4pt, first-line-indent: (amount: 2em, all: true))
+        set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+        set par(justify: true, leading: 2.5pt, spacing: 3pt, first-line-indent: (amount: 2em, all: true))
         group-opinion
       } else if grp-op-str != "" {
-        set text(font: mt-fonts.宋体, size: 字号.五号)
-        set par(justify: true, leading: 4.5pt, spacing: 4pt, first-line-indent: 2em)
+        set text(font: mt-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+        set par(justify: true, leading: 2.5pt, spacing: 3pt, first-line-indent: 2em)
         [#grp-op-str]
       }
       #v(1fr)
-      #align(right)[#mt-sign-line("审查小组负责人签名：", mt-info.at("group-sign", default: ""))]
-      #v(6pt)
-      #align(right)[
-        #mt-date-line(
-          mt-info.at("group-year", default: ""),
-          mt-info.at("group-month", default: ""),
-          mt-info.at("group-day", default: ""),
-        )
+      #pad(right: 7.5mm)[
+        #align(right)[#mt-sign-line("审查小组负责人签名：", mt-info.at("group-sign", default: ""), blank-w: 35mm)]
+        #v(6pt)
+        #align(right)[
+          #mt-date-line(
+            mt-info.at("group-year", default: ""),
+            mt-info.at("group-month", default: ""),
+            mt-info.at("group-day", default: ""),
+          )
+        ]
       ]
     ]
 
     table(
-      columns: (100%,),
+      columns: (150.32mm,),
       table.cell(align: left + horizon)[
-        #box(height: 14pt)[
+        #box(height: 5.01mm)[
           #align(left + horizon)[
             #mt-fakebold(font: mt-fonts.宋体, size: 字号.小四)[指导教师填写栏目（在正确项后方框内划√）]
           ]
         ]
       ],
-      q-cell[
+      q-cell(min-h: 9.1mm)[
         1、毕业论文（设计）进展情况： \
         (1)提前完成#mt-checkbox(progress == "提前完成")；　（2）正常进行#mt-checkbox(progress == "正常进行")；　（3）延期滞后#mt-checkbox(progress == "延期滞后")
       ],
-      q-cell[
+      q-cell(min-h: 9.28mm)[
         2、学生对毕业论文（设计）的认真程度： \
         （1）认真#mt-checkbox(attitude == "认真")；　　（2）较认真#mt-checkbox(attitude == "较认真")；　　（3）不认真#mt-checkbox(attitude == "不认真")
       ],
-      q-cell[
+      q-cell(min-h: 9.28mm)[
         3、查阅文献资料的能力： \
         （1）强#mt-checkbox(literature == "强")；　　（2）一般#mt-checkbox(literature == "一般")；　　（3）差#mt-checkbox(literature == "差")
       ],
-      q-cell[
+      q-cell(min-h: 9.28mm)[
         4、已完成的毕业论文（设计）中期质量评价： \
         （1）好#mt-checkbox(quality == "好")；　　（2）中#mt-checkbox(quality == "中")；　　（3）差#mt-checkbox(quality == "差")
       ],
-      q-cell[
+      q-cell(min-h: 9.28mm)[
         5、毕业论文（设计）方向有无更改：（1）有#mt-checkbox(dir-chg == "有")；　　（2）无#mt-checkbox(dir-chg == "无")
       ],
-      q-cell[
+      q-cell(min-h: 9.28mm)[
         6.对能否按期完成毕业论文（设计）的评估：（1）能#mt-checkbox(on-sched == "能")；　　（2）否#mt-checkbox(on-sched == "否")
       ],
       r13,
