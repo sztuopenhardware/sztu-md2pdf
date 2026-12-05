@@ -1,8 +1,8 @@
 {
-  "build": "9ff38b09",
+  "build": "8c58b1e0",
   "bundle": "01a96429",
   "assets": {
-    "layout.typ": "7556f91d",
+    "layout.typ": "00c09491",
     "taskbook_layout.typ": "45412198",
     "proposal_layout.typ": "7ff0f2fe",
     "guidance_layout.typ": "9bf5a0a1",
@@ -11,8 +11,8 @@
     "review_layout.typ": "23babd29",
     "defense_layout.typ": "29b6ce8e",
     "grade_layout.typ": "44de62ba",
-    "practice_report_layout.typ": "a1cc37f6",
-    "rules.json": "9bde51e4",
+    "practice_report_layout.typ": "541c62cb",
+    "rules.json": "084d6df9",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "131935d9",
     "examples/proposal.md": "d49e9b7f",

@@ -46,7 +46,7 @@
 | 6 | `6 评阅人评审表` | `review` / `评阅人评审表` | 学院/专业栏、题目/姓名/学号/评阅教师/职称表头、评阅教师评语大框（含签名与年月日）及建议成绩栏，严格单页（`SINGLE_PAGE_OVERFLOW` 门禁） |
 | 7 | `7 答辩记录表` | `defense` / `答辩记录表` | 时间/地点栏、7 列交叉表头、答辩问答记录区、成员名单及表外「记录员 / 组长 / 年月日」落款行，支持问答数学公式，严格单页 |
 | 8 | `8 成绩考核表` | `grade` / `成绩考核表` | 学院/专业栏、答辩小组成员签名栏、答辩小组意见大框（含组长签名与年月日）及末行成绩栏（带小数点时自动给出取整提示），严格单页 |
-| 9 | `9 毕业论文（设计）` | `thesis` / `毕业论文（设计）`（默认） | 对齐 [`sztu-thesis-toolkit`](https://github.com/AmaziiingChen/sztu-thesis-toolkit) 2026 规范与 [`SZTU-ACM/SZTU-Thesis-Latex-Template`](https://github.com/SZTU-ACM/SZTU-Thesis-Latex-Template)（封面与声明后双面空白页、目录奇数页补白、罗马/「第 X 页 共 Y 页」页码、图表公式按章编号、GB/T 7714-2025 参考文献或手工跳转引文） |
+| 9 | `9 毕业论文（设计）` | `thesis` / `毕业论文（设计）`（默认） | 对齐 [`sztu-thesis-toolkit`](https://github.com/AmaziiingChen/sztu-thesis-toolkit) 2026 规范与 [`SZTU-ACM/SZTU-Thesis-Latex-Template`](https://github.com/SZTU-ACM/SZTU-Thesis-Latex-Template)（封面与声明后双面空白页、目录与摘要奇数页补白、罗马/「第 X 页」页码、图表公式按章编号、GB/T 7714-2025 参考文献或手工跳转引文） |
 
 ### 项目报告编辑室（1 类文档）
 

@@ -90,9 +90,9 @@
 }
 
 #let prp-header = align(center)[
-  #text(font: prp-fonts.宋体, size: 字号.小五)[深圳技术大学实践课程报告—#prp-header-title]
+  #text(font: prp-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[深圳技术大学实践课程报告 —— #prp-header-title]
   #v(-0.65em)
-  #line(length: 100%, stroke: 1pt)
+  #line(length: 100%, stroke: 0.5pt)
 ]
 
 #let prp-in-appendix = state("prp-in-appendix", false)
@@ -281,8 +281,8 @@
   counter(page).update(1)
   set page(
     numbering: "I",
-    header: prp-header,
-    footer: align(center)[#text(font: prp-fonts.宋体, size: 字号.小五)[#context counter(page).display("I")]],
+    header: none,
+    footer: align(center)[#text(font: prp-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[#context counter(page).display("I")]],
   )
   body
 }
@@ -342,16 +342,8 @@
     numbering: "1",
     header: prp-header,
     footer: align(center)[
-      #text(font: prp-fonts.宋体, size: 字号.小五)[
-        #context {
-          let end-locs = query(<prp-body-end>)
-          let total = if end-locs.len() > 0 {
-            counter(page).at(end-locs.first().location()).first()
-          } else {
-            counter(page).final().first()
-          }
-          [第 #counter(page).display("1") 页，共 #total 页]
-        }
+      #text(font: prp-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[
+        #context [第 #counter(page).display("1") 页]
       ]
     ],
   )

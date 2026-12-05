@@ -77,14 +77,16 @@
 #show raw.where(block: false): set text(font: sztu-fonts.等宽)
 
 #let sztu-header = align(center)[
-  #text(font: sztu-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[深圳技术大学本科毕业论文—#sztu-info.title-single]
+  #text(font: sztu-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[深圳技术大学本科毕业设计（论文）—— #sztu-info.title-single]
   #v(-0.65em)
-  #line(length: 100%, stroke: 0.75pt)
+  #line(length: 100%, stroke: 0.5pt)
 ]
 
-#let sztu-cite-sup(body) = box(
-  baseline: -0.33em,
-  text(font: sztu-fonts.宋体, size: 字号.小四, fill: black, top-edge: "ascender", bottom-edge: "descender", body),
+#let sztu-cite-sup(body) = super(
+  typographic: false,
+  size: 0.65em,
+  baseline: -0.45em,
+  text(font: sztu-fonts.宋体, fill: black, body),
 )
 
 #let sztu-ref-entry(num, body) = grid(
@@ -311,6 +313,7 @@
 
 #let sztu-abstract-cn(keywords: (), body) = {
   pagebreak(weak: true)
+  place(top + left)[#metadata("abs-cn-start") <sztu-abs-cn-start>]
   place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘要]))
   align(center)[
     #par(first-line-indent: 0pt, leading: 0.9em)[
@@ -327,11 +330,20 @@
   par(first-line-indent: 0pt, justify: false)[
     #text(font: sztu-fonts.楷体, size: 字号.小四)[【]#fakebold(font: sztu-fonts.楷体, size: 字号.四号)[关键词]#text(font: sztu-fonts.楷体, size: 字号.小四)[】]#h(0.25em)#text(font: sztu-fonts.楷体, size: 字号.小四)[#keywords.join("；")]
   ]
+  [#metadata("abs-cn-end") <sztu-abs-cn-end>]
+  context {
+    let sp = query(<sztu-abs-cn-start>).first().location().page()
+    let ep = query(<sztu-abs-cn-end>).first().location().page()
+    if calc.rem(ep - sp + 1, 2) == 1 {
+      sztu-blank-page()
+      counter(page).update(n => n - 1)
+    }
+  }
 }
 
 #let sztu-abstract-en(keywords: (), body) = {
-  set page(header: sztu-header)
   pagebreak(weak: true)
+  place(top + left)[#metadata("abs-en-start") <sztu-abs-en-start>]
   place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[Abstract]))
   align(center)[
     #par(first-line-indent: 0pt, leading: 0.9em)[
@@ -348,6 +360,15 @@
   par(first-line-indent: 0pt, justify: false)[
     #text(font: sztu-fonts.宋体, size: 字号.小四)[【]#fakebold(font: sztu-fonts.宋体, size: 字号.四号)[Key words]#text(font: sztu-fonts.宋体, size: 字号.小四)[】] #text(font: sztu-fonts.宋体, size: 字号.小四, lang: "en")[#keywords.join("; ")]
   ]
+  [#metadata("abs-en-end") <sztu-abs-en-end>]
+  context {
+    let sp = query(<sztu-abs-en-start>).first().location().page()
+    let ep = query(<sztu-abs-en-end>).first().location().page()
+    if calc.rem(ep - sp + 1, 2) == 1 {
+      sztu-blank-page()
+      counter(page).update(n => n - 1)
+    }
+  }
 }
 
 #let sztu-mainmatter(body) = {
@@ -360,7 +381,7 @@
     header: sztu-header,
     footer: align(center)[
       #text(font: sztu-fonts.宋体, size: 字号.小五, top-edge: "ascender", bottom-edge: "descender")[
-        #context [第 #counter(page).display("1") 页 共 #counter(page).final().first() 页]
+        #context [第 #counter(page).display("1") 页]
       ]
     ],
   )
@@ -448,6 +469,7 @@
     "(" + prefix + "-" + str(n) + ")"
   })
   show cite: set text(font: sztu-fonts.宋体, size: 字号.小四, fill: black)
+  show cite: set super(typographic: false, size: 0.65em, baseline: -0.45em)
   show link: set text(fill: black)
 
   set list(indent: 1.5em, body-indent: 0.5em)
