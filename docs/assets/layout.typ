@@ -361,6 +361,8 @@
   ]
 
   show figure: set par(first-line-indent: 0pt)
+  show figure: set block(above: 11pt, below: 11pt)
+  set figure(gap: 6pt)
   show figure.where(kind: image): set block(breakable: false)
   show figure.where(kind: table): set block(breakable: true)
   show figure.where(kind: table): set figure.caption(position: top)
@@ -379,9 +381,24 @@
     let prefix = if app { "附录" + str(ch) } else { str(ch) }
     let num = it.counter.display("1")
     let lbl = if it.kind == table { "表" } else if it.kind == image { "图" } else { it.supplement }
-    align(center)[
-      #text(font: sztu-fonts.宋体, size: 字号.五号, top-edge: "ascender", bottom-edge: "descender")[#lbl #(prefix + "-" + num)#h(1em)#it.body]
-    ]
+    set text(font: sztu-fonts.宋体, size: 字号.五号, top-edge: "ascender", bottom-edge: "descender")
+    let tag = [#lbl #(prefix + "-" + num)#h(1em)]
+    let full = [#tag#it.body]
+    layout(avail => {
+      if measure(full).width <= avail.width {
+        align(center, full)
+      } else {
+        block(width: 100%)[
+          #set par(first-line-indent: 0pt, justify: true, leading: 5.25pt, spacing: 0pt)
+          #grid(
+            columns: (auto, 1fr),
+            align: (left + top, left + top),
+            tag,
+            it.body,
+          )
+        ]
+      }
+    })
   }
 
   set table(stroke: none, inset: (x: 7pt, y: 4pt))

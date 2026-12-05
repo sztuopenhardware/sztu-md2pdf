@@ -48,16 +48,28 @@ export const DOC_CONFIG = {
     placeholder: "---\ndoc-type: midterm\ntitle: 基于...\nauthor: 姓名\ndepartment: 学院\nmajor: 专业\nclass: 班级\nsupervisor: 导师\ncheck-date: \"2027年3月20日\"\n---\n\n# 目录和主要研究内容\n\n...",
   },
   thesis: {
-    label: "本科毕业论文",
+    label: "毕业论文（设计）",
     defaultName: "示例论文.md",
     fallbackBase: "论文",
     rulesKey: "rules",
     checkTitle: "格式检查",
-    rulesTitle: "深圳技术大学本科毕业论文模板格式说明",
-    kicker: "深圳技术大学　/　本科毕业论文",
+    rulesTitle: "深圳技术大学本科毕业论文（设计）模板格式说明",
+    kicker: "深圳技术大学　/　毕业论文（设计）",
     desc: "按深圳技术大学本科毕业论文规范一键排版，所见即所得，轻松导出标准 PDF。",
     footer: "深圳技术大学本科毕业论文规范模板",
     placeholder: "# 绪论\n\n在此输入正文，或拖入文稿文件。",
+  },
+  advisor_review: {
+    label: "指导教师评审表",
+    defaultName: "05-202300102047-陈柏熹-指导教师评审表.md",
+    fallbackBase: "指导教师评审表",
+    rulesKey: "advisor_review_rules",
+    checkTitle: "指导教师评审表格式检查",
+    rulesTitle: "深圳技术大学指导教师评审表模板格式说明",
+    kicker: "深圳技术大学　/　本科毕业论文（设计）指导教师评审表",
+    desc: "选择「5 指导教师评审表」后，导入或编辑评审表文稿，直接导出符合学校规范的标准 PDF。",
+    footer: "深圳技术大学本科毕业论文（设计）指导教师评审表模板 · 按官方模板排版",
+    placeholder: "---\ndoc-type: advisor_review\ndepartment: 学院\nmajor: 专业\ntitle: 基于...\nauthor: 姓名\nstudent-id: \"202300000000\"\nsupervisor: [导师, 职称]\n---\n\n# 指导教师评语\n\n...",
   },
   review: {
     label: "评阅人评审表",
@@ -81,7 +93,7 @@ export const DOC_CONFIG = {
     kicker: "深圳技术大学　/　本科毕业论文（设计）答辩记录表",
     desc: "选择「7 答辩记录表」后，导入或编辑答辩记录文稿，直接导出符合学校规范的标准 PDF。",
     footer: "深圳技术大学本科毕业论文（设计）答辩记录表模板 · 按官方模板排版",
-    placeholder: "---\ndoc-type: defense\ndefense-time: \"2027年5月18日 14:30\"\ndefense-place: C4教学楼 302室\ntitle: 基于...\n---\n\n# 答辩问题及回答\n\n1. **问：**...",
+    placeholder: "---\ndoc-type: defense\ndefense-date: \"2027年5月18日\"\ndefense-place: C4教学楼 302室\ntitle: 基于...\n---\n\n# 答辩问题及回答\n\n1. **问：**...\n\n   答：...",
   },
   grade: {
     label: "成绩考核表",
@@ -114,10 +126,11 @@ export const DOC_ORDER = [
   "proposal",
   "guidance",
   "midterm",
-  "thesis",
+  "advisor_review",
   "review",
   "defense",
   "grade",
+  "thesis",
 ];
 
 export const REPORT_DOC_ORDER = ["practice_report"];
@@ -127,10 +140,11 @@ export const DOC_OPTION_LABELS = {
   proposal: "2 开题报告",
   guidance: "3 指导过程记录表",
   midterm: "4 中期检查表",
-  thesis: "5 本科毕业论文",
+  advisor_review: "5 指导教师评审表",
   review: "6 评阅人评审表",
   defense: "7 答辩记录表",
   grade: "8 成绩考核表",
+  thesis: "9 毕业论文（设计）",
   practice_report: "1 实践课程报告",
 };
 
@@ -146,9 +160,18 @@ export const DOC_TYPE_ALIASES = {
   midterm: "midterm",
   "中期检查表": "midterm",
   "中期检查": "midterm",
+  advisor_review: "advisor_review",
+  "advisor-review": "advisor_review",
+  advisor: "advisor_review",
+  "指导教师评审表": "advisor_review",
+  "指导老师评审表": "advisor_review",
+  "导师评审表": "advisor_review",
   thesis: "thesis",
   "论文": "thesis",
   "本科毕业论文": "thesis",
+  "毕业论文": "thesis",
+  "毕业论文（设计）": "thesis",
+  "毕业论文(设计)": "thesis",
   review: "review",
   "评阅人评审表": "review",
   "评阅评审表": "review",
@@ -197,7 +220,18 @@ export function getPaperCSS(dark = false) {
       ".unlinked{color:#FFB273;background:rgba(255,165,92,.15);padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
       "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid rgba(255,255,255,.1);padding:5px 12px}th{border-top:2px solid #6E8FFB;color:#F3F5FF}" +
       "pre{background:#1d1f24;color:#ECEEF8;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#1d1f24;color:#ECEEF8;padding:1px 4px;border-radius:4px}" +
-      "figure{text-align:center;margin:1em 0}img,math{max-width:100%}figcaption,caption{color:#9AA0C2}" +
+      "figure{text-align:center;margin:1.1em 0}img,math{max-width:100%}" +
+      "figure.fig-sized img{width:var(--fig-w,80%);max-width:100%;height:auto;display:inline-block;border-radius:4px}" +
+      "figure.fig-interactive{position:relative;padding:10px 12px 9px;border-radius:10px;border:1.5px solid transparent;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}" +
+      "figure.fig-interactive:hover{border-color:rgba(110,143,251,.45);background:rgba(110,143,251,.06)}" +
+      "figure.fig-interactive.fig-custom{border-color:rgba(110,143,251,.28);border-style:dashed}" +
+      "figure.fig-interactive.fig-selected{border-color:#6E8FFB;border-style:solid;background:rgba(110,143,251,.12);box-shadow:0 0 0 3px rgba(110,143,251,.18)}" +
+      "figcaption,caption{color:#9AA0C2;font-size:13.5px;line-height:1.55;margin-top:6px}" +
+      ".fig-num{font-weight:600;color:#CBD0E6;margin-right:.7em}.fig-cap-empty{opacity:.7}" +
+      ".fig-meta{display:inline-block;margin-top:5px;padding:1px 8px;border-radius:999px;font-size:11.5px;line-height:1.6;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#9AA0C2}" +
+      ".fig-meta-ok{color:#6EE7B7;border-color:rgba(110,231,183,.28);background:rgba(16,185,129,.12)}" +
+      ".fig-meta-warn{color:#FCD34D;border-color:rgba(252,211,77,.3);background:rgba(245,158,11,.13)}" +
+      ".fig-meta-error{color:#FCA5A5;border-color:rgba(252,165,165,.32);background:rgba(239,68,68,.15)}" +
       "blockquote{border-left:3px solid #6E8FFB;padding-left:14px;color:#9AA0C2}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
     );
   }
@@ -211,7 +245,18 @@ export function getPaperCSS(dark = false) {
     ".unlinked{color:#C45A1A;background:#FFF5EB;padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
     "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid #E6E9F4;padding:5px 12px}th{border-top:2px solid #4A74FB;color:#00054B}" +
     "pre{background:#F5F6FA;color:#131523;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#F5F6FA;color:#131523;padding:1px 4px;border-radius:4px}" +
-    "figure{text-align:center;margin:1em 0}img,math{max-width:100%}figcaption,caption{color:#72759C}" +
+    "figure{text-align:center;margin:1.1em 0}img,math{max-width:100%}" +
+    "figure.fig-sized img{width:var(--fig-w,80%);max-width:100%;height:auto;display:inline-block;border-radius:4px}" +
+    "figure.fig-interactive{position:relative;padding:10px 12px 9px;border-radius:10px;border:1.5px solid transparent;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}" +
+    "figure.fig-interactive:hover{border-color:#B8C9FB;background:#F5F8FF}" +
+    "figure.fig-interactive.fig-custom{border-color:#C7D6FE;border-style:dashed}" +
+    "figure.fig-interactive.fig-selected{border-color:#4A74FB;border-style:solid;background:#EEF2FF;box-shadow:0 0 0 3px rgba(74,116,251,.14)}" +
+    "figcaption,caption{color:#5A6082;font-size:13.5px;line-height:1.55;margin-top:6px}" +
+    ".fig-num{font-weight:600;color:#131523;margin-right:.7em}.fig-cap-empty{opacity:.7}" +
+    ".fig-meta{display:inline-block;margin-top:5px;padding:1px 8px;border-radius:999px;font-size:11.5px;line-height:1.6;border:1px solid #E6E9F4;background:#F8F9FC;color:#72759C}" +
+    ".fig-meta-ok{color:#0F766E;border-color:#99F6E4;background:#F0FDFA}" +
+    ".fig-meta-warn{color:#B45309;border-color:#FDE68A;background:#FFFBEB}" +
+    ".fig-meta-error{color:#B91C1C;border-color:#FECACA;background:#FEF2F2}" +
     "blockquote{border-left:3px solid #4A74FB;padding-left:14px;color:#565D64}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
   );
 }
@@ -284,6 +329,18 @@ function renderFormCard(type, m) {
       cell("按期完成", chk(m["on-schedule"])),
     ]);
   }
+  if (type === "advisor_review") {
+    return wrap("指导教师评审表表头预览", [
+      cell("学院", m.department),
+      cell("专业", m.major),
+      full("论文（设计）题目", m["title-single"]),
+      cell("姓名", m.author),
+      cell("学号", m["student-id"]),
+      cell("指导教师姓名", m.supervisor),
+      cell("职称", m["supervisor-title"]),
+      full("建议成绩", m["suggested-score"]),
+    ]);
+  }
   if (type === "review") {
     return wrap("评阅人评审表表头预览", [
       cell("学院", m.department),
@@ -298,7 +355,12 @@ function renderFormCard(type, m) {
   }
   if (type === "defense") {
     const sup = [m.supervisor, m["supervisor-title"]].filter(Boolean).join(" / ");
+    const dfDate =
+      m["defense-year"] && m["defense-month"] && m["defense-day"]
+        ? `${m["defense-year"]}年${m["defense-month"]}月${m["defense-day"]}日`
+        : "";
     return wrap("答辩记录表表头预览", [
+      cell("答辩日期", dfDate),
       cell("答辩时间", m["defense-time"]),
       cell("地点", m["defense-place"]),
       full("题目", m["title-single"]),

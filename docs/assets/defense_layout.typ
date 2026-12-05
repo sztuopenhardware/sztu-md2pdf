@@ -139,15 +139,15 @@
     let title-node = df-cell-val(df-info.at("title-single", default: ""), align-mode: center, size: 字号.小四, leading-val: 3.6pt)
     let sup-node = df-cell-val(df-info.at("supervisor", default: ""), size: 字号.小四, leading-val: 3.6pt)
     let sup-title-node = df-cell-val(df-info.at("supervisor-title", default: ""), size: 字号.小四, leading-val: 3.6pt)
-    let r0-m1 = measure(block(width: 39.123mm)[#title-node]).height
-    let r0-m2 = measure(block(width: 17.674mm)[#sup-node]).height
+    let r0-m1 = measure(block(width: 42.123mm)[#title-node]).height
+    let r0-m2 = measure(block(width: 14.674mm)[#sup-node]).height
     let r0-m3 = measure(block(width: 23.954mm)[#sup-title-node]).height
     let r0-h = calc.max(11.994mm, calc.max(r0-m1, calc.max(r0-m2, r0-m3)) + 3mm)
 
     let author-node = df-cell-val(df-info.at("author", default: ""), size: 字号.小四, leading-val: 2.4pt)
     let major-node = df-cell-val(df-info.at("major", default: ""), size: 字号.小四, leading-val: 2.4pt)
     let sid-node = df-cell-val(df-info.at("student-id", default: ""), size: 字号.小四, leading-val: 2.4pt)
-    let r1-m1 = measure(block(width: 17.6565mm)[#author-node]).height
+    let r1-m1 = measure(block(width: 20.6565mm)[#author-node]).height
     let r1-m2 = measure(block(width: 17.6565mm)[#major-node]).height
     let r1-m3 = measure(block(width: 39.158mm)[#sid-node]).height
     let r1-h = calc.max(11.994mm, calc.max(r1-m1, calc.max(r1-m2, r1-m3)) + 3mm)
@@ -166,7 +166,7 @@
 
     set table(stroke: 0.5pt + black, inset: (x: 1.905mm, y: 0mm))
     block(above: 0pt, below: 0pt, width: 150.319mm)[#table(
-      columns: (21.4665mm, 21.4665mm, 21.4665mm, 21.4665mm, 21.4842mm, 15.2047mm, 27.7638mm),
+      columns: (21.4665mm, 24.4665mm, 21.4665mm, 21.4665mm, 18.4842mm, 15.2047mm, 27.7638mm),
       rows: (r0-h, r1-h, auto),
       // R0
       table.cell(align: center + horizon)[#df-hlabel(df-justify-label("题目", width: 2.5em))],

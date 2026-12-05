@@ -1,6 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { examine } from "./checks.js";
 import {
+  buildAdvisorReviewTypstDocument,
   buildDefenseTypstDocument,
   buildGradeTypstDocument,
   buildGuidanceTypstDocument,
@@ -99,6 +100,7 @@ export async function loadRulesAndExample() {
         proposalRes,
         guidanceRes,
         midtermRes,
+        advisorReviewRes,
         reviewRes,
         defenseRes,
         gradeRes,
@@ -110,6 +112,7 @@ export async function loadRulesAndExample() {
         fetchFreshText("examples/proposal.md", "开题报告示例", manifest),
         fetchFreshText("examples/guidance.md", "指导过程记录表示例", manifest),
         fetchFreshText("examples/midterm.md", "中期检查表示例", manifest),
+        fetchFreshText("examples/advisor_review.md", "指导教师评审表示例", manifest),
         fetchFreshText("examples/review.md", "评阅人评审表示例", manifest),
         fetchFreshText("examples/defense.md", "答辩记录表示例", manifest),
         fetchFreshText("examples/grade.md", "成绩考核表示例", manifest),
@@ -125,6 +128,7 @@ export async function loadRulesAndExample() {
           proposal: proposalRes.text,
           guidance: guidanceRes.text,
           midterm: midtermRes.text,
+          advisor_review: advisorReviewRes.text,
           review: reviewRes.text,
           defense: defenseRes.text,
           grade: gradeRes.text,
@@ -142,6 +146,7 @@ const LAYOUT_ASSET_FILES = {
   proposal: "proposal_layout.typ",
   guidance: "guidance_layout.typ",
   midterm: "midterm_layout.typ",
+  advisor_review: "advisor_review_layout.typ",
   review: "review_layout.typ",
   defense: "defense_layout.typ",
   grade: "grade_layout.typ",
@@ -363,6 +368,17 @@ const DOC_BUILD_META = {
     reviewRule: "MT-HEAD",
     reviewMsg: "已按深圳技术大学中期检查表模板生成表头、正文区及独立教师勾选与签字末页；打印提交前请核对各项内容。",
   },
+  advisor_review: {
+    label: "深圳技术大学指导教师评审表模板",
+    profile: "深圳技术大学 · 本科毕业论文（设计）指导教师评审表模板",
+    rulesKey: "advisor_review_rules",
+    minPages: 1,
+    maxPages: 1,
+    minPageErr: "指导教师评审表 PDF 页数异常。",
+    maxPageErr: "SINGLE_PAGE_OVERFLOW：按深圳技术大学规范，指导教师评审表必须严格控制在 1 页内（禁止缩字或跨页）。当前内容已超出单页容量，请精简评语、分工或标题后再导出。",
+    reviewRule: "AR-HEAD",
+    reviewMsg: "已按深圳技术大学指导教师评审表模板生成 PDF；打印提交前请核对指导教师信息、评语、分工情况、建议成绩与签字栏。",
+  },
   review: {
     label: "深圳技术大学评阅人评审表模板",
     profile: "深圳技术大学 · 本科毕业论文（设计）评阅人评审表模板",
@@ -448,10 +464,10 @@ export async function buildPdf({
   const { rulesJson } = await loadRulesAndExample();
 
   emit("2/6", "检查文档结构、版式与行号");
-  const [fixed, foundBefore] = examine(cleanSource, docType);
+  const [fixed, foundBefore] = examine(cleanSource, docType, attachments);
 
   emit("3/6", "执行安全格式整理与复核");
-  const [again, remaining] = examine(fixed, docType);
+  const [again, remaining] = examine(fixed, docType, attachments);
   if (again !== fixed) {
     throw new Error("自动整理格式时出现异常，请稍后重试。");
   }
@@ -498,6 +514,7 @@ export async function buildPdf({
         attachments,
         layoutTyp,
       }),
+    advisor_review: () => buildAdvisorReviewTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
     review: () => buildReviewTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
     defense: () => buildDefenseTypstDocument({ source: fixed, reading, attachments, layoutTyp }),
     grade: () => buildGradeTypstDocument({ source: fixed, reading, attachments, layoutTyp }),

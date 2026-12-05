@@ -101,14 +101,14 @@
 
   let opinion-body = if has-opinion {
     block(above: 0pt, below: 0pt, width: 100%)[
-      #set text(font: gr-fonts.宋体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
-      #set par(justify: true, leading: 5.1pt, spacing: 5.1pt, first-line-indent: (amount: 2em, all: true))
+      #set text(font: gr-fonts.宋体, size: 字号.四号, top-edge: 14pt * 0.85, bottom-edge: -14pt * 0.15)
+      #set par(justify: true, leading: 1.6pt, spacing: 5.6pt, first-line-indent: (amount: 2em, all: true))
       #show heading: it => block(
         above: 5pt,
         below: 2.5pt,
         sticky: true,
-        par(first-line-indent: 0pt, justify: false, leading: 5.1pt, spacing: 0pt)[
-          #gr-fakebold(font: gr-fonts.宋体, size: 字号.五号)[#it.body]
+        par(first-line-indent: 0pt, justify: false, leading: 1.6pt, spacing: 0pt)[
+          #gr-fakebold(font: gr-fonts.宋体, size: 字号.四号)[#it.body]
         ],
       )
       #set list(indent: 2em, body-indent: 0.25em, spacing: 3pt)

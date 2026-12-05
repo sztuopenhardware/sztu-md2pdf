@@ -18,12 +18,22 @@ import {
   getPaperCSS,
   renderPreviewHeaderHtml,
 } from "../lib/docConfig.js";
+import {
+  DEFAULT_FIGURE_CONFIG,
+  extractDocumentFigures,
+  isFullFigureDocType,
+  parseFigureFrontmatter,
+  probeImageDimensions,
+  splitFigureKey,
+  updateFigureFrontmatter,
+} from "../lib/figureLayout.js";
 import ExportButton from "./ExportButton.jsx";
 import ImportMdButton from "./ImportMdButton.jsx";
 import TransferButton from "./TransferButton.jsx";
 import DocTypeSelect from "./DocTypeSelect.jsx";
 import CodeEditorPane from "./CodeEditorPane.jsx";
 import ConfirmCardModal from "./ConfirmCardModal.jsx";
+import FigureLayoutModal from "./FigureLayoutModal.jsx";
 import PillActionButton from "./PillActionButton.jsx";
 
 const MAX_MD = 1024 * 1024;
@@ -154,6 +164,8 @@ const ThesisWorkbench = ({
   const [modalState, setModalState] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [assetErr, setAssetErr] = useState("");
+  const [selectedFigKey, setSelectedFigKey] = useState(null);
+  const [figureModalOpen, setFigureModalOpen] = useState(false);
 
   const [schoolFontState, setSchoolFontState] = useState({
     buffers: [],
@@ -176,10 +188,13 @@ const ThesisWorkbench = ({
   const docTypeRef = useRef(docType);
   const filesMapRef = useRef(filesMap);
   const confirmResolverRef = useRef(null);
+  const selectedFigKeyRef = useRef(selectedFigKey);
+  const previewClickAttachedDocRef = useRef(null);
   darkModeRef.current = darkMode;
   sourceRef.current = source;
   docTypeRef.current = docType;
   filesMapRef.current = filesMap;
+  selectedFigKeyRef.current = selectedFigKey;
 
   const textareaRef = useRef(null);
   const iframeRef = useRef(null);
@@ -228,7 +243,7 @@ const ThesisWorkbench = ({
   const updateLivePreview = useCallback(
     (seq, textToRender, activeType, activeFiles, isDark = darkModeRef.current) => {
       try {
-        const r = renderPreview(textToRender, activeType);
+        const r = renderPreview(textToRender, activeType, activeFiles);
         if (seq !== liveSeqRef.current) return;
         const body = r.html.replace(/<img\b[^>]*\bsrc="cid:paperasset-(\d+)"[^>]*>/g, (_, idx) => {
           const ref = r.images[Number(idx)];
@@ -428,6 +443,100 @@ const ThesisWorkbench = ({
     setStatus({ text: "文稿已保存。", error: false });
   }, [currentName, docType, filenameBase, filesMap.size, persistDrafts, source]);
 
+  const figureSummary = useMemo(() => {
+    if (!isFullFigureDocType(docType)) return null;
+    try {
+      return extractDocumentFigures(source, docType, filesMap);
+    } catch {
+      return null;
+    }
+  }, [source, docType, filesMap]);
+
+  const selectedFig = useMemo(
+    () => (selectedFigKey && figureSummary ? figureSummary.byKey.get(selectedFigKey) || null : null),
+    [figureSummary, selectedFigKey]
+  );
+
+  const syncPreviewSelection = useCallback((doc, key) => {
+    if (!doc) return;
+    try {
+      const nodes = doc.querySelectorAll("figure[data-fig-key]");
+      for (const el of nodes) {
+        if (key && el.getAttribute("data-fig-key") === key) {
+          el.classList.add("fig-selected");
+        } else {
+          el.classList.remove("fig-selected");
+        }
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    syncPreviewSelection(iframeRef.current?.contentDocument, selectedFigKey);
+  }, [selectedFigKey, syncPreviewSelection]);
+
+  const applyFigureConfigUpdate = useCallback(
+    (nextDefaults, nextEntries) => {
+      const nextSource = updateFigureFrontmatter(sourceRef.current, {
+        defaults: nextDefaults,
+        entries: nextEntries,
+      });
+      if (nextSource === sourceRef.current) return;
+      setSource(nextSource);
+      setDirty(true);
+      scheduleChange(nextSource, docTypeRef.current, currentName, true, filesMapRef.current, { markEdit: true });
+    },
+    [currentName, scheduleChange]
+  );
+
+  const handleUpdateFigureDefaults = useCallback(
+    (patch) => {
+      const parsed = parseFigureFrontmatter(sourceRef.current);
+      const nextDefaults = { ...parsed.defaults, ...patch };
+      applyFigureConfigUpdate(nextDefaults, parsed.entries);
+    },
+    [applyFigureConfigUpdate]
+  );
+
+  const handleUpdateSingleFigure = useCallback(
+    (figKey, patch) => {
+      const parsed = parseFigureFrontmatter(sourceRef.current);
+      const fig = figureSummary?.byKey.get(figKey);
+      const canonicalSrc = figKey.includes("#") ? figKey : (fig?.baseKey || figKey);
+      const entries = [...parsed.entries];
+      const idx = entries.findIndex((e) => e.src && !e.extra?.group && splitFigureKey(e.src).figKey === figKey);
+      const base = idx >= 0 ? { ...entries[idx] } : { src: canonicalSrc, extra: {} };
+      if ("width" in patch) {
+        base.width = patch.width ? String(patch.width) : undefined;
+      }
+      if ("float" in patch) {
+        base.float = patch.float || undefined;
+      }
+      if ("maxHeight" in patch) {
+        base.maxHeight = patch.maxHeight ? String(patch.maxHeight) : undefined;
+      }
+      if (idx >= 0) entries[idx] = base;
+      else entries.push(base);
+      applyFigureConfigUpdate(parsed.defaults, entries);
+    },
+    [applyFigureConfigUpdate, figureSummary]
+  );
+
+  const handleResetSingleFigure = useCallback(
+    (figKey) => {
+      handleUpdateSingleFigure(figKey, { width: null, float: null, maxHeight: null });
+    },
+    [handleUpdateSingleFigure]
+  );
+
+  const handleResetAllFigures = useCallback(() => {
+    const parsed = parseFigureFrontmatter(sourceRef.current);
+    const preserved = parsed.entries
+      .filter((e) => (e.extra && Object.keys(e.extra).length > 0) || e.id)
+      .map((e) => (e.extra && Object.keys(e.extra).length > 0 ? e : { src: e.src, id: e.id, extra: {} }));
+    applyFigureConfigUpdate({ ...DEFAULT_FIGURE_CONFIG }, preserved);
+  }, [applyFigureConfigUpdate]);
+
   const handleDocTypeChange = (e) => {
     const nextType = e.target.value;
     if (nextType === docType) return;
@@ -436,6 +545,8 @@ const ThesisWorkbench = ({
     const nextName = nextDraft.name || DOC_CONFIG[nextType].defaultName;
     const nextSource = nextDraft.source || initData?.examples?.[nextType] || "";
     const nextDirty = Boolean(nextDraft.dirty);
+    setSelectedFigKey(null);
+    setFigureModalOpen(false);
     setDocType(nextType);
     setCurrentName(nextName);
     setSource(nextSource);
@@ -469,6 +580,8 @@ const ThesisWorkbench = ({
     }
 
     const emptyFiles = new Map();
+    setSelectedFigKey(null);
+    setFigureModalOpen(false);
     setDocType(nextType);
     setSource(txt);
     setCurrentName(file.name);
@@ -490,6 +603,8 @@ const ThesisWorkbench = ({
     const emptyFiles = new Map();
     const nextName = cfg.defaultName;
     const nextSource = initData?.examples?.[docType] || "";
+    setSelectedFigKey(null);
+    setFigureModalOpen(false);
     setFilesMap(emptyFiles);
     setCurrentName(nextName);
     setSource(nextSource);
@@ -511,6 +626,7 @@ const ThesisWorkbench = ({
       showSaveLink: true,
     });
     if (!ok) return;
+    setSelectedFigKey(null);
     setSource("");
     setDirty(true);
     scheduleChange("", docType, currentName, true, filesMap, { markEdit: true });
@@ -533,7 +649,7 @@ const ThesisWorkbench = ({
   const handleCheckFormat = () => {
     const capturedRev = revRef.current;
     setStatus({ text: "正在检查格式…", error: false });
-    const [fixed, issues] = examine(source, docType);
+    const [fixed, issues] = examine(source, docType, filesMap);
     const diff = unifiedDiff(source, fixed, "原稿", "修订稿");
     setModalState({
       kind: "check",
@@ -613,7 +729,8 @@ const ThesisWorkbench = ({
       }
       const bytes = new Uint8Array(await f.arrayBuffer());
       const dataUrl = mime ? await readDataUrl(f) : "";
-      next.set(f.name.toLowerCase(), { name: f.name, size: f.size, mime, ext, bytes, dataUrl });
+      const dims = mime ? probeImageDimensions(bytes, ext) : null;
+      next.set(f.name.toLowerCase(), { name: f.name, size: f.size, mime, ext, bytes, dataUrl, dims });
     }
     setFilesMap(next);
     scheduleChange(source, docType, currentName, dirty, next, { markEdit: false });
@@ -870,6 +987,14 @@ const ThesisWorkbench = ({
           <PillActionButton id="assetBtn" onClick={handleOpenAssets}>
             附件 <span id="assetCount">{filesMap.size}</span>
           </PillActionButton>
+          {isFullFigureDocType(docType) && (
+            <PillActionButton id="figureLayoutBtn" onClick={() => setFigureModalOpen(true)}>
+              图片排版 <span>{figureSummary?.stats.total || 0}</span>
+              {(figureSummary?.stats.warnCount || 0) + (figureSummary?.stats.errorCount || 0) > 0 && (
+                <span className="warn-dot" title="存在印刷 DPI 或比例提示" />
+              )}
+            </PillActionButton>
+          )}
           <PillActionButton id="check" onClick={handleCheckFormat}>
             格式检查
           </PillActionButton>
@@ -929,6 +1054,88 @@ const ThesisWorkbench = ({
               {previewState}
             </span>
           </div>
+          {selectedFig && (
+            <FigurePopoverBar>
+              <div className="pop-head">
+                <span className="pop-no">{selectedFig.figNumber}</span>
+                <span className="pop-cap" title={selectedFig.alt || selectedFig.src}>
+                  {selectedFig.alt || selectedFig.src}
+                </span>
+                <span className={`pop-dpi ${selectedFig.health.level}`}>{selectedFig.health.label}</span>
+                <div className="pop-links">
+                  <button type="button" onClick={() => goLine(selectedFig.line)}>
+                    源码行
+                  </button>
+                  <button type="button" onClick={() => setFigureModalOpen(true)}>
+                    全部管理
+                  </button>
+                  <button type="button" aria-label="收起图片调节条" onClick={() => setSelectedFigKey(null)}>
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div className="pop-row">
+                <div className="pop-group">
+                  <span className="pop-lbl">宽度</span>
+                  <button
+                    type="button"
+                    className={selectedFig.metrics.isAutoWidth ? "active" : ""}
+                    onClick={() => handleUpdateSingleFigure(selectedFig.figKey, { width: null })}
+                  >
+                    自动
+                  </button>
+                  {[50, 65, 80, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      className={
+                        !selectedFig.metrics.isAutoWidth && Math.round(selectedFig.metrics.widthPct) === pct
+                          ? "active"
+                          : ""
+                      }
+                      onClick={() => handleUpdateSingleFigure(selectedFig.figKey, { width: `${pct}%` })}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                  <input
+                    type="range"
+                    min={25}
+                    max={100}
+                    step={1}
+                    value={Math.round(selectedFig.metrics.widthPct)}
+                    aria-label="微调图片宽度"
+                    onChange={(e) => handleUpdateSingleFigure(selectedFig.figKey, { width: `${e.target.value}%` })}
+                  />
+                  <span className="pop-pct">{Math.round(selectedFig.metrics.widthPct)}%</span>
+                </div>
+                <div className="pop-group">
+                  <span className="pop-lbl">浮动</span>
+                  {[
+                    { value: null, label: "全局" },
+                    { value: "auto", label: "自动" },
+                    { value: "none", label: "固定" },
+                    { value: "top", label: "页顶" },
+                    { value: "bottom", label: "页底" },
+                  ].map((opt) => {
+                    const active = opt.value === null
+                      ? !selectedFig.override?.float
+                      : selectedFig.override?.float === opt.value;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        className={active ? "active" : ""}
+                        onClick={() => handleUpdateSingleFigure(selectedFig.figKey, { float: opt.value })}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </FigurePopoverBar>
+          )}
           <iframe
             ref={iframeRef}
             id="preview"
@@ -938,7 +1145,21 @@ const ThesisWorkbench = ({
             srcDoc={previewDoc}
             onLoad={() => {
               try {
-                iframeRef.current?.contentWindow?.scrollTo(0, scrollYRef.current);
+                const win = iframeRef.current?.contentWindow;
+                const doc = iframeRef.current?.contentDocument;
+                win?.scrollTo(0, scrollYRef.current);
+                if (doc && previewClickAttachedDocRef.current !== doc) {
+                  previewClickAttachedDocRef.current = doc;
+                  doc.addEventListener("click", (evt) => {
+                    const figEl = evt.target?.closest?.("figure[data-fig-key]");
+                    if (figEl) {
+                      setSelectedFigKey(figEl.getAttribute("data-fig-key"));
+                    } else {
+                      setSelectedFigKey(null);
+                    }
+                  });
+                }
+                syncPreviewSelection(doc, selectedFigKeyRef.current);
               } catch {}
             }}
           />
@@ -1157,6 +1378,21 @@ const ThesisWorkbench = ({
         onConfirm={() => settleConfirm(true)}
         onCancel={() => settleConfirm(false)}
       />
+
+      <FigureLayoutModal
+        open={figureModalOpen}
+        onClose={() => setFigureModalOpen(false)}
+        figureSummary={figureSummary}
+        onUpdateDefaults={handleUpdateFigureDefaults}
+        onUpdateFigure={handleUpdateSingleFigure}
+        onResetFigure={handleResetSingleFigure}
+        onResetAll={handleResetAllFigures}
+        onJumpLine={goLine}
+        onOpenAssets={() => {
+          setFigureModalOpen(false);
+          handleOpenAssets();
+        }}
+      />
     </Wrapper>
   );
 };
@@ -1277,6 +1513,15 @@ const Shelf = styled.div`
 
   .tools button {
     white-space: nowrap;
+  }
+
+  .warn-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #f59e0b;
+    margin-left: 1px;
   }
 
   @media (max-width: 760px) {
@@ -1550,6 +1795,125 @@ const StyledDialog = styled.dialog`
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 12px;
+  }
+`;
+
+const FigurePopoverBar = styled.div`
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--primary-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .pop-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pop-no {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-navy);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 1px 7px;
+    border-radius: 6px;
+  }
+
+  .pop-cap {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pop-dpi {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+  }
+
+  .pop-dpi.ok {
+    color: #0f766e;
+    border-color: rgba(15, 118, 110, 0.3);
+  }
+
+  .pop-dpi.warn {
+    color: #b45309;
+    border-color: rgba(245, 158, 11, 0.4);
+  }
+
+  .pop-dpi.error {
+    color: var(--danger);
+    border-color: rgba(224, 71, 60, 0.4);
+  }
+
+  .pop-links {
+    margin-left: auto;
+    display: flex;
+    gap: 4px;
+  }
+
+  .pop-links button {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .pop-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    flex-wrap: wrap;
+  }
+
+  .pop-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .pop-lbl {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-right: 2px;
+  }
+
+  .pop-group button {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .pop-group button.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  .pop-group input[type="range"] {
+    accent-color: var(--primary);
+    width: 84px;
+    cursor: pointer;
+  }
+
+  .pop-pct {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-navy);
+    min-width: 34px;
   }
 `;
 

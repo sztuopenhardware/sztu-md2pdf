@@ -1,5 +1,8 @@
 import MarkdownIt from "markdown-it";
+import { defenseSectionName } from "./checks.js";
+import { extractDocumentFigures, figureUriKey, isFullFigureDocType } from "./figureLayout.js";
 import {
+  extractAdvisorReviewInfo,
   extractDefenseInfo,
   extractGradeInfo,
   extractGuidanceInfo,
@@ -8,8 +11,12 @@ import {
   extractProposalInfo,
   extractReviewInfo,
   extractTaskbookInfo,
+  inlineChildrenPlainText,
+  isDefenseAnswerText,
+  isDefenseQuestionText,
   parseFrontmatter,
   preprocessMarkdown,
+  splitInlineAtAnswerBreak,
 } from "./md2typst.js";
 
 function escapeHtml(s) {
@@ -71,7 +78,167 @@ function renderKatex(tex, displayMode) {
   return `<code>${escapeHtml(tex)}</code>`;
 }
 
-export function renderPreview(source, docType = "thesis") {
+function splitParagraphTriplet(TokenCtor, pOpen, inl, pClose) {
+  const segs = splitInlineAtAnswerBreak(inl?.children);
+  if (segs.length <= 1) return [pOpen, inl, pClose];
+  const out = [];
+  for (const seg of segs) {
+    const po = Object.assign(new TokenCtor(pOpen.type, pOpen.tag, pOpen.nesting), pOpen, { hidden: false });
+    const ni = Object.assign(new TokenCtor(inl.type, inl.tag, inl.nesting), inl, { children: seg });
+    const pc = Object.assign(new TokenCtor(pClose.type, pClose.tag, pClose.nesting), pClose, { hidden: false });
+    out.push(po, ni, pc);
+  }
+  return out;
+}
+
+function normalizeDefensePreviewTokens(md, tokens) {
+  const TokenCtor = new md.core.State("", md, {}).Token;
+  const qaBlocks = [];
+  let area = "qa";
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open" && i + 2 < tokens.length) {
+      if (t.tag === "h1") {
+        const sec = defenseSectionName(tokens[i + 1]?.content || "");
+        if (sec === "qa" || sec === "members") area = sec;
+      }
+      qaBlocks.push({ kind: "raw", tokens: [t, tokens[i + 1], tokens[i + 2]] });
+      i += 2;
+      continue;
+    }
+    if (area === "members") {
+      qaBlocks.push({ kind: "raw", tokens: [t] });
+      continue;
+    }
+    if (t.type === "ordered_list_open") {
+      let olDepth = 1;
+      let endIdx = i + 1;
+      while (endIdx < tokens.length && olDepth > 0) {
+        if (tokens[endIdx].type === "ordered_list_open") olDepth++;
+        else if (tokens[endIdx].type === "ordered_list_close") olDepth--;
+        if (olDepth === 0) break;
+        endIdx++;
+      }
+      const startAttr = parseInt(t.attrGet("start") || "1", 10) || 1;
+      let itemIdx = 0;
+      let j = i + 1;
+      while (j < endIdx) {
+        if (tokens[j].type === "list_item_open") {
+          let liDepth = 1;
+          let liEnd = j + 1;
+          while (liEnd < endIdx && liDepth > 0) {
+            if (tokens[liEnd].type === "list_item_open") liDepth++;
+            else if (tokens[liEnd].type === "list_item_close") liDepth--;
+            if (liDepth === 0) break;
+            liEnd++;
+          }
+          const liInner = [];
+          let firstPlain = null;
+          let innerListDepth = 0;
+          for (let k = j + 1; k < liEnd; k++) {
+            const ct = tokens[k];
+            if (ct.type === "ordered_list_open" || ct.type === "bullet_list_open") innerListDepth++;
+            else if (ct.type === "ordered_list_close" || ct.type === "bullet_list_close") innerListDepth = Math.max(0, innerListDepth - 1);
+            if (innerListDepth === 0 && ct.type === "paragraph_open" && k + 2 < liEnd) {
+              if (firstPlain === null) firstPlain = inlineChildrenPlainText(tokens[k + 1]?.children);
+              liInner.push(...splitParagraphTriplet(TokenCtor, ct, tokens[k + 1], tokens[k + 2]));
+              k += 2;
+              continue;
+            }
+            liInner.push(ct);
+          }
+          const prev = qaBlocks[qaBlocks.length - 1];
+          if (firstPlain !== null && isDefenseAnswerText(firstPlain) && prev && prev.kind === "qa_item") {
+            prev.tokens.push(...liInner);
+          } else {
+            qaBlocks.push({
+              kind: "qa_item",
+              start: itemIdx === 0 ? startAttr : null,
+              tokens: liInner,
+            });
+          }
+          itemIdx++;
+          j = liEnd + 1;
+          continue;
+        }
+        j++;
+      }
+      i = endIdx;
+      continue;
+    }
+    if (t.type === "paragraph_open" && i + 2 < tokens.length) {
+      const pOpen = t;
+      const inl = tokens[i + 1];
+      const pClose = tokens[i + 2];
+      i += 2;
+      const plain = inlineChildrenPlainText(inl?.children);
+      const splitToks = splitParagraphTriplet(TokenCtor, pOpen, inl, pClose);
+      const prev = qaBlocks[qaBlocks.length - 1];
+      if (isDefenseQuestionText(plain)) {
+        qaBlocks.push({ kind: "qa_item", start: null, tokens: splitToks });
+      } else if (isDefenseAnswerText(plain) && prev && prev.kind === "qa_item") {
+        prev.tokens.push(...splitToks);
+      } else {
+        qaBlocks.push({ kind: "raw", tokens: splitToks });
+      }
+      continue;
+    }
+    if (t.nesting === 1) {
+      let depth = 1;
+      let endIdx = i + 1;
+      while (endIdx < tokens.length && depth > 0) {
+        depth += tokens[endIdx].nesting || 0;
+        if (depth === 0) break;
+        endIdx++;
+      }
+      qaBlocks.push({ kind: "raw", tokens: tokens.slice(i, endIdx + 1) });
+      i = endIdx;
+      continue;
+    }
+    qaBlocks.push({ kind: "raw", tokens: [t] });
+  }
+
+  const outTokens = [];
+  let enumRun = [];
+  let expectedNum = 1;
+  const flushEnumRun = () => {
+    if (!enumRun.length) return;
+    const olOpen = new TokenCtor("ordered_list_open", "ol", 1);
+    const firstStart = enumRun[0].start;
+    if (firstStart !== null && firstStart > 1) {
+      olOpen.attrSet("start", String(firstStart));
+    }
+    outTokens.push(olOpen);
+    for (const item of enumRun) {
+      outTokens.push(new TokenCtor("list_item_open", "li", 1));
+      outTokens.push(...item.tokens);
+      outTokens.push(new TokenCtor("list_item_close", "li", -1));
+    }
+    outTokens.push(new TokenCtor("ordered_list_close", "ol", -1));
+    enumRun = [];
+    expectedNum = 1;
+  };
+  for (const blk of qaBlocks) {
+    if (blk.kind === "qa_item") {
+      if (enumRun.length && blk.start !== null && blk.start !== expectedNum) {
+        flushEnumRun();
+      }
+      if (!enumRun.length && blk.start !== null) {
+        expectedNum = blk.start;
+      }
+      enumRun.push(blk);
+      expectedNum += 1;
+    } else {
+      flushEnumRun();
+      outTokens.push(...blk.tokens);
+    }
+  }
+  flushEnumRun();
+  return outTokens;
+}
+
+export function renderPreview(source, docType = "thesis", attachmentsMap = null) {
   let meta = {};
   let body = source;
   try {
@@ -82,12 +249,22 @@ export function renderPreview(source, docType = "thesis") {
     // Allow live preview even while user is still typing YAML closing ---
     body = source;
   }
+  const fullFigureMode = isFullFigureDocType(docType);
+  let figSummary = null;
+  if (fullFigureMode) {
+    try {
+      figSummary = extractDocumentFigures(source, docType, attachmentsMap);
+    } catch {
+      figSummary = null;
+    }
+  }
   const title = Array.isArray(meta.title) ? meta.title.join(" ") : String(meta.title || "").trim();
   const taskbookMeta = docType === "taskbook" ? extractTaskbookInfo(meta).info : null;
   const proposalMeta = docType === "proposal" ? extractProposalInfo(meta).info : null;
   const formMetaExtractors = {
     guidance: extractGuidanceInfo,
     midterm: extractMidtermInfo,
+    advisor_review: extractAdvisorReviewInfo,
     review: extractReviewInfo,
     defense: extractDefenseInfo,
     grade: extractGradeInfo,
@@ -171,6 +348,8 @@ export function renderPreview(source, docType = "thesis") {
 
   const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
   const images = [];
+  const previewOcc = new Map();
+  const FLOAT_LABELS = { auto: "智能浮动", none: "原地固定", top: "页顶", bottom: "页底" };
 
   // Override link & image rules for safe preview parity
   md.renderer.rules.link_open = () => "<span>";
@@ -181,10 +360,34 @@ export function renderPreview(source, docType = "thesis") {
     const alt = t.content || (t.children || []).map((c) => c.content || "").join("");
     const imgIdx = images.length;
     images.push(src);
-    return `<figure><img src="cid:paperasset-${imgIdx}" alt="${escapeHtml(alt)}"><figcaption>${escapeHtml(alt)}</figcaption></figure>`;
+    if (fullFigureMode && figSummary) {
+      const baseKey = figureUriKey(src) || src.trim().toLowerCase();
+      const occ = (previewOcc.get(baseKey) || 0) + 1;
+      previewOcc.set(baseKey, occ);
+      const figKey = occ === 1 ? baseKey : `${baseKey}#${occ}`;
+      const fig = figSummary.byKey.get(figKey) || null;
+      if (fig) {
+        const wPct = fig.metrics.widthPct;
+        const floatLbl = FLOAT_LABELS[fig.metrics.configuredFloat] || "智能浮动";
+        const customCls = fig.isCustomized ? " fig-custom" : "";
+        const capHtml = alt
+          ? `<span class="fig-cap-text">${escapeHtml(alt)}</span>`
+          : '<span class="fig-cap-text fig-cap-empty">（未填图题）</span>';
+        return (
+          `<figure class="fig-interactive fig-sized${customCls}" data-fig-key="${escapeHtml(fig.figKey)}" style="--fig-w:${wPct}%">` +
+          `<img src="cid:paperasset-${imgIdx}" alt="${escapeHtml(alt)}">` +
+          `<figcaption><span class="fig-num">${escapeHtml(fig.figNumber)}</span>${capHtml}</figcaption>` +
+          `<span class="fig-meta fig-meta-${fig.health.level}">${Math.round(wPct)}% · ${floatLbl} · ${escapeHtml(fig.health.label)}</span>` +
+          `</figure>`
+        );
+      }
+    }
+    return `<figure class="fig-sized" style="--fig-w:85%"><img src="cid:paperasset-${imgIdx}" alt="${escapeHtml(alt)}"><figcaption>${escapeHtml(alt)}</figcaption></figure>`;
   };
 
-  let html = md.render(mdLines.join("\n"));
+  let html = docType === "defense"
+    ? md.renderer.render(normalizeDefensePreviewTokens(md, md.parse(mdLines.join("\n"), {})), md.options, {})
+    : md.render(mdLines.join("\n"));
 
   // Replace grid table & display math placeholders
   html = html.replace(/<p>(SZUDESKPLACEHOLDER\d+TOKEN)<\/p>/g, (_, tok) => {

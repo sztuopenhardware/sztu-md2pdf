@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import {
+  advisorReviewSectionName,
   defenseSectionName,
   gradeSectionName,
   guidanceSectionName,
@@ -10,16 +11,18 @@ import {
   sectionName,
   taskbookSectionName,
 } from "./checks.js";
+import {
+  computeFigureMetrics,
+  DEFAULT_FIGURE_CONFIG,
+  figureUriKey,
+  isFullFigureDocType,
+  parseFigureFrontmatter,
+  probeImageDimensions,
+  splitFigureKey,
+} from "./figureLayout.js";
 
 export function uriKey(s) {
-  try {
-    if (/^(?:[a-z]+:|\/|\\)/i.test(s) || /[?#]/.test(s)) return "";
-    const parts = decodeURIComponent(s).replaceAll("\\", "/").split("/");
-    if (parts.includes("..")) return "";
-    return (parts.pop() || "").toLowerCase();
-  } catch {
-    return "";
-  }
+  return figureUriKey(s);
 }
 
 export function typstStr(s) {
@@ -82,9 +85,12 @@ export function parseFrontmatter(source) {
 
   const meta = {};
   let currentKey = null;
+  let skipNestedBlock = false;
   for (let i = 1; i < end; i++) {
     const raw = lines[i];
     if (!raw.trim() || raw.trim().startsWith("#")) continue;
+    if (skipNestedBlock && /^\s/.test(raw)) continue;
+    if (!/^\s/.test(raw)) skipNestedBlock = false;
     const listMatch = raw.match(/^\s+-\s+(.*)$/);
     if (listMatch && currentKey) {
       if (!Array.isArray(meta[currentKey])) meta[currentKey] = [];
@@ -95,6 +101,11 @@ export function parseFrontmatter(source) {
     if (kvMatch) {
       const key = kvMatch[1];
       const val = kvMatch[2].trim();
+      if ((key === "figure-defaults" || key === "figures") && !val) {
+        skipNestedBlock = true;
+        currentKey = null;
+        continue;
+      }
       currentKey = key;
       if (!val) {
         meta[key] = [];
@@ -331,7 +342,14 @@ function parseTitleSingle(meta) {
 function parseYmdDate(val) {
   const m = String(val || "").trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
   if (!m) return ["", "", ""];
-  return [m[1], String(parseInt(m[2], 10)), String(parseInt(m[3], 10))];
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    return ["", "", ""];
+  }
+  return [m[1], String(mo), String(d)];
 }
 
 function infoToTypst(info) {
@@ -385,6 +403,32 @@ export function extractMidtermInfo(meta) {
   return { info, infoTyp: infoToTypst(info) };
 }
 
+export function extractAdvisorReviewInfo(meta) {
+  let [supName, supTitle] = parseSupervisor(meta, "supervisor", "supervisor-title", ["", ""]);
+  if (!supName) {
+    [supName, supTitle] = parseSupervisor(meta, "advisor", "advisor-title", ["", ""]);
+  }
+  if (!supTitle) {
+    supTitle = metaStr(meta, "supervisor-title", "supervisor_title", "advisor-title", "advisor_title", "title-rank");
+  }
+  const [arY, arM, arD] = parseYmdDate(metaStr(meta, "advisor-date", "advisor_date", "review-date", "review_date", "date"));
+  const info = {
+    "title-single": parseTitleSingle(meta),
+    department: metaStr(meta, "department", "college"),
+    major: metaStr(meta, "major", "priormajor"),
+    author: metaStr(meta, "author", "student", "name"),
+    "student-id": metaStr(meta, "student-id", "student_id"),
+    supervisor: supName,
+    "supervisor-title": supTitle,
+    "advisor-sign": metaStr(meta, "advisor-sign", "advisor_sign", "supervisor-sign", "supervisor_sign"),
+    "advisor-year": arY,
+    "advisor-month": arM,
+    "advisor-day": arD,
+    "suggested-score": metaStr(meta, "suggested-score", "suggested_score", "score"),
+  };
+  return { info, infoTyp: infoToTypst(info) };
+}
+
 export function extractReviewInfo(meta) {
   const [rvY, rvM, rvD] = parseYmdDate(metaStr(meta, "review-date", "review_date", "date"));
   const info = {
@@ -404,14 +448,37 @@ export function extractReviewInfo(meta) {
   return { info, infoTyp: infoToTypst(info) };
 }
 
+function parseDefenseDate(val) {
+  const raw = String(val || "").trim();
+  if (!raw) return { y: "", m: "", d: "", display: "" };
+  const m = raw.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日(\s*.*)|($|\s+.*))$/);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+      const suffix = m[4] !== undefined ? m[4] : (m[5] || "");
+      return {
+        y: m[1],
+        m: String(mo),
+        d: String(d),
+        display: `${m[1]}年${mo}月${d}日${suffix}`,
+      };
+    }
+  }
+  return { y: "", m: "", d: "", display: raw };
+}
+
 export function extractDefenseInfo(meta) {
   const [supName, supTitle] = parseSupervisor(meta, "supervisor", "supervisor-title", ["", ""]);
-  const [dfY, dfM, dfD] = parseYmdDate(metaStr(meta, "defense-date", "defense_date", "date"));
+  const parsedDate = parseDefenseDate(metaStr(meta, "defense-date", "defense_date", "date"));
+  const explicitTime = metaStr(meta, "defense-time", "defense_time", "time");
   const membersList = metaList(meta, "committee-members", "committee_members", "members");
   const membersStr = membersList.length > 1 ? membersList.join("、") : (membersList[0] || "");
 
   const info = {
-    "defense-time": metaStr(meta, "defense-time", "defense_time", "time"),
+    "defense-time": explicitTime || parsedDate.display,
     "defense-place": metaStr(meta, "defense-place", "defense_place", "place", "location"),
     "title-single": parseTitleSingle(meta),
     supervisor: supName,
@@ -422,9 +489,9 @@ export function extractDefenseInfo(meta) {
     "committee-members": membersStr,
     recorder: metaStr(meta, "recorder"),
     chair: metaStr(meta, "chair", "leader", "group-leader"),
-    "defense-year": dfY,
-    "defense-month": dfM,
-    "defense-day": dfD,
+    "defense-year": parsedDate.y,
+    "defense-month": parsedDate.m,
+    "defense-day": parsedDate.d,
   };
   return { info, infoTyp: infoToTypst(info) };
 }
@@ -946,7 +1013,31 @@ function renderInlineTokens(children, ctx) {
         if (!alt.trim()) {
           ctx.extraIssues.push(["FIG", "图片缺少说明：" + src]);
         }
-        out += `#figure(image(${typstStr(safePath)}), caption: [${renderTextSegments(alt.trim(), ctx)}])`;
+        const occ = (ctx.figOccurrenceMap.get(key) || 0) + 1;
+        ctx.figOccurrenceMap.set(key, occ);
+        const figKey = occ === 1 ? key : `${key}#${occ}`;
+        if (!att.dims && att.bytes) {
+          att.dims = probeImageDimensions(att.bytes, att.ext);
+        }
+        const override = ctx.figureOverrideMap?.get(figKey) || null;
+        const inContainer = ctx.blockquoteDepth > 0 || ctx.inList || ctx.inTableCell;
+        const metrics = computeFigureMetrics({
+          docType: ctx.docType,
+          dims: att.dims || null,
+          defaults: ctx.figureDefaults,
+          override,
+          charsSinceH1: ctx.charsSinceH1,
+          inContainer,
+          isStandalone: Boolean(ctx.standaloneImage),
+        });
+        const imgCall = metrics.typstWidth
+          ? `image(${typstStr(safePath)}, width: ${metrics.typstWidth})`
+          : `image(${typstStr(safePath)})`;
+        const placementArg =
+          isFullFigureDocType(ctx.docType) && metrics.typstPlacement !== "none"
+            ? `, placement: ${metrics.typstPlacement}`
+            : "";
+        out += `#figure(${imgCall}, caption: [${renderTextSegments(alt.trim(), ctx)}]${placementArg})`;
         break;
       }
       case "html_inline":
@@ -1041,7 +1132,13 @@ function parseTableTokenBlock(tokens, startIdx, ctx) {
       curRow.push(curCell);
       curCell = null;
     } else if (t.type === "inline" && curCell !== null) {
-      curCell += renderInlineTokens(t.children, ctx);
+      const prevInCell = ctx.inTableCell;
+      ctx.inTableCell = true;
+      try {
+        curCell += renderInlineTokens(t.children, ctx);
+      } finally {
+        ctx.inTableCell = prevInCell;
+      }
     }
     i++;
   }
@@ -1106,10 +1203,12 @@ function renderCommonBlockToken(tokens, idx, ctx, pushFn, listStack, placeholder
     throw new Error("包含网页或排版源码标签，导出时可能无法显示，请改用普通文本或常规文档写法。");
   }
   if (t.type === "blockquote_open") {
+    ctx.blockquoteDepth = (ctx.blockquoteDepth || 0) + 1;
     pushFn("#quote(block: true)[");
     return idx;
   }
   if (t.type === "blockquote_close") {
+    ctx.blockquoteDepth = Math.max(0, (ctx.blockquoteDepth || 0) - 1);
     pushFn("]");
     return idx;
   }
@@ -1161,13 +1260,26 @@ function renderCommonBlockToken(tokens, idx, ctx, pushFn, listStack, placeholder
   return null;
 }
 
-function createDocContext(attachments, footnotes, refNums = new Set(), { threeLineTables = false, thesisCiteSup = false } = {}) {
+function createDocContext(
+  attachments,
+  footnotes,
+  refNums = new Set(),
+  { threeLineTables = false, thesisCiteSup = false, docType = "form", figureConfig = null } = {}
+) {
   const attachmentsMap = new Map();
   attachments.forEach((a, idx) => {
     if (a.mime || a.ext === "svg") {
       attachmentsMap.set(a.name.toLowerCase(), { ...a, assetKey: `file-${idx}.${a.ext}` });
     }
   });
+  const figureOverrideMap = new Map();
+  if (figureConfig?.entries) {
+    for (const entry of figureConfig.entries) {
+      if (!entry?.src) continue;
+      const { figKey } = splitFigureKey(entry.src);
+      if (figKey) figureOverrideMap.set(figKey, entry);
+    }
+  }
   return {
     footnotes,
     attachmentsMap,
@@ -1178,6 +1290,15 @@ function createDocContext(attachments, footnotes, refNums = new Set(), { threeLi
     area: null,
     threeLineTables,
     thesisCiteSup,
+    docType,
+    figureDefaults: figureConfig?.defaults || DEFAULT_FIGURE_CONFIG,
+    figureOverrideMap,
+    figOccurrenceMap: new Map(),
+    charsSinceH1: 9999,
+    blockquoteDepth: 0,
+    inTableCell: false,
+    inList: false,
+    standaloneImage: false,
   };
 }
 
@@ -1326,7 +1447,11 @@ export function buildProposalTypstDocument({ source, reading, attachments, layou
     }
   }
 
-  const ctx = createDocContext(attachments, footnotes, refNums);
+  const figureConfig = parseFigureFrontmatter(source);
+  const ctx = createDocContext(attachments, footnotes, refNums, {
+    docType: "practice_report",
+    figureConfig,
+  });
   const emittedRefLabels = new Set();
 
   const sections = {
@@ -1748,6 +1873,49 @@ export function buildMidtermTypstDocument({ source, reading, hasFzxbs = false, h
   };
 }
 
+export function buildAdvisorReviewTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const arMeta = extractAdvisorReviewInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: ["comment", "division"],
+    defaultArea: "comment",
+    classifySection: advisorReviewSectionName,
+    subheadingMode: "heading",
+  });
+
+  if (ctx.cited) {
+    throw new Error("指导教师评审表模式不支持自动文献引用标记，请直接填写文字内容。");
+  }
+
+  const cmtTyp = sections.comment.join("\n\n").trim();
+  const divTyp = sections.division.join("\n\n").trim();
+  const preamble = [
+    `#let sztu-reading = ${reading ? "true" : "false"}`,
+    `#let ar-info = ${arMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-advisor-review(",
+    `  has-comment: ${cmtTyp ? "true" : "false"},`,
+    `  has-division: ${divTyp ? "true" : "false"},`,
+    `  comment: [\n${cmtTyp}\n  ],`,
+    `  division: [\n${divTyp}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    arMeta,
+  };
+}
+
 export function buildReviewTypstDocument({ source, reading, attachments, layoutTyp }) {
   const { meta, body } = parseFrontmatter(source);
   const rvMeta = extractReviewInfo(meta);
@@ -1788,16 +1956,330 @@ export function buildReviewTypstDocument({ source, reading, attachments, layoutT
   };
 }
 
+export function inlineChildrenPlainText(children) {
+  let out = "";
+  for (const t of children || []) {
+    if (t.type === "text" || t.type === "code_inline") out += t.content || "";
+    else if (t.type === "softbreak" || t.type === "hardbreak") out += "\n";
+  }
+  return out;
+}
+
+export function isDefenseQuestionText(txt) {
+  const s = String(txt || "").trim().replace(/^[*_~\s]+/, "");
+  return /^(?:问题?\s*\d*\s*[：:]|Q\s*\d*\s*[：:])/i.test(s);
+}
+
+export function isDefenseAnswerText(txt) {
+  const s = String(txt || "").trim().replace(/^[*_~\s]+/, "");
+  return /^(?:回?答\s*[：:]|A\s*\d*\s*[：:])/i.test(s);
+}
+
+export function splitInlineAtAnswerBreak(children) {
+  const arr = children || [];
+  if (!arr.length) return [];
+  const segs = [];
+  let segStart = 0;
+  let depth = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const t = arr[i];
+    if (t.type === "strong_open" || t.type === "em_open" || t.type === "s_open" || t.type === "link_open") {
+      depth++;
+    } else if (t.type === "strong_close" || t.type === "em_close" || t.type === "s_close" || t.type === "link_close") {
+      depth = Math.max(0, depth - 1);
+    } else if (depth === 0 && (t.type === "softbreak" || t.type === "hardbreak")) {
+      let nextText = "";
+      for (let k = i + 1; k < arr.length; k++) {
+        const nt = arr[k];
+        if (nt.type === "softbreak" || nt.type === "hardbreak") break;
+        if (nt.type === "text" || nt.type === "code_inline") nextText += nt.content || "";
+      }
+      if (isDefenseAnswerText(nextText)) {
+        if (i > segStart) segs.push(arr.slice(segStart, i));
+        segStart = i + 1;
+      }
+    }
+  }
+  if (segStart < arr.length) segs.push(arr.slice(segStart));
+  return segs;
+}
+
+function parseDefenseSections({ body, attachments }) {
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, footnotes);
+
+  const qaBlocks = [];
+  const membersChunks = [];
+  let area = "qa";
+  ctx.area = "qa";
+
+  let inTopOl = false;
+  let topOlStart = 1;
+  let topOlItemCount = 0;
+  let inTopOlItem = false;
+  let topOlItemHasContent = false;
+  const nestedListStack = [];
+  let nestedListLines = [];
+
+  const appendToActiveQaItem = (chunk, startNum = null) => {
+    if (!chunk) return;
+    const last = qaBlocks[qaBlocks.length - 1];
+    if (!topOlItemHasContent || !last || last.kind !== "qa_item") {
+      qaBlocks.push({ kind: "qa_item", start: startNum, chunks: [chunk] });
+      topOlItemHasContent = true;
+    } else {
+      last.chunks.push(chunk);
+    }
+  };
+
+  const pushQaBlock = (chunk) => {
+    if (!chunk) return;
+    if (nestedListStack.length) {
+      nestedListLines.push(chunk);
+      return;
+    }
+    if (inTopOlItem) {
+      appendToActiveQaItem(chunk, topOlItemCount === 1 ? topOlStart : null);
+      return;
+    }
+    qaBlocks.push({ kind: "raw", text: chunk });
+  };
+
+  const pushMembers = (chunk) => {
+    if (!chunk) return;
+    membersChunks.push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+      if (lvl === 1) {
+        const sec = defenseSectionName(htext);
+        if (sec === "qa" || sec === "members") {
+          area = sec;
+          ctx.area = sec;
+          continue;
+        }
+      }
+      const outLvl = Math.max(2, lvl);
+      const renderedHeading = `${"=".repeat(outLvl)} ${renderInlineTokens(inlineTok.children, ctx)}`;
+      if (area === "members") pushMembers(renderedHeading);
+      else pushQaBlock(renderedHeading);
+      continue;
+    }
+
+    if (area === "members") {
+      const handled = renderCommonBlockToken(tokens, i, ctx, pushMembers, nestedListStack, placeholders);
+      if (handled !== null) {
+        i = handled;
+        continue;
+      }
+      if (t.type === "paragraph_open") {
+        const inlineTok = tokens[i + 1];
+        i += 2;
+        const trimmed = (inlineTok?.content || "").trim();
+        if (placeholders.has(trimmed)) {
+          const ph = placeholders.get(trimmed);
+          if (ph.kind === "gridtable") pushMembers(renderGridTableTypst(ph.table, ph.caption, ctx));
+          else if (ph.kind === "displaymath") pushMembers(`$ ${texToTypstMath(ph.tex)} $`);
+          continue;
+        }
+        if (nestedListStack.length) {
+          const cur = nestedListStack[nestedListStack.length - 1];
+          const marker = cur.kind === "ol" ? "+ " : "- ";
+          pushMembers(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+          continue;
+        }
+        pushMembers(renderInlineTokens(inlineTok.children, ctx));
+      }
+      continue;
+    }
+
+    if (t.type === "ordered_list_open") {
+      if (!inTopOl && nestedListStack.length === 0) {
+        inTopOl = true;
+        topOlStart = parseInt(t.attrGet("start") || "1", 10) || 1;
+        topOlItemCount = 0;
+        continue;
+      }
+      nestedListStack.push({ kind: "ol", indent: "  ".repeat(nestedListStack.length) });
+      continue;
+    }
+    if (t.type === "ordered_list_close") {
+      if (nestedListStack.length) {
+        nestedListStack.pop();
+        if (!nestedListStack.length && nestedListLines.length) {
+          const listTyp = nestedListLines.join("\n");
+          nestedListLines = [];
+          if (inTopOlItem) appendToActiveQaItem(listTyp, topOlItemCount === 1 ? topOlStart : null);
+          else qaBlocks.push({ kind: "raw", text: listTyp });
+        }
+        continue;
+      }
+      if (inTopOl) {
+        inTopOl = false;
+        inTopOlItem = false;
+        continue;
+      }
+    }
+    if (t.type === "bullet_list_open") {
+      nestedListStack.push({ kind: "ul", indent: "  ".repeat(nestedListStack.length) });
+      continue;
+    }
+    if (t.type === "bullet_list_close") {
+      if (nestedListStack.length) {
+        nestedListStack.pop();
+        if (!nestedListStack.length && nestedListLines.length) {
+          const listTyp = nestedListLines.join("\n");
+          nestedListLines = [];
+          if (inTopOlItem) appendToActiveQaItem(listTyp, topOlItemCount === 1 ? topOlStart : null);
+          else qaBlocks.push({ kind: "raw", text: listTyp });
+        }
+      }
+      continue;
+    }
+    if (t.type === "list_item_open") {
+      if (inTopOl && nestedListStack.length === 0) {
+        inTopOlItem = true;
+        topOlItemHasContent = false;
+        topOlItemCount++;
+      }
+      continue;
+    }
+    if (t.type === "list_item_close") {
+      if (inTopOl && nestedListStack.length === 0) {
+        inTopOlItem = false;
+      }
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushQaBlock, nestedListStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      const rawContent = inlineTok?.content || "";
+      const trimmed = rawContent.trim();
+
+      if (placeholders.has(trimmed)) {
+        const ph = placeholders.get(trimmed);
+        if (ph.kind === "gridtable") pushQaBlock(renderGridTableTypst(ph.table, ph.caption, ctx));
+        else if (ph.kind === "displaymath") pushQaBlock(`$ ${texToTypstMath(ph.tex)} $`);
+        continue;
+      }
+
+      if (nestedListStack.length) {
+        const cur = nestedListStack[nestedListStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        nestedListLines.push(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        continue;
+      }
+
+      const plainText = inlineChildrenPlainText(inlineTok.children);
+      const segs = splitInlineAtAnswerBreak(inlineTok.children);
+      const renderedParts = (segs.length ? segs : [inlineTok.children])
+        .map((seg) => renderInlineTokens(seg, ctx).trim())
+        .filter(Boolean);
+      if (!renderedParts.length) continue;
+
+      if (inTopOlItem) {
+        if (!topOlItemHasContent) {
+          const prev = qaBlocks[qaBlocks.length - 1];
+          if (isDefenseAnswerText(plainText) && prev && prev.kind === "qa_item") {
+            prev.chunks.push(...renderedParts);
+            topOlItemHasContent = true;
+          } else {
+            qaBlocks.push({
+              kind: "qa_item",
+              start: topOlItemCount === 1 ? topOlStart : null,
+              chunks: renderedParts,
+            });
+            topOlItemHasContent = true;
+          }
+        } else {
+          appendToActiveQaItem(renderedParts.join("\n\n"));
+        }
+        continue;
+      }
+
+      if (isDefenseQuestionText(plainText)) {
+        qaBlocks.push({ kind: "qa_item", start: null, chunks: renderedParts });
+        continue;
+      }
+
+      const prev = qaBlocks[qaBlocks.length - 1];
+      if (isDefenseAnswerText(plainText) && prev && prev.kind === "qa_item") {
+        prev.chunks.push(...renderedParts);
+        continue;
+      }
+
+      for (const part of renderedParts) {
+        qaBlocks.push({ kind: "raw", text: part });
+      }
+    }
+  }
+
+  const qaOut = [];
+  let enumRun = [];
+  let expectedNum = 1;
+  const flushEnumRun = () => {
+    if (!enumRun.length) return;
+    const firstStart = enumRun[0].start;
+    const lines = ["#enum(", "  tight: false,"];
+    if (firstStart !== null && firstStart > 1) {
+      lines.push(`  start: ${firstStart},`);
+    }
+    for (const item of enumRun) {
+      const bodyStr = item.chunks.filter(Boolean).join("\n\n");
+      lines.push("  [");
+      if (bodyStr) lines.push(bodyStr);
+      lines.push("  ],");
+    }
+    lines.push(")");
+    qaOut.push(lines.join("\n"));
+    enumRun = [];
+    expectedNum = 1;
+  };
+  for (const blk of qaBlocks) {
+    if (blk.kind === "qa_item") {
+      if (enumRun.length && blk.start !== null && blk.start !== expectedNum) {
+        flushEnumRun();
+      }
+      if (!enumRun.length && blk.start !== null) {
+        expectedNum = blk.start;
+      }
+      enumRun.push(blk);
+      expectedNum += 1;
+    } else {
+      flushEnumRun();
+      if (blk.text) qaOut.push(blk.text);
+    }
+  }
+  flushEnumRun();
+
+  return {
+    ctx,
+    qaTyp: qaOut.join("\n\n").trim(),
+    members: membersChunks,
+  };
+}
+
 export function buildDefenseTypstDocument({ source, reading, attachments, layoutTyp }) {
   const { meta, body } = parseFrontmatter(source);
   const dfMeta = extractDefenseInfo(meta);
-  const { ctx, sections } = parseFormSections({
+  const { ctx, qaTyp, members } = parseDefenseSections({
     body,
     attachments,
-    sectionKeys: ["qa", "members"],
-    defaultArea: "qa",
-    classifySection: defenseSectionName,
-    subheadingMode: "heading",
   });
 
   if (ctx.cited) {
@@ -1805,13 +2287,12 @@ export function buildDefenseTypstDocument({ source, reading, attachments, layout
   }
 
   // Allow optional "# 答辩小组成员名单" section if YAML omitted committee-members
-  if (!dfMeta.info["committee-members"] && sections.members.length) {
-    const plainMembers = sections.members.join("、").replace(/\n+/g, "、").trim();
+  if (!dfMeta.info["committee-members"] && members.length) {
+    const plainMembers = members.join("、").replace(/\n+/g, "、").trim();
     dfMeta.info["committee-members"] = plainMembers;
     dfMeta.infoTyp = infoToTypst(dfMeta.info);
   }
 
-  const qaTyp = sections.qa.join("\n\n").trim();
   const preamble = [
     `#let sztu-reading = ${reading ? "true" : "false"}`,
     `#let df-info = ${dfMeta.infoTyp}`,
@@ -1915,9 +2396,12 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
     }
   }
 
+  const figureConfig = parseFigureFrontmatter(source);
   const ctx = createDocContext(attachments, footnotes, refNums, {
     threeLineTables: true,
     thesisCiteSup: true,
+    docType: "thesis",
+    figureConfig,
   });
   const emittedRefLabels = new Set();
   const manualRefTexts = [];
@@ -1968,6 +2452,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
           continue;
         }
         if (area === "appendix") {
+          ctx.charsSinceH1 = 0;
           const stripped = htext.replace(/^\s*附录(?:\s*[：:]\s*|\s+|$)/, "").trim();
           const lbl = uniqueLabel("appendix-" + (stripped || "sec"));
           if (stripped) {
@@ -1977,6 +2462,9 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
           }
           continue;
         }
+        if (area === "body") {
+          ctx.charsSinceH1 = 0;
+        }
       }
       const lbl = uniqueLabel(htext);
       pushToSection(`${"=".repeat(lvl)} ${renderInlineTokens(inlineTok.children, ctx)}\n<${lbl}>`);
@@ -1985,6 +2473,9 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
 
     const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
     if (handled !== null) {
+      if (t.type === "fence" || t.type === "code_block" || t.type === "table_open") {
+        ctx.charsSinceH1 += 200;
+      }
       i = handled;
       continue;
     }
@@ -2002,13 +2493,20 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
         } else if (ph.kind === "displaymath") {
           pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
         }
+        ctx.charsSinceH1 += 200;
         continue;
       }
 
       if (listStack.length) {
         const cur = listStack[listStack.length - 1];
         const marker = cur.kind === "ol" ? "+ " : "- ";
-        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        ctx.inList = true;
+        try {
+          pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        } finally {
+          ctx.inList = false;
+        }
+        ctx.charsSinceH1 += trimmed.length;
         continue;
       }
 
@@ -2040,7 +2538,12 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
       }
 
       if (isStandaloneImageInline(inlineTok)) {
-        pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        ctx.standaloneImage = true;
+        try {
+          pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        } finally {
+          ctx.standaloneImage = false;
+        }
         continue;
       }
 
@@ -2060,6 +2563,7 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
       }
 
       pushToSection(renderInlineTokens(inlineTok.children, ctx));
+      ctx.charsSinceH1 += trimmed.length;
       continue;
     }
   }
@@ -2175,7 +2679,11 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
     }
   }
 
-  const ctx = createDocContext(attachments, footnotes, refNums);
+  const figureConfig = parseFigureFrontmatter(source);
+  const ctx = createDocContext(attachments, footnotes, refNums, {
+    docType: "practice_report",
+    figureConfig,
+  });
   const emittedRefLabels = new Set();
 
   const sections = { zh: [], en: [], body: [], reflection: [], ref: [], appendix: [], eval: [] };
@@ -2224,6 +2732,7 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
           continue;
         }
         if (area === "appendix") {
+          ctx.charsSinceH1 = 0;
           const stripped = htext.replace(/^\s*附录(?:\s*[：:]\s*|\s+|$)/, "").trim();
           const lbl = uniqueLabel("prp-appendix-" + (stripped || "sec"));
           if (stripped) {
@@ -2232,6 +2741,9 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
             pushToSection(`#heading(level: 1)[]\n<${lbl}>`);
           }
           continue;
+        }
+        if (area === "body") {
+          ctx.charsSinceH1 = 0;
         }
       }
       if (area === "eval") {
@@ -2245,6 +2757,9 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
 
     const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
     if (handled !== null) {
+      if (t.type === "fence" || t.type === "code_block" || t.type === "table_open") {
+        ctx.charsSinceH1 += 200;
+      }
       i = handled;
       continue;
     }
@@ -2262,13 +2777,20 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
         } else if (ph.kind === "displaymath") {
           pushToSection(`$ ${texToTypstMath(ph.tex)} $`);
         }
+        ctx.charsSinceH1 += 200;
         continue;
       }
 
       if (listStack.length) {
         const cur = listStack[listStack.length - 1];
         const marker = cur.kind === "ol" ? "+ " : "- ";
-        pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        ctx.inList = true;
+        try {
+          pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok.children, ctx)}`);
+        } finally {
+          ctx.inList = false;
+        }
+        ctx.charsSinceH1 += trimmed.length;
         continue;
       }
 
@@ -2300,7 +2822,12 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
       }
 
       if (isStandaloneImageInline(inlineTok)) {
-        pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        ctx.standaloneImage = true;
+        try {
+          pushToSection(renderInlineTokens(inlineTok.children, ctx));
+        } finally {
+          ctx.standaloneImage = false;
+        }
         continue;
       }
 
@@ -2317,6 +2844,7 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
       }
 
       pushToSection(renderInlineTokens(inlineTok.children, ctx));
+      ctx.charsSinceH1 += trimmed.length;
     }
   }
 

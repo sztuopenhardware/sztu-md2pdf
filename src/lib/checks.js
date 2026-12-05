@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import { extractDocumentFigures, isFullFigureDocType } from "./figureLayout.js";
 
 const MEASURE = /(?<![A-Za-z0-9_./:+-])([-+]?\d+(?:\.\d+)?)([ \t]*)(μm|µm|um|mm|cm|nm|ms|mV|MHz|kHz|Hz)(?![A-Za-z0-9_/^²³-]|\.[A-Za-z0-9])/g;
 const LABEL = /^(【(?:关键词|Key words|Keywords|摘要|Abstract)[：:]?】[：:]?)( *)(.+)$/i;
@@ -96,6 +97,13 @@ export function midtermSectionName(s) {
     return "supervisor_opinion";
   }
   if (key.includes("审查小组") || key.includes("检查意见")) return "group_opinion";
+  return "other";
+}
+
+export function advisorReviewSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("分工")) return "division";
+  if (key.includes("评语") || key.includes("指导教师")) return "comment";
   return "other";
 }
 
@@ -207,6 +215,7 @@ function examineTaskbook(source) {
 
   const yamlMeta = {};
   for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
     const mKv = lines[i].trim().match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
     if (mKv) {
       yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
@@ -318,6 +327,7 @@ function examineProposal(source) {
 
   const yamlMeta = {};
   for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
     const mKv = lines[i].trim().match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
     if (mKv) {
       yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
@@ -431,6 +441,7 @@ function examineFormCommon(source, cfg) {
 
   const yamlMeta = {};
   for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
     const mKv = lines[i].trim().match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
     if (mKv) {
       yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
@@ -573,6 +584,38 @@ function formBodyTextLength(tokens) {
   return len;
 }
 
+function examineAdvisorReview(source) {
+  return examineFormCommon(source, {
+    docLabel: "指导教师评审表",
+    checkRule: "AR-CHECK",
+    headRule: "AR-HEAD",
+    bodyRule: "AR-BODY",
+    defaultArea: "comment",
+    sectionClassifier: advisorReviewSectionName,
+    uniqueSections: ["comment", "division"],
+    metaChecks: [
+      [["department", "college"], "学院"],
+      [["major", "priormajor"], "专业"],
+      [["title"], "论文（设计）题目"],
+      [["author", "student", "name"], "姓名"],
+      [["student-id", "student_id"], "学号"],
+      [["supervisor", "advisor", "advisor-name"], "指导教师姓名"],
+    ],
+    extraChecks(yamlMeta, tokens, _seen, issue) {
+      const supRaw = yamlMeta["supervisor"] || yamlMeta["advisor"] || "";
+      const hasInlineTitle = /^\[[^,\]]+,\s*[^\]]+\]$/.test(supRaw) || /\S+\s+\S+/.test(supRaw);
+      const hasExplicitTitle = Boolean(yamlMeta["supervisor-title"] || yamlMeta["advisor-title"] || yamlMeta["title-rank"]);
+      if (!hasInlineTitle && !hasExplicitTitle) {
+        issue("AR-HEAD", null, "表头信息未填全（导出时将留空）：职称");
+      }
+      const len = formBodyTextLength(tokens);
+      if (len > 450) {
+        issue("AR-BODY", null, `指导教师评语与分工正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
+      }
+    },
+  });
+}
+
 function examineReview(source) {
   return examineFormCommon(source, {
     docLabel: "评阅人评审表",
@@ -593,11 +636,23 @@ function examineReview(source) {
     ],
     extraChecks(_yamlMeta, tokens, _seen, issue) {
       const len = formBodyTextLength(tokens);
-      if (len > 950) {
+      if (len > 650) {
         issue("RV-BODY", null, `评语正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
       }
     },
   });
+}
+
+function hasValidDefenseDate(val) {
+  const m = String(val || "")
+    .trim()
+    .match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日(?:\s*.*)|(?:\s+.*)?)$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
 
 function examineDefense(source) {
@@ -610,7 +665,7 @@ function examineDefense(source) {
     sectionClassifier: defenseSectionName,
     uniqueSections: ["qa", "members"],
     metaChecks: [
-      [["defense-time", "defense_time", "time"], "答辩时间"],
+      [["defense-date", "defense_date", "date"], "答辩日期"],
       [["defense-place", "defense_place", "place", "location"], "地点"],
       [["title"], "题目"],
       [["supervisor"], "指导教师姓名"],
@@ -618,7 +673,11 @@ function examineDefense(source) {
       [["major", "priormajor"], "专业"],
       [["student-id", "student_id"], "学号"],
     ],
-    extraChecks(_yamlMeta, tokens, _seen, issue) {
+    extraChecks(yamlMeta, tokens, _seen, issue) {
+      const rawDate = yamlMeta["defense-date"] || yamlMeta["defense_date"] || yamlMeta["date"] || "";
+      if (rawDate && !hasValidDefenseDate(rawDate)) {
+        issue("DF-HEAD", null, `答辩日期未包含有效年月日（「${rawDate}」），表外底部「年 月 日」将留空，建议使用如 2027年5月18日 或 2027-05-18 14:30。`);
+      }
       const len = formBodyTextLength(tokens);
       if (len > 900) {
         issue("DF-QA", null, `答辩问答与成员区正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
@@ -649,7 +708,7 @@ function examineGrade(source) {
         issue("GR-OPINION", null, `成绩「${score}」含小数点；按表格要求如有小数点请四舍五入保留整数。`);
       }
       const len = formBodyTextLength(tokens);
-      if (len > 800) {
+      if (len > 550) {
         issue("GR-OPINION", null, `答辩小组意见约 ${len} 字，可能超出单页容量；导出时将严格执行单页门禁，超页会被拦截。`);
       }
     },
@@ -676,6 +735,7 @@ function examinePracticeReport(source) {
 
   const yamlMeta = {};
   for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
     const raw = lines[i].trim();
     if (/^keywords\s*:\s*\S+/i.test(raw)) keys.add("zh");
     else if (/^keywords-en\s*:\s*\S+/i.test(raw)) keys.add("en");
@@ -803,15 +863,40 @@ function examinePracticeReport(source) {
   return [lines.join(""), issues];
 }
 
-export function examine(source, docType = "thesis") {
+function appendFigureHealthIssues(source, docType, attachments, issues) {
+  if (!attachments || !isFullFigureDocType(docType)) return;
+  const hasAtts = attachments instanceof Map
+    ? attachments.size > 0
+    : Array.isArray(attachments) && attachments.length > 0;
+  if (!hasAtts) return;
+  const summary = extractDocumentFigures(source, docType, attachments);
+  for (const fig of summary.figures) {
+    if (fig.health.level === "warn" || fig.health.level === "error") {
+      issues.push({
+        rule: "FIG",
+        line: fig.line,
+        before: `${fig.figNumber}（${fig.alt || fig.src}）：${fig.health.label}${fig.health.advice ? "，" + fig.health.advice : ""}`,
+        after: null,
+        level: "review",
+      });
+    }
+  }
+}
+
+export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "taskbook") return examineTaskbook(source);
   if (docType === "proposal") return examineProposal(source);
   if (docType === "guidance") return examineGuidance(source);
   if (docType === "midterm") return examineMidterm(source);
+  if (docType === "advisor_review") return examineAdvisorReview(source);
   if (docType === "review") return examineReview(source);
   if (docType === "defense") return examineDefense(source);
   if (docType === "grade") return examineGrade(source);
-  if (docType === "practice_report") return examinePracticeReport(source);
+  if (docType === "practice_report") {
+    const res = examinePracticeReport(source);
+    appendFigureHealthIssues(res[0], docType, attachments, res[1]);
+    return res;
+  }
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 
   const lines = splitLinesKeepEnds(source);
@@ -833,6 +918,7 @@ export function examine(source, docType = "thesis") {
   }
 
   for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
     const yamlLine = lines[i].trim();
     if (/^keywords\s*:\s*\S+/i.test(yamlLine)) {
       keys.add("zh");
@@ -982,7 +1068,9 @@ export function examine(source, docType = "thesis") {
     }
   }
 
-  return [lines.join(""), issues];
+  const outText = lines.join("");
+  appendFigureHealthIssues(outText, docType, attachments, issues);
+  return [outText, issues];
 }
 
 export function unifiedDiff(orig, fixed, fromName = "原稿", toName = "修订稿") {

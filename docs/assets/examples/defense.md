@@ -1,6 +1,6 @@
 ---
 doc-type: defense
-defense-time: "2027年5月18日 14:30"
+defense-date: "2027年5月18日"
 defense-place: C4教学楼 302室
 title: 基于TI C2000的LLC电源设计与实现
 supervisor: [陈宇龙, 助理教授]
@@ -9,10 +9,10 @@ major: 电子科学与技术
 student-id: "202300102047"
 committee-members: "张伟（组长）、王明哲、李敏、周涛"
 
-# 以下记录员、组长签名及日期均为可选（留空时保留空白位供手签）：
+# 以下答辩时间（留空时自动使用 defense-date）、记录员及组长签名均为可选：
+defense-time: ""
 recorder: ""
 chair: ""
-defense-date: ""
 ---
 
 # 答辩问题及回答

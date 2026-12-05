@@ -63,8 +63,8 @@
 #show raw.where(block: false): set text(font: pr-fonts.等宽)
 
 #let pr-header-label(txt) = {
-  set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-  text(font: pr-fonts.黑体, size: 字号.小四)[#txt]
+  set par(first-line-indent: 0pt, leading: 0.4em, spacing: 0pt, justify: false)
+  box(text(font: pr-fonts.黑体, size: 字号.小四)[#txt])
 }
 
 #let pr-cell-val(val, align-mode: center, size: 字号.五号, min-size: 8.5pt, wrap: false) = {
@@ -207,24 +207,25 @@
   // Table 1: Header rows 0-2 + Content rows 3-6
   {
     set table(stroke: 0.5pt + black, inset: (x: 2.5mm, y: 2.2mm))
+    let hdr-inset = (x: 1.0mm, y: 1.5mm)
     table(
       columns: (84.0fr, 91.5fr, 35.45fr, 41.05fr, 36.9fr, 35.45fr, 95.75fr),
       rows: (24pt, 25pt, 24pt, auto, auto, auto, auto),
       // Row 0
-      table.cell(align: center + horizon)[#pr-header-label(pr-justify-label("题目", width: 4em))],
-      table.cell(colspan: 6, align: left + horizon)[#pr-cell-val(pr-info.at("title-single", default: ""), align-mode: left, wrap: true)],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-header-label(pr-justify-label("题目", width: 4em))],
+      table.cell(colspan: 6, align: left + horizon, inset: (x: 2.5mm, y: 1.5mm))[#pr-cell-val(pr-info.at("title-single", default: ""), align-mode: left, wrap: true)],
       // Row 1
-      table.cell(align: center + horizon)[#pr-header-label("学生姓名")],
-      table.cell(align: center + horizon)[#pr-cell-val(pr-info.at("author", default: ""))],
-      table.cell(align: center + horizon)[#pr-header-label("学号")],
-      table.cell(colspan: 2, align: center + horizon)[#pr-cell-val(pr-info.at("student-id", default: ""))],
-      table.cell(align: center + horizon)[#pr-header-label("专业")],
-      table.cell(align: center + horizon)[#pr-cell-val(pr-info.at("major", default: ""))],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-header-label("学生姓名")],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-cell-val(pr-info.at("author", default: ""))],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-header-label("学号")],
+      table.cell(colspan: 2, align: center + horizon, inset: hdr-inset)[#pr-cell-val(pr-info.at("student-id", default: ""))],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-header-label("专业")],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-cell-val(pr-info.at("major", default: ""))],
       // Row 2
-      table.cell(align: center + horizon)[#pr-header-label(pr-justify-label("学院", width: 4em))],
-      table.cell(align: center + horizon)[#pr-cell-val(pr-info.at("department", default: ""))],
-      table.cell(colspan: 2, align: center + horizon)[#pr-header-label("指导教师")],
-      table.cell(colspan: 3, align: center + horizon)[#pr-cell-val(pr-info.at("supervisor", default: ""))],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-header-label(pr-justify-label("学院", width: 4em))],
+      table.cell(align: center + horizon, inset: hdr-inset)[#pr-cell-val(pr-info.at("department", default: ""))],
+      table.cell(colspan: 2, align: center + horizon, inset: hdr-inset)[#pr-header-label("指导教师")],
+      table.cell(colspan: 3, align: center + horizon, inset: hdr-inset)[#pr-cell-val(pr-info.at("supervisor", default: ""))],
       // Rows 3-6
       pr-body-cell("本选题的意义及国内外发展状况：", significance, has-significance, 45mm),
       pr-body-cell("研究内容：", content, has-content, 50mm),
@@ -239,7 +240,7 @@
   {
     set table(stroke: 0.5pt + black, inset: (x: 2.5mm, y: 2.5mm))
 
-    let row7 = block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: 112pt)[
+    let row7 = block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: 62.4pt)[
       #set par(first-line-indent: 0pt, justify: false)
       #text(font: pr-fonts.黑体, size: 字号.小四)[学生签名：]
       #let ssign = str(pr-info.at("student-sign", default: ""))
@@ -260,52 +261,77 @@
     let sup-op-str = str(pr-info.at("supervisor-opinion", default: ""))
     let col-op-str = str(pr-info.at("college-opinion", default: ""))
 
-    let row8 = block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: 552pt)[
-      // Upper half: 指导教师意见
-      #block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: 276pt)[
-        #par(first-line-indent: 0pt, leading: 3.6pt, spacing: 0pt, justify: false)[
-          #text(font: pr-fonts.黑体, size: 字号.小四)[指导教师意见：]
+    let pr-opinion-half(min-h, top-body, bottom-footer, after-gap: 0pt) = layout(bounds => context {
+      let natural-top = measure(width: bounds.width, top-body).height
+      let natural-bot = measure(width: bounds.width, bottom-footer).height
+      let min-gap = 10pt
+      let needed = natural-top + min-gap + natural-bot + after-gap
+      if needed <= min-h {
+        block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: min-h)[
+          #top-body
+          #v(1fr)
+          #bottom-footer
+          #if after-gap > 0pt { v(after-gap) }
         ]
-        #v(6pt)
-        #if has-supervisor-opinion {
-          set text(font: pr-fonts.宋体, size: 字号.五号)
-          set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: (amount: 2em, all: true))
-          supervisor-opinion
-        } else if sup-op-str != "" {
-          set text(font: pr-fonts.宋体, size: 字号.五号)
-          set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: 2em)
-          [#sup-op-str]
-        }
-        #v(1fr)
-        #align(right)[#pr-sign-line(pr-info.at("supervisor-sign", default: ""))]
-        #v(8pt)
+      } else {
+        block(breakable: false, above: 0pt, below: 0pt, width: 100%)[
+          #top-body
+          #v(min-gap)
+          #bottom-footer
+          #if after-gap > 0pt { v(after-gap) }
+        ]
+      }
+    })
+
+    let sup-top = {
+      par(first-line-indent: 0pt, leading: 3.6pt, spacing: 0pt, justify: false)[
+        #text(font: pr-fonts.黑体, size: 字号.小四)[指导教师意见：]
       ]
-      // Lower half: 学院领导意见 (inside the same single cell, no horizontal divider)
-      #block(breakable: false, above: 0pt, below: 0pt, width: 100%, height: 276pt)[
-        #par(first-line-indent: 0pt, leading: 3.6pt, spacing: 0pt, justify: false)[
-          #text(font: pr-fonts.黑体, size: 字号.小四)[学院领导意见：]
-        ]
-        #v(6pt)
-        #if has-college-opinion {
-          set text(font: pr-fonts.宋体, size: 字号.五号)
-          set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: (amount: 2em, all: true))
-          college-opinion
-        } else if col-op-str != "" {
-          set text(font: pr-fonts.宋体, size: 字号.五号)
-          set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: 2em)
-          [#col-op-str]
-        }
-        #v(1fr)
-        #align(right)[#pr-sign-line(pr-info.at("college-sign", default: ""))]
-        #v(10pt)
-        #align(right)[
-          #pr-date-line(
-            pr-info.at("opinion-year", default: ""),
-            pr-info.at("opinion-month", default: ""),
-            pr-info.at("opinion-day", default: ""),
-          )
-        ]
+      v(6pt)
+      if has-supervisor-opinion {
+        set text(font: pr-fonts.宋体, size: 字号.五号)
+        set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: (amount: 2em, all: true))
+        supervisor-opinion
+      } else if sup-op-str != "" {
+        set text(font: pr-fonts.宋体, size: 字号.五号)
+        set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: 2em)
+        [#sup-op-str]
+      }
+    }
+
+    let sup-bot = align(right)[#pr-sign-line(pr-info.at("supervisor-sign", default: ""))]
+
+    let col-top = {
+      par(first-line-indent: 0pt, leading: 3.6pt, spacing: 0pt, justify: false)[
+        #text(font: pr-fonts.黑体, size: 字号.小四)[学院领导意见：]
       ]
+      v(6pt)
+      if has-college-opinion {
+        set text(font: pr-fonts.宋体, size: 字号.五号)
+        set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: (amount: 2em, all: true))
+        college-opinion
+      } else if col-op-str != "" {
+        set text(font: pr-fonts.宋体, size: 字号.五号)
+        set par(justify: true, leading: 4.5pt, spacing: 4.5pt, first-line-indent: 2em)
+        [#col-op-str]
+      }
+    }
+
+    let col-bot = {
+      align(right)[#pr-sign-line(pr-info.at("college-sign", default: ""))]
+      v(6pt)
+      align(right)[
+        #pr-date-line(
+          pr-info.at("opinion-year", default: ""),
+          pr-info.at("opinion-month", default: ""),
+          pr-info.at("opinion-day", default: ""),
+        )
+      ]
+    }
+
+    let row8 = block(breakable: false, above: 0pt, below: 0pt, width: 100%)[
+      #pr-opinion-half(124.8pt, sup-top, sup-bot, after-gap: 10pt)
+      #pr-opinion-half(109.2pt, col-top, col-bot, after-gap: 0pt)
     ]
 
     table(
