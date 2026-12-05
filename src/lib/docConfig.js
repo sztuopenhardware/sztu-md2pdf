@@ -232,6 +232,14 @@ export function getPaperCSS(dark = false) {
       ".fig-meta-ok{color:#6EE7B7;border-color:rgba(110,231,183,.28);background:rgba(16,185,129,.12)}" +
       ".fig-meta-warn{color:#FCD34D;border-color:rgba(252,211,77,.3);background:rgba(245,158,11,.13)}" +
       ".fig-meta-error{color:#FCA5A5;border-color:rgba(252,165,165,.32);background:rgba(239,68,68,.15)}" +
+      ".fig-grid{width:var(--grp-w,96%);max-width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px}" +
+      ".fig-row{display:flex;align-items:flex-start;justify-content:center;gap:12px}" +
+      ".fig-cell{width:var(--cell-w,48%);min-width:0;display:flex;flex-direction:column;align-items:center}" +
+      ".fig-cell img{width:100%;height:auto;border-radius:4px}" +
+      ".fig-subcap{font-size:13px;color:#9AA0C2;margin-top:4px;line-height:1.45}" +
+      ".fig-ref{color:#8AA4FC;font-weight:600;cursor:pointer;border-bottom:1px dashed rgba(138,164,252,.5)}" +
+      ".fig-ref:hover{color:#BAC8FF;border-bottom-style:solid}" +
+      ".fig-ref-broken{color:#FCA5A5;background:rgba(239,68,68,.14);padding:0 4px;border-radius:4px;border-bottom:1px solid rgba(252,165,165,.5)}" +
       "blockquote{border-left:3px solid #6E8FFB;padding-left:14px;color:#9AA0C2}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
     );
   }
@@ -257,6 +265,14 @@ export function getPaperCSS(dark = false) {
     ".fig-meta-ok{color:#0F766E;border-color:#99F6E4;background:#F0FDFA}" +
     ".fig-meta-warn{color:#B45309;border-color:#FDE68A;background:#FFFBEB}" +
     ".fig-meta-error{color:#B91C1C;border-color:#FECACA;background:#FEF2F2}" +
+    ".fig-grid{width:var(--grp-w,96%);max-width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px}" +
+    ".fig-row{display:flex;align-items:flex-start;justify-content:center;gap:12px}" +
+    ".fig-cell{width:var(--cell-w,48%);min-width:0;display:flex;flex-direction:column;align-items:center}" +
+    ".fig-cell img{width:100%;height:auto;border-radius:4px}" +
+    ".fig-subcap{font-size:13px;color:#5A6082;margin-top:4px;line-height:1.45}" +
+    ".fig-ref{color:#3660EA;font-weight:600;cursor:pointer;border-bottom:1px dashed rgba(54,96,234,.45)}" +
+    ".fig-ref:hover{color:#1D4ED8;border-bottom-style:solid}" +
+    ".fig-ref-broken{color:#B91C1C;background:#FEF2F2;padding:0 4px;border-radius:4px;border-bottom:1px solid #FCA5A5}" +
     "blockquote{border-left:3px solid #4A74FB;padding-left:14px;color:#565D64}.math-block{overflow-x:auto;padding:4px 0;text-align:center}"
   );
 }

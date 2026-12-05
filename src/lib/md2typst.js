@@ -13,9 +13,11 @@ import {
 } from "./checks.js";
 import {
   computeFigureMetrics,
+  computeGroupLayoutMetrics,
   DEFAULT_FIGURE_CONFIG,
   figureUriKey,
   isFullFigureDocType,
+  normalizeFigureId,
   parseFigureFrontmatter,
   probeImageDimensions,
   splitFigureKey,
@@ -944,6 +946,21 @@ function renderTextSegments(rawText, ctx) {
         continue;
       }
     }
+    // Dynamic figure reference @fig-xxx
+    if (
+      isFullFigureDocType(ctx.docType) &&
+      s[i] === "@" &&
+      (i === 0 || !/[A-Za-z0-9_.\[@]/.test(s[i - 1]))
+    ) {
+      const m = s.slice(i).match(/^@(fig-[A-Za-z0-9_-]+)/i);
+      if (m) {
+        const targetId = normalizeFigureId(m[1]);
+        const macro = ctx.docType === "practice_report" ? "prp-fig-ref" : "sztu-fig-ref";
+        out += `#${macro}(<${targetId}>)`;
+        i += m[0].length;
+        continue;
+      }
+    }
     out += escapeTypstText(s[i]);
     i++;
   }
@@ -987,6 +1004,21 @@ function renderInlineTokens(children, ctx) {
         break;
       case "link_open": {
         const href = t.attrGet("href") || "";
+        if (isFullFigureDocType(ctx.docType) && /^#(fig-[A-Za-z0-9_-]+)$/i.test(href)) {
+          let closeIdx = i + 1;
+          let linkText = "";
+          while (closeIdx < children.length && children[closeIdx].type !== "link_close") {
+            linkText += children[closeIdx].content || "";
+            closeIdx++;
+          }
+          if (closeIdx < children.length && (!linkText.trim() || /^(?:图|fig\.?)$/i.test(linkText.trim()))) {
+            const targetId = normalizeFigureId(href.slice(1));
+            const macro = ctx.docType === "practice_report" ? "prp-fig-ref" : "sztu-fig-ref";
+            out += `#${macro}(<${targetId}>)`;
+            i = closeIdx;
+            break;
+          }
+        }
         if (href && !/^(?:#|https?:\/\/|mailto:)/i.test(href)) {
           ctx.extraIssues.push(["CHECK", "本地文件链接在导出的 PDF 中可能无法打开：" + href]);
         }
@@ -1037,7 +1069,9 @@ function renderInlineTokens(children, ctx) {
           isFullFigureDocType(ctx.docType) && metrics.typstPlacement !== "none"
             ? `, placement: ${metrics.typstPlacement}`
             : "";
-        out += `#figure(${imgCall}, caption: [${renderTextSegments(alt.trim(), ctx)}]${placementArg})`;
+        const figId = override?.id ? normalizeFigureId(override.id) : "";
+        const lblSuffix = figId ? ` <${figId}>` : "";
+        out += `#figure(${imgCall}, caption: [${renderTextSegments(alt.trim(), ctx)}]${placementArg})${lblSuffix}`;
         break;
       }
       case "html_inline":
@@ -1191,6 +1225,162 @@ function isStandaloneImageInline(inlineToken) {
   return ch.length === 1 && ch[0].type === "image";
 }
 
+function tryRenderStandaloneImageGroup(tokens, paraOpenIdx, ctx) {
+  if (!isFullFigureDocType(ctx.docType) || !ctx.figureGroupByFirstKey?.size) return null;
+  const firstInline = tokens[paraOpenIdx + 1];
+  if (!isStandaloneImageInline(firstInline)) return null;
+  const firstSrc = firstInline.children[0].attrGet("src") || "";
+  const firstBase = uriKey(firstSrc);
+  if (!firstBase) return null;
+  const firstOcc = (ctx.figOccurrenceMap.get(firstBase) || 0) + 1;
+  const firstFigKey = firstOcc === 1 ? firstBase : `${firstBase}#${firstOcc}`;
+
+  const candidates = ctx.figureGroupByFirstKey.get(firstFigKey);
+  if (!candidates || !candidates.length) return null;
+
+  for (const groupEntry of candidates) {
+    const targetKeys = groupEntry.group.map((g) => splitFigureKey(g).figKey);
+    const n = targetKeys.length;
+    if (paraOpenIdx + n * 3 - 1 >= tokens.length) continue;
+
+    const tempOcc = new Map(ctx.figOccurrenceMap);
+    const matched = [];
+    let ok = true;
+    for (let k = 0; k < n; k++) {
+      const pOpen = tokens[paraOpenIdx + k * 3];
+      const inl = tokens[paraOpenIdx + k * 3 + 1];
+      const pClose = tokens[paraOpenIdx + k * 3 + 2];
+      if (
+        pOpen?.type !== "paragraph_open" ||
+        pClose?.type !== "paragraph_close" ||
+        !isStandaloneImageInline(inl)
+      ) {
+        ok = false;
+        break;
+      }
+      const imgTok = inl.children[0];
+      const src = imgTok.attrGet("src") || "";
+      const alt = imgTok.content || (imgTok.children || []).map((c) => c.content || "").join("");
+      const base = uriKey(src);
+      if (!base) {
+        ok = false;
+        break;
+      }
+      const occ = (tempOcc.get(base) || 0) + 1;
+      tempOcc.set(base, occ);
+      const fk = occ === 1 ? base : `${base}#${occ}`;
+      if (fk !== targetKeys[k]) {
+        ok = false;
+        break;
+      }
+      matched.push({ src, alt: alt.trim(), baseKey: base, figKey: fk });
+    }
+    if (!ok) continue;
+
+    // Commit occurrence counts and resolve assets
+    ctx.figOccurrenceMap = tempOcc;
+    const resolvedItems = matched.map((m) => {
+      if (!ctx.attachmentsMap.has(m.baseKey)) {
+        throw new Error(`未导入图片：${m.src}；请在「附件」中选择对应文件。`);
+      }
+      const att = ctx.attachmentsMap.get(m.baseKey);
+      ctx.usedAssets.set(att.assetKey, att);
+      if (!att.dims && att.bytes) {
+        att.dims = probeImageDimensions(att.bytes, att.ext);
+      }
+      return {
+        ...m,
+        att,
+        safePath: `assets/${att.assetKey}`,
+        dims: att.dims || null,
+      };
+    });
+
+    const gMetrics = computeGroupLayoutMetrics({
+      docType: ctx.docType,
+      items: resolvedItems,
+      groupEntry,
+      defaults: ctx.figureDefaults,
+      charsSinceH1: ctx.charsSinceH1,
+      inContainer: ctx.blockquoteDepth > 0,
+    });
+
+    const subCapFn = ctx.docType === "practice_report" ? "prp-subfig-cap" : "sztu-subfig-cap";
+    const subIds = Array.isArray(groupEntry.subIds)
+      ? groupEntry.subIds.map((s) => (s ? normalizeFigureId(s) : ""))
+      : [];
+
+    if (gMetrics.mode === "subfigure") {
+      const hasAnySubId = subIds.some(Boolean);
+      const parentId = groupEntry.id
+        ? normalizeFigureId(groupEntry.id)
+        : hasAnySubId
+          ? `sztu-subfig-grp-${++ctx.groupSeq}`
+          : "";
+      const rowTypsts = [];
+      let itemIdx = 0;
+      for (const rowMetrics of gMetrics.rows) {
+        const colWidths = rowMetrics.map((rm) => rm.typstWidth).join(", ");
+        const cells = rowMetrics.map((rm) => {
+          const it = resolvedItems[itemIdx];
+          const letter = String.fromCharCode(97 + itemIdx);
+          const sid = subIds[itemIdx];
+          itemIdx++;
+          const subMeta = sid
+            ? `#box[#metadata((kind: "subfig", parent: <${parentId}>, letter: "${letter}")) <${sid}>];`
+            : "";
+          const capPart = it.alt ? `(${letter}) ${renderTextSegments(it.alt, ctx)}` : `(${letter})`;
+          return `    stack(dir: ttb, spacing: 4pt, image(${typstStr(it.safePath)}, width: ${rm.typstWidth}), ${subCapFn}[${subMeta}${capPart}])`;
+        });
+        rowTypsts.push(
+          `  grid(\n    columns: (${colWidths}),\n    column-gutter: ${gMetrics.gutterMm}mm,\n    align: top + center,\n${cells.join(",\n")},\n  )`
+        );
+      }
+      const gridBody = rowTypsts.length > 1 ? rowTypsts.join(",\n  v(6pt),\n") : rowTypsts[0];
+      const capText = groupEntry.caption?.trim()
+        || resolvedItems.map((it) => it.alt).filter(Boolean).join("与")
+        || "组合图";
+      if (!groupEntry.caption?.trim()) {
+        ctx.extraIssues.push(["FIG", `子图组合缺少总图题，已暂用默认说明：「${capText}」`]);
+      }
+      const placementArg = gMetrics.typstPlacement !== "none" ? `, placement: ${gMetrics.typstPlacement}` : "";
+      const parentLbl = parentId ? ` <${parentId}>` : "";
+      const bodyExpr = rowTypsts.length > 1 ? `stack(dir: ttb,\n${gridBody}\n)` : gridBody.trim();
+      const typst = `#figure(\n  align(center)[#${bodyExpr}],\n  caption: [${renderTextSegments(capText, ctx)}],\n  kind: image${placementArg}\n)${parentLbl}`;
+      return { typst, endIdx: paraOpenIdx + n * 3 - 1 };
+    }
+
+    // side-by-side mode: independent figure numbers side by side
+    const rowTypsts = [];
+    let itemIdx = 0;
+    for (const rowMetrics of gMetrics.rows) {
+      const colWidths = rowMetrics.map((rm) => rm.typstWidth).join(", ");
+      const cells = rowMetrics.map((rm) => {
+        const it = resolvedItems[itemIdx];
+        const singleOv = ctx.figureOverrideMap?.get(it.figKey);
+        const sid = subIds[itemIdx] || (singleOv?.id ? normalizeFigureId(singleOv.id) : "");
+        itemIdx++;
+        if (!it.alt) {
+          ctx.extraIssues.push(["FIG", "图片缺少说明：" + it.src]);
+        }
+        const lbl = sid ? ` <${sid}>` : "";
+        return `    [#figure(image(${typstStr(it.safePath)}, width: ${rm.typstWidth}), caption: [${renderTextSegments(it.alt, ctx)}], kind: image, placement: none)${lbl}]`;
+      });
+      rowTypsts.push(
+        `  #grid(\n    columns: (${colWidths}),\n    column-gutter: ${gMetrics.gutterMm}mm,\n    align: top + center,\n${cells.join(",\n")},\n  )`
+      );
+    }
+    const inner = rowTypsts.join("\n  #v(6pt)\n");
+    const blockExpr = `block(width: 100%, breakable: false, above: 11pt, below: 11pt)[\n  #show figure: set block(above: 0pt, below: 0pt)\n  #align(center)[\n${inner}\n  ]\n]`;
+    const typst = gMetrics.typstPlacement !== "none"
+      ? `#place(${gMetrics.typstPlacement}, float: true, ${blockExpr})`
+      : `#${blockExpr}`;
+    return { typst, endIdx: paraOpenIdx + n * 3 - 1 };
+  }
+
+  return null;
+}
+
 function stripLeadingLabel(inlineContent, regex) {
   const m = inlineContent.match(regex);
   if (!m) return null;
@@ -1273,8 +1463,17 @@ function createDocContext(
     }
   });
   const figureOverrideMap = new Map();
+  const figureGroupByFirstKey = new Map();
   if (figureConfig?.entries) {
     for (const entry of figureConfig.entries) {
+      if (Array.isArray(entry?.group) && entry.group.length >= 2) {
+        const firstKey = splitFigureKey(entry.group[0]).figKey;
+        if (firstKey) {
+          if (!figureGroupByFirstKey.has(firstKey)) figureGroupByFirstKey.set(firstKey, []);
+          figureGroupByFirstKey.get(firstKey).push(entry);
+        }
+        continue;
+      }
       if (!entry?.src) continue;
       const { figKey } = splitFigureKey(entry.src);
       if (figKey) figureOverrideMap.set(figKey, entry);
@@ -1293,7 +1492,9 @@ function createDocContext(
     docType,
     figureDefaults: figureConfig?.defaults || DEFAULT_FIGURE_CONFIG,
     figureOverrideMap,
+    figureGroupByFirstKey,
     figOccurrenceMap: new Map(),
+    groupSeq: 0,
     charsSinceH1: 9999,
     blockquoteDepth: 0,
     inTableCell: false,
@@ -2538,6 +2739,12 @@ export function buildTypstDocument({ source, reading, hasZhongsong = false, hasC
       }
 
       if (isStandaloneImageInline(inlineTok)) {
+        const grpRes = tryRenderStandaloneImageGroup(tokens, i - 2, ctx);
+        if (grpRes) {
+          pushToSection(grpRes.typst);
+          i = grpRes.endIdx;
+          continue;
+        }
         ctx.standaloneImage = true;
         try {
           pushToSection(renderInlineTokens(inlineTok.children, ctx));
@@ -2822,6 +3029,12 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
       }
 
       if (isStandaloneImageInline(inlineTok)) {
+        const grpRes = tryRenderStandaloneImageGroup(tokens, i - 2, ctx);
+        if (grpRes) {
+          pushToSection(grpRes.typst);
+          i = grpRes.endIdx;
+          continue;
+        }
         ctx.standaloneImage = true;
         try {
           pushToSection(renderInlineTokens(inlineTok.children, ctx));

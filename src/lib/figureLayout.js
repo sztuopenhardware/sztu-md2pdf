@@ -43,6 +43,37 @@ export function figureUriKey(s) {
   }
 }
 
+export function normalizeFigureId(raw) {
+  const s = String(raw || "")
+    .trim()
+    .replace(/^[#@]+/, "")
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!s) return "";
+  return s.toLowerCase().startsWith("fig-") ? s : `fig-${s}`;
+}
+
+export function generateUniqueFigureId(baseHint, usedIds = new Set()) {
+  const stem = String(baseHint || "")
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/#\d+$/, "")
+    .trim();
+  const ascii = stem
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  let base = ascii ? (ascii.startsWith("fig-") ? ascii : `fig-${ascii}`) : "fig-item";
+  let cand = base;
+  let n = 2;
+  while (usedIds.has(cand)) {
+    cand = `${base}-${n++}`;
+  }
+  usedIds.add(cand);
+  return cand;
+}
+
 export function splitFigureKey(rawSrc) {
   const s = String(rawSrc || "").trim();
   const m = s.match(/^(.*?)#(\d+)$/);
@@ -369,9 +400,28 @@ function parseFlowMapping(raw) {
   return obj;
 }
 
+function normalizeGroupMode(val) {
+  const s = String(val || "").trim().toLowerCase();
+  if (s === "side-by-side" || s === "side_by_side" || s === "parallel" || s === "并排") return "side-by-side";
+  if (s === "subfigure" || s === "subfig" || s === "子图") return "subfigure";
+  return "";
+}
+
 function normalizeParsedEntry(rawObj) {
+  const rawGroup = Array.isArray(rawObj.group) ? rawObj.group.map((x) => String(x || "").trim()).filter(Boolean) : null;
+  const rawSubIds = Array.isArray(rawObj["sub-ids"] ?? rawObj.sub_ids)
+    ? (rawObj["sub-ids"] ?? rawObj.sub_ids).map((x) => String(x || "").trim())
+    : undefined;
+  const colsRaw = rawObj.cols !== undefined ? Number(rawObj.cols) : undefined;
+  const alignRaw = rawObj["align-height"] ?? rawObj.align_height;
   const entry = {
     src: rawObj.src !== undefined ? String(rawObj.src).trim() : undefined,
+    group: rawGroup && rawGroup.length ? rawGroup : undefined,
+    mode: rawGroup ? (normalizeGroupMode(rawObj.mode) || "subfigure") : normalizeGroupMode(rawObj.mode) || undefined,
+    cols: Number.isFinite(colsRaw) && (colsRaw === 2 || colsRaw === 3) ? colsRaw : undefined,
+    caption: rawObj.caption !== undefined && String(rawObj.caption).trim() !== "" ? String(rawObj.caption).trim() : undefined,
+    subIds: rawSubIds && rawSubIds.some(Boolean) ? rawSubIds : undefined,
+    alignHeight: typeof alignRaw === "boolean" ? alignRaw : undefined,
     width: rawObj.width !== undefined && String(rawObj.width).trim() !== "" ? String(rawObj.width).trim() : undefined,
     maxHeight: undefined,
     float: undefined,
@@ -383,7 +433,22 @@ function normalizeParsedEntry(rawObj) {
   const fl = normalizeFloatMode(rawObj.float);
   if (fl) entry.float = fl;
 
-  const known = new Set(["src", "width", "max-height", "max_height", "float", "id"]);
+  const known = new Set([
+    "src",
+    "group",
+    "mode",
+    "cols",
+    "caption",
+    "sub-ids",
+    "sub_ids",
+    "align-height",
+    "align_height",
+    "width",
+    "max-height",
+    "max_height",
+    "float",
+    "id",
+  ]);
   for (const [k, v] of Object.entries(rawObj)) {
     if (!known.has(k) && v !== undefined && v !== "") {
       entry.extra[k] = v;
@@ -587,6 +652,7 @@ function serializeYamlValue(val) {
 
 function isMeaningfulEntry(entry) {
   if (!entry) return false;
+  if (Array.isArray(entry.group) && entry.group.length >= 2) return true;
   const hasExtra = entry.extra && Object.keys(entry.extra).length > 0;
   const hasSingleProps = Boolean(entry.width || entry.maxHeight || entry.float || entry.id);
   return hasExtra || (Boolean(entry.src) && hasSingleProps);
@@ -624,8 +690,18 @@ function buildFigureYamlLines(defaults, entries) {
     out.push("figures:");
     for (const item of cleanEntries) {
       const pairs = [];
-      if (item.src !== undefined && item.src !== "") pairs.push(["src", item.src]);
-      if (item.id !== undefined && item.id !== "") pairs.push(["id", item.id]);
+      if (Array.isArray(item.group) && item.group.length >= 2) {
+        pairs.push(["group", item.group]);
+        pairs.push(["mode", item.mode || "subfigure"]);
+        if (item.cols === 2 || item.cols === 3) pairs.push(["cols", item.cols]);
+        if (item.caption !== undefined && item.caption !== "") pairs.push(["caption", item.caption]);
+        if (item.id !== undefined && item.id !== "") pairs.push(["id", item.id]);
+        if (Array.isArray(item.subIds) && item.subIds.some(Boolean)) pairs.push(["sub-ids", item.subIds]);
+        if (typeof item.alignHeight === "boolean") pairs.push(["align-height", item.alignHeight]);
+      } else if (item.src !== undefined && item.src !== "") {
+        pairs.push(["src", item.src]);
+        if (item.id !== undefined && item.id !== "") pairs.push(["id", item.id]);
+      }
       if (item.width !== undefined && item.width !== "") pairs.push(["width", item.width]);
       if (item.maxHeight !== undefined && item.maxHeight !== "") pairs.push(["max-height", item.maxHeight]);
       if (item.float !== undefined && item.float !== "") pairs.push(["float", item.float]);
@@ -868,7 +944,171 @@ function normalizeAttachmentsLookup(attachmentsMapOrList) {
 }
 
 /**
- * Extract all figures from Markdown source with chapter numbers, computed metrics, and DPI health.
+ * Compute equal-height / column-grid dimensions for a multi-image group.
+ */
+export function computeGroupLayoutMetrics({
+  docType = "thesis",
+  items = [],
+  groupEntry = {},
+  defaults = DEFAULT_FIGURE_CONFIG,
+  charsSinceH1 = 9999,
+  inContainer = false,
+}) {
+  const page = getPageMetrics(docType);
+  const textW = page.textWidthMm;
+  const effDefaults = { ...DEFAULT_FIGURE_CONFIG, ...(defaults || {}) };
+  const mode = groupEntry.mode === "side-by-side" ? "side-by-side" : "subfigure";
+  const cols = groupEntry.cols === 3 ? 3 : groupEntry.cols === 2 ? 2 : (items.length === 3 ? 3 : 2);
+  const gutterMm = 4;
+  const defaultGroupWidthPct = cols >= 3 ? 100 : 96;
+
+  let groupWidthMm = (defaultGroupWidthPct / 100) * textW;
+  let isAutoWidth = true;
+  if (groupEntry.width) {
+    const parsedMm = parseLengthToMm(groupEntry.width, textW, "%");
+    if (parsedMm) {
+      groupWidthMm = Math.min(textW, Math.max(40, parsedMm));
+      isAutoWidth = false;
+    }
+  }
+  const groupWidthPct = Math.round((groupWidthMm / textW) * 1000) / 10;
+  const alignHeight = groupEntry.alignHeight !== undefined ? Boolean(groupEntry.alignHeight) : Boolean(effDefaults.alignHeight);
+
+  const rowChunks = [];
+  for (let i = 0; i < items.length; i += cols) {
+    rowChunks.push(items.slice(i, i + cols));
+  }
+  const rowMaxH = rowChunks.length > 1
+    ? Math.min(Math.max(35, effDefaults.maxHeightMm), 78)
+    : Math.min(200, Math.max(35, effDefaults.maxHeightMm));
+
+  const rows = [];
+  const itemMetrics = [];
+  for (const row of rowChunks) {
+    const k = row.length;
+    const availImgW = Math.max(30, groupWidthMm - Math.max(0, k - 1) * gutterMm);
+    const allHaveDims = row.every((it) => it?.dims && it.dims.aspectRatio > 0);
+    const rowOut = [];
+
+    if (alignHeight && allHaveDims) {
+      const sumR = row.reduce((acc, it) => acc + it.dims.aspectRatio, 0);
+      let rowH = availImgW / sumR;
+      if (rowH > rowMaxH) rowH = rowMaxH;
+      for (const it of row) {
+        const wMm = Math.max(18, rowH * it.dims.aspectRatio);
+        const hMm = rowH;
+        const m = {
+          widthMm: Math.round(wMm * 100) / 100,
+          heightMm: Math.round(hMm * 10) / 10,
+          widthPctOfRow: Math.round((wMm / groupWidthMm) * 1000) / 10,
+          typstWidth: `${wMm.toFixed(2)}mm`,
+          health: evaluateFigureHealth(it.dims, wMm),
+        };
+        rowOut.push(m);
+        itemMetrics.push(m);
+      }
+    } else {
+      const colW = Math.max(18, availImgW / Math.max(1, k));
+      for (const it of row) {
+        let wMm = colW;
+        let hMm = null;
+        if (it?.dims && it.dims.aspectRatio > 0) {
+          hMm = wMm / it.dims.aspectRatio;
+          if (hMm > rowMaxH) {
+            hMm = rowMaxH;
+            wMm = Math.max(18, hMm * it.dims.aspectRatio);
+          }
+          hMm = Math.round(hMm * 10) / 10;
+        }
+        const m = {
+          widthMm: Math.round(wMm * 100) / 100,
+          heightMm: hMm,
+          widthPctOfRow: Math.round((wMm / groupWidthMm) * 1000) / 10,
+          typstWidth: `${wMm.toFixed(2)}mm`,
+          health: evaluateFigureHealth(it?.dims || null, wMm),
+        };
+        rowOut.push(m);
+        itemMetrics.push(m);
+      }
+    }
+    rows.push(rowOut);
+  }
+
+  const configuredFloat = normalizeFloatMode(groupEntry.float) || normalizeFloatMode(effDefaults.float) || "auto";
+  let typstPlacement = configuredFloat;
+  if (inContainer) {
+    typstPlacement = "none";
+  } else if ((configuredFloat === "auto" || configuredFloat === "top") && charsSinceH1 < 1100) {
+    typstPlacement = "bottom";
+  }
+
+  return {
+    mode,
+    cols,
+    gutterMm,
+    groupWidthMm,
+    groupWidthPct,
+    isAutoWidth,
+    alignHeight,
+    configuredFloat,
+    typstPlacement,
+    rows,
+    itemMetrics,
+  };
+}
+
+/**
+ * Extract all dynamic figure references (`[](#fig-xxx)` and `@fig-xxx`) from Markdown prose.
+ */
+export function extractFigureReferences(source) {
+  const loc = locateFrontmatter(source);
+  const body = loc.bodyText;
+  const lineOffset = loc.hasFrontmatter ? loc.startLineCount : 0;
+  const lines = body.split(/\r?\n/);
+  const refs = [];
+
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const fm = ln.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fm) {
+      const ch = fm[1][0];
+      if (!inFence) {
+        inFence = true; fenceChar = ch; fenceLen = fm[1].length;
+      } else if (ch === fenceChar && fm[1].length >= fenceLen && /^\s*$/.test(ln.slice(fm[0].length))) {
+        inFence = false;
+      }
+      continue;
+    }
+    if (inFence || /^(?:\t| {4})/.test(ln)) continue;
+
+    // Strip inline code spans while preserving character positions isn't needed for line numbers, just strip code spans
+    const cleaned = ln.replace(/`[^`]*`/g, " ");
+    const lineNum = lineOffset + i + 1;
+
+    const linkRe = /\[([^\]]*)\]\(#(fig-[A-Za-z0-9_-]+)\)/gi;
+    let m;
+    while ((m = linkRe.exec(cleaned)) !== null) {
+      const linkText = m[1].trim();
+      if (!linkText || /^(?:图|fig\.?)$/i.test(linkText)) {
+        refs.push({ id: normalizeFigureId(m[2]), line: lineNum, raw: m[0] });
+      }
+    }
+
+    const atRe = /(^|[^A-Za-z0-9_.\[@\\])@(fig-[A-Za-z0-9_-]+)/g;
+    while ((m = atRe.exec(cleaned)) !== null) {
+      refs.push({ id: normalizeFigureId(m[2]), line: lineNum, raw: `@${m[2]}` });
+    }
+  }
+
+  return refs;
+}
+
+/**
+ * Extract all figures, multi-image groups, dynamic reference targets, and DPI health from Markdown source.
  */
 export function extractDocumentFigures(source, docType = "thesis", attachmentsMapOrList = null) {
   const loc = locateFrontmatter(source);
@@ -876,15 +1116,19 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
   const attLookup = normalizeAttachmentsLookup(attachmentsMapOrList);
 
   const overrideMap = new Map();
+  const groupEntries = [];
   for (const entry of entries) {
+    if (Array.isArray(entry.group) && entry.group.length >= 2) {
+      groupEntries.push(entry);
+      continue;
+    }
     if (!entry.src) continue;
     const { figKey } = splitFigureKey(entry.src);
     if (figKey) overrideMap.set(figKey, entry);
   }
 
   const md = new MarkdownIt("commonmark", { html: true }).enable("table").enable("strikethrough");
-  const body = loc.hasFrontmatter ? loc.bodyText : loc.bodyText;
-  const tokens = md.parse(body, {});
+  const tokens = md.parse(loc.bodyText, {});
   const lineOffset = loc.hasFrontmatter ? loc.startLineCount : 0;
 
   const fullSupport = isFullFigureDocType(docType);
@@ -896,7 +1140,6 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
   let chapterNum = 0;
   let appendixNum = 0;
   let inAppendix = false;
-  let figInChapter = 0;
   let chapterKey = "front";
   let chapterTitle = "正文前";
   let charsSinceH1 = 9999;
@@ -904,20 +1147,34 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
   let listDepth = 0;
   let inTable = false;
   let currentParaLine = 1;
+  let paraBlockIndex = 0;
 
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.map) currentParaLine = lineOffset + t.map[0] + 1;
 
-    if (t.type === "blockquote_open") { blockquoteDepth++; continue; }
+    if (t.type === "blockquote_open") {
+      if (blockquoteDepth === 0 && listDepth === 0 && !inTable) paraBlockIndex++;
+      blockquoteDepth++;
+      continue;
+    }
     if (t.type === "blockquote_close") { blockquoteDepth = Math.max(0, blockquoteDepth - 1); continue; }
-    if (t.type === "bullet_list_open" || t.type === "ordered_list_open") { listDepth++; continue; }
+    if (t.type === "bullet_list_open" || t.type === "ordered_list_open") {
+      if (blockquoteDepth === 0 && listDepth === 0 && !inTable) paraBlockIndex++;
+      listDepth++;
+      continue;
+    }
     if (t.type === "bullet_list_close" || t.type === "ordered_list_close") { listDepth = Math.max(0, listDepth - 1); continue; }
-    if (t.type === "table_open") { inTable = true; charsSinceH1 += 200; continue; }
+    if (t.type === "table_open") { paraBlockIndex++; inTable = true; charsSinceH1 += 200; continue; }
     if (t.type === "table_close") { inTable = false; continue; }
-    if (t.type === "fence" || t.type === "code_block") { charsSinceH1 += 200; continue; }
+    if (t.type === "fence" || t.type === "code_block" || t.type === "hr") {
+      paraBlockIndex++;
+      if (t.type !== "hr") charsSinceH1 += 200;
+      continue;
+    }
 
     if (t.type === "heading_open") {
+      paraBlockIndex++;
       const lvl = parseInt(t.tag.slice(1), 10);
       const htext = (tokens[i + 1]?.content || "").trim();
       if (lvl === 1 && fullSupport) {
@@ -925,24 +1182,28 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
         if (area === "appendix") {
           inAppendix = true;
           appendixNum++;
-          figInChapter = 0;
           charsSinceH1 = 0;
           const stripped = htext.replace(/^\s*附录(?:\s*[：:]\s*|\s+|$)/, "").trim();
           chapterKey = `appendix-${appendixNum}`;
           chapterTitle = `附录 ${appendixNum}${stripped ? " " + stripped : ""}`;
         } else if (area === "body") {
           chapterNum++;
-          figInChapter = 0;
           charsSinceH1 = 0;
           chapterKey = `ch-${chapterNum}`;
           chapterTitle = `第 ${chapterNum} 章 ${htext}`;
         } else {
-          figInChapter = 0;
           chapterKey = area;
           chapterTitle = htext || area;
         }
       }
       i += 2;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      if (blockquoteDepth === 0 && listDepth === 0 && !inTable) {
+        paraBlockIndex++;
+      }
       continue;
     }
 
@@ -980,15 +1241,8 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
           isStandalone: standalone,
         });
         const health = evaluateFigureHealth(dims, metrics.widthMm);
-        figInChapter++;
+        const isCustomized = Boolean(override && (override.width || override.maxHeight || override.float || override.id));
 
-        const figNumber = fullSupport
-          ? inAppendix
-            ? `图 附录${appendixNum}-${figInChapter}`
-            : `图 ${chapterNum}-${figInChapter}`
-          : `图 ${figures.length + 1}`;
-
-        const isCustomized = Boolean(override && (override.width || override.maxHeight || override.float));
         const item = {
           index: figures.length,
           figKey,
@@ -997,13 +1251,25 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
           src,
           alt,
           line: currentParaLine,
+          paraBlockIndex,
           chapterKey,
           chapterTitle,
-          figNumber,
+          chapterNum,
+          appendixNum,
+          inAppendix,
+          charsSinceH1,
+          figNumber: "",
+          parentNumber: null,
+          subLetter: null,
+          groupKey: null,
+          groupMode: null,
           isStandalone: standalone,
           inContainer,
+          canGroupWithNext: false,
+          nextFigKey: null,
           dims,
           override,
+          id: override?.id ? normalizeFigureId(override.id) : "",
           isCustomized,
           metrics,
           health,
@@ -1020,6 +1286,192 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
     }
   }
 
+  // Match contiguous standalone figure groups (only in thesis & practice_report)
+  const groups = [];
+  const groupByFirstKey = new Map();
+  const groupByAnyKey = new Map();
+  const detachedGroups = [];
+
+  if (fullSupport && groupEntries.length) {
+    for (const gEntry of groupEntries) {
+      const targetKeys = gEntry.group.map((g) => splitFigureKey(g).figKey);
+      let matchedStart = -1;
+      for (let start = 0; start <= figures.length - targetKeys.length; start++) {
+        let ok = true;
+        for (let k = 0; k < targetKeys.length; k++) {
+          const cand = figures[start + k];
+          if (!cand || cand.groupKey || !cand.isStandalone || cand.figKey !== targetKeys[k]) {
+            ok = false;
+            break;
+          }
+          if (k > 0) {
+            const prev = figures[start + k - 1];
+            if (cand.paraBlockIndex !== prev.paraBlockIndex + 1 || cand.chapterKey !== prev.chapterKey) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        if (ok) {
+          matchedStart = start;
+          break;
+        }
+      }
+
+      if (matchedStart < 0) {
+        detachedGroups.push(gEntry);
+        continue;
+      }
+
+      const items = figures.slice(matchedStart, matchedStart + targetKeys.length);
+      const groupKey = items[0].figKey;
+      const gMetrics = computeGroupLayoutMetrics({
+        docType,
+        items,
+        groupEntry: gEntry,
+        defaults,
+        charsSinceH1: items[0].charsSinceH1,
+        inContainer: items[0].inContainer,
+      });
+
+      const subIds = Array.isArray(gEntry.subIds)
+        ? gEntry.subIds.map((s) => (s ? normalizeFigureId(s) : ""))
+        : [];
+      const groupObj = {
+        groupKey,
+        entry: gEntry,
+        items,
+        keys: items.map((it) => it.figKey),
+        mode: gMetrics.mode,
+        cols: gMetrics.cols,
+        caption: gEntry.caption || "",
+        id: gEntry.id ? normalizeFigureId(gEntry.id) : "",
+        subIds,
+        metrics: gMetrics,
+        chapterKey: items[0].chapterKey,
+        chapterTitle: items[0].chapterTitle,
+        line: items[0].line,
+        groupNumber: "",
+      };
+
+      items.forEach((it, idx) => {
+        it.groupKey = groupKey;
+        it.groupMode = gMetrics.mode;
+        it.subLetter = String.fromCharCode(97 + idx);
+        it.groupItemMetrics = gMetrics.itemMetrics[idx];
+        it.health = gMetrics.itemMetrics[idx].health;
+        if (subIds[idx]) it.id = subIds[idx];
+        groupByAnyKey.set(it.figKey, groupObj);
+      });
+
+      groups.push(groupObj);
+      groupByFirstKey.set(groupKey, groupObj);
+    }
+  }
+
+  // Assign chapter figure numbers & adjacency flags
+  let curChapterKey = null;
+  let figInChapter = 0;
+  const refTargets = new Map();
+
+  for (let i = 0; i < figures.length; i++) {
+    const fig = figures[i];
+    if (fig.chapterKey !== curChapterKey) {
+      curChapterKey = fig.chapterKey;
+      figInChapter = 0;
+    }
+
+    if (fig.groupKey) {
+      const grp = groupByAnyKey.get(fig.figKey);
+      if (grp.mode === "subfigure") {
+        if (grp.items[0].figKey === fig.figKey) {
+          figInChapter++;
+          const numStr = fullSupport
+            ? fig.inAppendix
+              ? `图 附录${fig.appendixNum}-${figInChapter}`
+              : `图 ${fig.chapterNum}-${figInChapter}`
+            : `图 ${i + 1}`;
+          grp.groupNumber = numStr;
+          if (grp.id) {
+            refTargets.set(grp.id, {
+              id: grp.id,
+              displayLabel: numStr,
+              targetType: "subfigure-parent",
+              figKey: grp.groupKey,
+              line: grp.line,
+            });
+          }
+          grp.items.forEach((member, idx) => {
+            member.parentNumber = numStr;
+            member.figNumber = `${numStr}(${member.subLetter})`;
+            const sid = grp.subIds[idx];
+            if (sid) {
+              refTargets.set(sid, {
+                id: sid,
+                displayLabel: member.figNumber,
+                targetType: "subfigure-child",
+                figKey: member.figKey,
+                line: member.line,
+              });
+            }
+          });
+        }
+      } else {
+        figInChapter++;
+        const numStr = fullSupport
+          ? fig.inAppendix
+            ? `图 附录${fig.appendixNum}-${figInChapter}`
+            : `图 ${fig.chapterNum}-${figInChapter}`
+          : `图 ${i + 1}`;
+        fig.figNumber = numStr;
+        if (grp.items[0].figKey === fig.figKey) {
+          grp.groupNumber = numStr;
+        } else {
+          grp.groupNumber = `${grp.items[0].figNumber}、${numStr}`;
+        }
+        if (fig.id) {
+          refTargets.set(fig.id, {
+            id: fig.id,
+            displayLabel: numStr,
+            targetType: "side-by-side-child",
+            figKey: fig.figKey,
+            line: fig.line,
+          });
+        }
+      }
+    } else {
+      figInChapter++;
+      const numStr = fullSupport
+        ? fig.inAppendix
+          ? `图 附录${fig.appendixNum}-${figInChapter}`
+          : `图 ${fig.chapterNum}-${figInChapter}`
+        : `图 ${i + 1}`;
+      fig.figNumber = numStr;
+      if (fig.id) {
+        refTargets.set(fig.id, {
+          id: fig.id,
+          displayLabel: numStr,
+          targetType: "single",
+          figKey: fig.figKey,
+          line: fig.line,
+        });
+      }
+      const next = figures[i + 1];
+      if (
+        fullSupport &&
+        fig.isStandalone &&
+        next &&
+        next.isStandalone &&
+        !next.groupKey &&
+        next.paraBlockIndex === fig.paraBlockIndex + 1 &&
+        next.chapterKey === fig.chapterKey
+      ) {
+        fig.canGroupWithNext = true;
+        fig.nextFigKey = next.figKey;
+      }
+    }
+  }
+
   let linked = 0;
   let missing = 0;
   let customized = 0;
@@ -1028,7 +1480,7 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
   for (const fig of figures) {
     if (fig.linked) linked++;
     else missing++;
-    if (fig.isCustomized) customized++;
+    if (fig.isCustomized || fig.groupKey) customized++;
     if (fig.health.level === "warn") warnCount++;
     else if (fig.health.level === "error") errorCount++;
   }
@@ -1039,11 +1491,17 @@ export function extractDocumentFigures(source, docType = "thesis", attachmentsMa
     entries,
     figures,
     byKey,
+    groups,
+    groupByFirstKey,
+    groupByAnyKey,
+    detachedGroups,
+    refTargets,
     stats: {
       total: figures.length,
       linked,
       missing,
       customized,
+      groupCount: groups.length,
       warnCount,
       errorCount,
     },

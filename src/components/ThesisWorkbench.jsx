@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_FIGURE_CONFIG,
   extractDocumentFigures,
+  generateUniqueFigureId,
   isFullFigureDocType,
   parseFigureFrontmatter,
   probeImageDimensions,
@@ -452,9 +453,14 @@ const ThesisWorkbench = ({
     }
   }, [source, docType, filesMap]);
 
-  const selectedFig = useMemo(
-    () => (selectedFigKey && figureSummary ? figureSummary.byKey.get(selectedFigKey) || null : null),
+  const selectedGroup = useMemo(
+    () => (selectedFigKey && figureSummary?.groupByFirstKey ? figureSummary.groupByFirstKey.get(selectedFigKey) || null : null),
     [figureSummary, selectedFigKey]
+  );
+
+  const selectedFig = useMemo(
+    () => (!selectedGroup && selectedFigKey && figureSummary ? figureSummary.byKey.get(selectedFigKey) || null : null),
+    [figureSummary, selectedFigKey, selectedGroup]
   );
 
   const syncPreviewSelection = useCallback((doc, key) => {
@@ -504,7 +510,7 @@ const ThesisWorkbench = ({
       const fig = figureSummary?.byKey.get(figKey);
       const canonicalSrc = figKey.includes("#") ? figKey : (fig?.baseKey || figKey);
       const entries = [...parsed.entries];
-      const idx = entries.findIndex((e) => e.src && !e.extra?.group && splitFigureKey(e.src).figKey === figKey);
+      const idx = entries.findIndex((e) => e.src && !Array.isArray(e.group) && splitFigureKey(e.src).figKey === figKey);
       const base = idx >= 0 ? { ...entries[idx] } : { src: canonicalSrc, extra: {} };
       if ("width" in patch) {
         base.width = patch.width ? String(patch.width) : undefined;
@@ -532,10 +538,202 @@ const ThesisWorkbench = ({
   const handleResetAllFigures = useCallback(() => {
     const parsed = parseFigureFrontmatter(sourceRef.current);
     const preserved = parsed.entries
-      .filter((e) => (e.extra && Object.keys(e.extra).length > 0) || e.id)
+      .filter((e) => !Array.isArray(e.group) && (e.id || (e.extra && Object.keys(e.extra).length > 0)))
       .map((e) => (e.extra && Object.keys(e.extra).length > 0 ? e : { src: e.src, id: e.id, extra: {} }));
     applyFigureConfigUpdate({ ...DEFAULT_FIGURE_CONFIG }, preserved);
   }, [applyFigureConfigUpdate]);
+
+  const handleCreateFigureGroup = useCallback(
+    (figKeys, mode = "subfigure") => {
+      if (!Array.isArray(figKeys) || figKeys.length < 2) return;
+      const parsed = parseFigureFrontmatter(sourceRef.current);
+      const keySet = new Set(figKeys);
+      const subIds = figKeys.map((fk) => {
+        const existing = parsed.entries.find(
+          (e) => e.src && !Array.isArray(e.group) && splitFigureKey(e.src).figKey === fk
+        );
+        return existing?.id || "";
+      });
+      const remainingEntries = parsed.entries.filter(
+        (e) => !(e.src && !Array.isArray(e.group) && keySet.has(splitFigureKey(e.src).figKey))
+      );
+      const items = figKeys.map((fk) => figureSummary?.byKey.get(fk)).filter(Boolean);
+      const autoCap = mode === "subfigure"
+        ? (items.map((x) => x.alt).filter(Boolean).join("与") || "组合图")
+        : undefined;
+      const cols = items.length === 3 ? 3 : 2;
+      const newGroup = {
+        group: figKeys.map((fk) => (fk.includes("#") ? fk : (figureSummary?.byKey.get(fk)?.baseKey || fk))),
+        mode,
+        cols,
+        caption: autoCap,
+        subIds: subIds.some(Boolean) ? subIds : undefined,
+        alignHeight: parsed.defaults.alignHeight,
+        extra: {},
+      };
+      remainingEntries.push(newGroup);
+      applyFigureConfigUpdate(parsed.defaults, remainingEntries);
+      setSelectedFigKey(figKeys[0]);
+      setStatus({
+        text: mode === "subfigure" ? `已合并为子图组合（${figKeys.length} 张）。` : `已合并为并排独立图号（${figKeys.length} 张）。`,
+        error: false,
+      });
+    },
+    [applyFigureConfigUpdate, figureSummary]
+  );
+
+  const handleUpdateFigureGroup = useCallback(
+    (groupKey, patch) => {
+      const parsed = parseFigureFrontmatter(sourceRef.current);
+      const entries = [...parsed.entries];
+      const idx = entries.findIndex(
+        (e) => Array.isArray(e.group) && e.group.length >= 2 && splitFigureKey(e.group[0]).figKey === groupKey
+      );
+      if (idx < 0) return;
+      const cur = { ...entries[idx] };
+      if ("mode" in patch) cur.mode = patch.mode;
+      if ("cols" in patch) cur.cols = patch.cols;
+      if ("caption" in patch) cur.caption = patch.caption;
+      if ("alignHeight" in patch) cur.alignHeight = patch.alignHeight;
+      if ("width" in patch) cur.width = patch.width ? String(patch.width) : undefined;
+      if ("float" in patch) cur.float = patch.float || undefined;
+      if ("id" in patch) cur.id = patch.id || undefined;
+      if ("subIds" in patch) cur.subIds = patch.subIds;
+      entries[idx] = cur;
+      applyFigureConfigUpdate(parsed.defaults, entries);
+    },
+    [applyFigureConfigUpdate]
+  );
+
+  const handleUngroupFigures = useCallback(
+    (groupKey) => {
+      const parsed = parseFigureFrontmatter(sourceRef.current);
+      const entries = [...parsed.entries];
+      const idx = entries.findIndex(
+        (e) => Array.isArray(e.group) && e.group.length >= 2 && splitFigureKey(e.group[0]).figKey === groupKey
+      );
+      if (idx < 0) return;
+      const grp = entries[idx];
+      entries.splice(idx, 1);
+      if (Array.isArray(grp.subIds)) {
+        grp.group.forEach((src, i) => {
+          if (grp.subIds[i]) entries.push({ src, id: grp.subIds[i], extra: {} });
+        });
+      }
+      applyFigureConfigUpdate(parsed.defaults, entries);
+      setSelectedFigKey(groupKey);
+      setStatus({ text: "已拆分为独立图片。", error: false });
+    },
+    [applyFigureConfigUpdate]
+  );
+
+  const ensureFigureTargetId = useCallback(
+    (targetInfo) => {
+      const oldSource = sourceRef.current;
+      const parsed = parseFigureFrontmatter(oldSource);
+      const usedIds = new Set(figureSummary?.refTargets ? [...figureSummary.refTargets.keys()] : []);
+      for (const e of parsed.entries) {
+        if (e.id) usedIds.add(e.id);
+        if (Array.isArray(e.subIds)) e.subIds.filter(Boolean).forEach((s) => usedIds.add(s));
+      }
+
+      const entries = parsed.entries.map((e) => ({
+        ...e,
+        subIds: Array.isArray(e.subIds) ? [...e.subIds] : undefined,
+      }));
+
+      if (targetInfo.kind === "single") {
+        const fk = targetInfo.figKey;
+        const fig = figureSummary?.byKey.get(fk);
+        const idx = entries.findIndex((e) => e.src && !Array.isArray(e.group) && splitFigureKey(e.src).figKey === fk);
+        if (idx >= 0 && entries[idx].id) {
+          return { id: entries[idx].id, nextSource: oldSource };
+        }
+        const id = generateUniqueFigureId(fig?.baseKey || fk, usedIds);
+        if (idx >= 0) {
+          entries[idx] = { ...entries[idx], id };
+        } else {
+          entries.push({ src: fk.includes("#") ? fk : (fig?.baseKey || fk), id, extra: {} });
+        }
+        const nextSource = updateFigureFrontmatter(oldSource, { defaults: parsed.defaults, entries });
+        return { id, nextSource };
+      }
+
+      const gk = targetInfo.groupKey;
+      const gIdx = entries.findIndex(
+        (e) => Array.isArray(e.group) && e.group.length >= 2 && splitFigureKey(e.group[0]).figKey === gk
+      );
+      if (gIdx < 0) return { id: "", nextSource: oldSource };
+      const grp = entries[gIdx];
+      if (targetInfo.kind === "group-parent") {
+        if (grp.id) return { id: grp.id, nextSource: oldSource };
+        const id = generateUniqueFigureId(`${gk}-group`, usedIds);
+        entries[gIdx] = { ...grp, id };
+        const nextSource = updateFigureFrontmatter(oldSource, { defaults: parsed.defaults, entries });
+        return { id, nextSource };
+      }
+
+      const ci = targetInfo.childIndex || 0;
+      const subIds = Array.isArray(grp.subIds) ? [...grp.subIds] : Array(grp.group.length).fill("");
+      while (subIds.length < grp.group.length) subIds.push("");
+      if (subIds[ci]) return { id: subIds[ci], nextSource: oldSource };
+      const childHint = grp.group[ci] || `${gk}-${ci + 1}`;
+      const id = generateUniqueFigureId(childHint, usedIds);
+      subIds[ci] = id;
+      entries[gIdx] = { ...grp, subIds };
+      const nextSource = updateFigureFrontmatter(oldSource, { defaults: parsed.defaults, entries });
+      return { id, nextSource };
+    },
+    [figureSummary]
+  );
+
+  const handleCopyFigureRef = useCallback(
+    async (targetInfo) => {
+      const { id, nextSource } = ensureFigureTargetId(targetInfo);
+      if (!id) return;
+      if (nextSource !== sourceRef.current) {
+        setSource(nextSource);
+        setDirty(true);
+        scheduleChange(nextSource, docTypeRef.current, currentName, true, filesMapRef.current, { markEdit: true });
+      }
+      const refText = `[](#${id})`;
+      try {
+        await navigator.clipboard?.writeText(refText);
+        setStatus({ text: `已复制动态引用 ${refText}，粘贴到正文即可自动更新图号。`, error: false });
+      } catch {
+        setStatus({ text: `已生成动态引用 ${refText}（可点击「插入正文」直接插入光标处）。`, error: false });
+      }
+    },
+    [currentName, ensureFigureTargetId, scheduleChange]
+  );
+
+  const handleInsertFigureRef = useCallback(
+    (targetInfo) => {
+      const el = textareaRef.current;
+      const oldSource = sourceRef.current;
+      const selStart = typeof el?.selectionStart === "number" ? el.selectionStart : oldSource.length;
+      const selEnd = typeof el?.selectionEnd === "number" ? el.selectionEnd : selStart;
+      const { id, nextSource } = ensureFigureTargetId(targetInfo);
+      if (!id) return;
+      const delta = nextSource.length - oldSource.length;
+      const pos = Math.max(0, Math.min(nextSource.length, selStart + delta));
+      const end = Math.max(pos, Math.min(nextSource.length, selEnd + delta));
+      const refText = `[](#${id})`;
+      const finalSource = nextSource.slice(0, pos) + refText + nextSource.slice(end);
+      setSource(finalSource);
+      setDirty(true);
+      setFigureModalOpen(false);
+      scheduleChange(finalSource, docTypeRef.current, currentName, true, filesMapRef.current, { markEdit: true });
+      setStatus({ text: `已在正文插入动态引用 ${refText}。`, error: false });
+      requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(pos + refText.length, pos + refText.length);
+        }
+      });
+    },
+    [currentName, ensureFigureTargetId, scheduleChange]
+  );
 
   const handleDocTypeChange = (e) => {
     const nextType = e.target.value;
@@ -1054,6 +1252,94 @@ const ThesisWorkbench = ({
               {previewState}
             </span>
           </div>
+          {selectedGroup && (
+            <FigurePopoverBar>
+              <div className="pop-head">
+                <span className="pop-no">{selectedGroup.groupNumber}</span>
+                <span className="pop-cap">
+                  {selectedGroup.mode === "subfigure" ? "子图组合" : "并排独立"} · {selectedGroup.items.length} 张
+                </span>
+                <div className="pop-links">
+                  {selectedGroup.mode === "subfigure" && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyFigureRef({ kind: "group-parent", groupKey: selectedGroup.groupKey })}
+                    >
+                      复制引用
+                    </button>
+                  )}
+                  <button type="button" onClick={() => handleUngroupFigures(selectedGroup.groupKey)}>
+                    拆分
+                  </button>
+                  <button type="button" onClick={() => setFigureModalOpen(true)}>
+                    全部管理
+                  </button>
+                  <button type="button" aria-label="收起图片调节条" onClick={() => setSelectedFigKey(null)}>
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div className="pop-row">
+                <div className="pop-group">
+                  <span className="pop-lbl">模式</span>
+                  <button
+                    type="button"
+                    className={selectedGroup.mode === "subfigure" ? "active" : ""}
+                    onClick={() => handleUpdateFigureGroup(selectedGroup.groupKey, { mode: "subfigure" })}
+                  >
+                    子图 (a)(b)
+                  </button>
+                  <button
+                    type="button"
+                    className={selectedGroup.mode === "side-by-side" ? "active" : ""}
+                    onClick={() => handleUpdateFigureGroup(selectedGroup.groupKey, { mode: "side-by-side" })}
+                  >
+                    并排独立
+                  </button>
+                  <button
+                    type="button"
+                    className={selectedGroup.metrics.alignHeight ? "active" : ""}
+                    onClick={() =>
+                      handleUpdateFigureGroup(selectedGroup.groupKey, {
+                        alignHeight: !selectedGroup.metrics.alignHeight,
+                      })
+                    }
+                  >
+                    等高
+                  </button>
+                </div>
+                <div className="pop-group">
+                  <span className="pop-lbl">行宽</span>
+                  {[80, 90, 96, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      className={
+                        !selectedGroup.metrics.isAutoWidth && Math.round(selectedGroup.metrics.groupWidthPct) === pct
+                          ? "active"
+                          : ""
+                      }
+                      onClick={() => handleUpdateFigureGroup(selectedGroup.groupKey, { width: `${pct}%` })}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                  <input
+                    type="range"
+                    min={50}
+                    max={100}
+                    step={1}
+                    value={Math.round(selectedGroup.metrics.groupWidthPct)}
+                    aria-label="微调组合宽度"
+                    onChange={(e) =>
+                      handleUpdateFigureGroup(selectedGroup.groupKey, { width: `${e.target.value}%` })
+                    }
+                  />
+                  <span className="pop-pct">{Math.round(selectedGroup.metrics.groupWidthPct)}%</span>
+                </div>
+              </div>
+            </FigurePopoverBar>
+          )}
           {selectedFig && (
             <FigurePopoverBar>
               <div className="pop-head">
@@ -1063,6 +1349,22 @@ const ThesisWorkbench = ({
                 </span>
                 <span className={`pop-dpi ${selectedFig.health.level}`}>{selectedFig.health.label}</span>
                 <div className="pop-links">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFigureRef({ kind: "single", figKey: selectedFig.figKey })}
+                  >
+                    复制引用
+                  </button>
+                  {selectedFig.canGroupWithNext && selectedFig.nextFigKey && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCreateFigureGroup([selectedFig.figKey, selectedFig.nextFigKey], "subfigure")
+                      }
+                    >
+                      与下图并排
+                    </button>
+                  )}
                   <button type="button" onClick={() => goLine(selectedFig.line)}>
                     源码行
                   </button>
@@ -1151,6 +1453,19 @@ const ThesisWorkbench = ({
                 if (doc && previewClickAttachedDocRef.current !== doc) {
                   previewClickAttachedDocRef.current = doc;
                   doc.addEventListener("click", (evt) => {
+                    const refEl = evt.target?.closest?.(".fig-ref[data-ref-id]");
+                    if (refEl) {
+                      const refId = refEl.getAttribute("data-ref-id");
+                      const targetNode = refId
+                        ? doc.querySelector(`[data-fig-id="${CSS.escape(refId)}"]`)
+                        : null;
+                      const parentFig = targetNode?.closest?.("figure[data-fig-key]");
+                      if (parentFig) {
+                        parentFig.scrollIntoView({ behavior: "smooth", block: "center" });
+                        setSelectedFigKey(parentFig.getAttribute("data-fig-key"));
+                        return;
+                      }
+                    }
                     const figEl = evt.target?.closest?.("figure[data-fig-key]");
                     if (figEl) {
                       setSelectedFigKey(figEl.getAttribute("data-fig-key"));
@@ -1387,6 +1702,11 @@ const ThesisWorkbench = ({
         onUpdateFigure={handleUpdateSingleFigure}
         onResetFigure={handleResetSingleFigure}
         onResetAll={handleResetAllFigures}
+        onCreateGroup={handleCreateFigureGroup}
+        onUpdateGroup={handleUpdateFigureGroup}
+        onUngroup={handleUngroupFigures}
+        onCopyRef={handleCopyFigureRef}
+        onInsertRef={handleInsertFigureRef}
         onJumpLine={goLine}
         onOpenAssets={() => {
           setFigureModalOpen(false);

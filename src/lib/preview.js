@@ -1,6 +1,11 @@
 import MarkdownIt from "markdown-it";
 import { defenseSectionName } from "./checks.js";
-import { extractDocumentFigures, figureUriKey, isFullFigureDocType } from "./figureLayout.js";
+import {
+  extractDocumentFigures,
+  figureUriKey,
+  isFullFigureDocType,
+  normalizeFigureId,
+} from "./figureLayout.js";
 import {
   extractAdvisorReviewInfo,
   extractDefenseInfo,
@@ -349,11 +354,58 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null)
   const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
   const images = [];
   const previewOcc = new Map();
+  const slotImgIdx = new Map();
   const FLOAT_LABELS = { auto: "智能浮动", none: "原地固定", top: "页顶", bottom: "页底" };
+  let suppressLinkDepth = 0;
+  let linkStack = [];
+
+  md.renderer.rules.text = (tokens, idx) => {
+    if (suppressLinkDepth > 0) return "";
+    let txt = escapeHtml(tokens[idx].content);
+    if (fullFigureMode && figSummary) {
+      txt = txt.replace(/(^|[^A-Za-z0-9_.\[@\\])@(fig-[A-Za-z0-9_-]+)/gi, (m, pfx, rawId) => {
+        const id = normalizeFigureId(rawId);
+        const target = figSummary.refTargets?.get(id);
+        return target
+          ? `${pfx}<span class="fig-ref" data-ref-id="${escapeHtml(id)}" title="点击定位 ${escapeHtml(target.displayLabel)}">${escapeHtml(target.displayLabel)}</span>`
+          : `${pfx}<span class="fig-ref fig-ref-broken" title="未找到图引用目标 ${escapeHtml(id)}">图 ?? (${escapeHtml(id)})</span>`;
+      });
+    }
+    return txt;
+  };
 
   // Override link & image rules for safe preview parity
-  md.renderer.rules.link_open = () => "<span>";
-  md.renderer.rules.link_close = () => "</span>";
+  md.renderer.rules.link_open = (tokens, idx) => {
+    const t = tokens[idx];
+    const href = t.attrGet("href") || "";
+    if (fullFigureMode && figSummary && /^#(fig-[A-Za-z0-9_-]+)$/i.test(href)) {
+      let closeIdx = idx + 1;
+      let linkText = "";
+      while (closeIdx < tokens.length && tokens[closeIdx].type !== "link_close") {
+        linkText += tokens[closeIdx].content || "";
+        closeIdx++;
+      }
+      if (closeIdx < tokens.length && (!linkText.trim() || /^(?:图|fig\.?)$/i.test(linkText.trim()))) {
+        const id = normalizeFigureId(href.slice(1));
+        const target = figSummary.refTargets?.get(id);
+        suppressLinkDepth++;
+        linkStack.push("fig-ref");
+        return target
+          ? `<span class="fig-ref" data-ref-id="${escapeHtml(id)}" title="点击定位 ${escapeHtml(target.displayLabel)}">${escapeHtml(target.displayLabel)}</span>`
+          : `<span class="fig-ref fig-ref-broken" title="未找到图引用目标 ${escapeHtml(id)}">图 ?? (${escapeHtml(id)})</span>`;
+      }
+    }
+    linkStack.push("normal");
+    return "<span>";
+  };
+  md.renderer.rules.link_close = () => {
+    const kind = linkStack.pop();
+    if (kind === "fig-ref") {
+      suppressLinkDepth = Math.max(0, suppressLinkDepth - 1);
+      return "";
+    }
+    return "</span>";
+  };
   md.renderer.rules.image = (tokens, idx) => {
     const t = tokens[idx];
     const src = t.attrGet("src") || "";
@@ -367,14 +419,19 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null)
       const figKey = occ === 1 ? baseKey : `${baseKey}#${occ}`;
       const fig = figSummary.byKey.get(figKey) || null;
       if (fig) {
+        if (fig.groupKey && figSummary.groupByAnyKey?.has(fig.figKey)) {
+          slotImgIdx.set(fig.figKey, imgIdx);
+          return `<span class="szu-grp-slot" data-slot-key="${escapeHtml(fig.figKey)}"></span>`;
+        }
         const wPct = fig.metrics.widthPct;
         const floatLbl = FLOAT_LABELS[fig.metrics.configuredFloat] || "智能浮动";
         const customCls = fig.isCustomized ? " fig-custom" : "";
+        const idAttr = fig.id ? ` data-fig-id="${escapeHtml(fig.id)}"` : "";
         const capHtml = alt
           ? `<span class="fig-cap-text">${escapeHtml(alt)}</span>`
           : '<span class="fig-cap-text fig-cap-empty">（未填图题）</span>';
         return (
-          `<figure class="fig-interactive fig-sized${customCls}" data-fig-key="${escapeHtml(fig.figKey)}" style="--fig-w:${wPct}%">` +
+          `<figure class="fig-interactive fig-sized${customCls}" data-fig-key="${escapeHtml(fig.figKey)}"${idAttr} style="--fig-w:${wPct}%">` +
           `<img src="cid:paperasset-${imgIdx}" alt="${escapeHtml(alt)}">` +
           `<figcaption><span class="fig-num">${escapeHtml(fig.figNumber)}</span>${capHtml}</figcaption>` +
           `<span class="fig-meta fig-meta-${fig.health.level}">${Math.round(wPct)}% · ${floatLbl} · ${escapeHtml(fig.health.label)}</span>` +
@@ -388,6 +445,61 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null)
   let html = docType === "defense"
     ? md.renderer.render(normalizeDefensePreviewTokens(md, md.parse(mdLines.join("\n"), {})), md.options, {})
     : md.render(mdLines.join("\n"));
+
+  if (fullFigureMode && figSummary?.groups?.length) {
+    const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const grp of figSummary.groups) {
+      const slotPattern = grp.keys
+        .map((k) => `<p>\\s*<span class="szu-grp-slot" data-slot-key="${escRe(escapeHtml(k))}"><\\/span>\\s*<\\/p>`)
+        .join("\\s*");
+      const re = new RegExp(slotPattern);
+      if (!re.test(html)) continue;
+
+      const floatLbl = FLOAT_LABELS[grp.metrics.configuredFloat] || "智能浮动";
+      const rowsHtml = [];
+      let itemIdx = 0;
+      for (const rowMetrics of grp.metrics.rows) {
+        const cells = [];
+        for (const rm of rowMetrics) {
+          const it = grp.items[itemIdx];
+          const letter = String.fromCharCode(97 + itemIdx);
+          itemIdx++;
+          const imgIdx = slotImgIdx.get(it.figKey);
+          const idAttr = it.id ? ` data-fig-id="${escapeHtml(it.id)}"` : "";
+          const capNode = grp.mode === "subfigure"
+            ? `<div class="fig-subcap">(${letter}) ${escapeHtml(it.alt || "（未填子图题）")}</div>`
+            : `<figcaption><span class="fig-num">${escapeHtml(it.figNumber)}</span><span class="fig-cap-text">${escapeHtml(it.alt || "（未填图题）")}</span></figcaption>`;
+          cells.push(
+            `<div class="fig-cell" style="--cell-w:${rm.widthPctOfRow}%"${idAttr}>` +
+            `<img src="cid:paperasset-${imgIdx}" alt="${escapeHtml(it.alt)}">` +
+            capNode +
+            `</div>`
+          );
+        }
+        rowsHtml.push(`<div class="fig-row">${cells.join("")}</div>`);
+      }
+
+      const parentIdAttr = grp.id ? ` data-fig-id="${escapeHtml(grp.id)}"` : "";
+      const groupCapHtml = grp.mode === "subfigure"
+        ? `<figcaption><span class="fig-num">${escapeHtml(grp.groupNumber)}</span><span class="fig-cap-text">${escapeHtml(grp.caption || grp.items.map((x) => x.alt).filter(Boolean).join("与") || "组合图")}</span></figcaption>`
+        : "";
+      const modeLbl = grp.mode === "subfigure" ? "子图组合" : "并排独立";
+      const worstLevel = grp.items.some((x) => x.health.level === "error")
+        ? "error"
+        : grp.items.some((x) => x.health.level === "warn")
+          ? "warn"
+          : grp.items.every((x) => x.health.level === "ok")
+            ? "ok"
+            : "unknown";
+      const grpHtml =
+        `<figure class="fig-group fig-interactive fig-custom" data-fig-group="${escapeHtml(grp.groupKey)}" data-fig-key="${escapeHtml(grp.groupKey)}"${parentIdAttr} style="--grp-w:${grp.metrics.groupWidthPct}%">` +
+        `<div class="fig-grid">${rowsHtml.join("")}</div>` +
+        groupCapHtml +
+        `<span class="fig-meta fig-meta-${worstLevel}">${modeLbl} · ${Math.round(grp.metrics.groupWidthPct)}% · ${floatLbl}${grp.metrics.alignHeight ? " · 等高" : ""}</span>` +
+        `</figure>`;
+      html = html.replace(re, grpHtml);
+    }
+  }
 
   // Replace grid table & display math placeholders
   html = html.replace(/<p>(SZUDESKPLACEHOLDER\d+TOKEN)<\/p>/g, (_, tok) => {

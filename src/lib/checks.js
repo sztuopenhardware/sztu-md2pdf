@@ -1,5 +1,5 @@
 import MarkdownIt from "markdown-it";
-import { extractDocumentFigures, isFullFigureDocType } from "./figureLayout.js";
+import { extractDocumentFigures, extractFigureReferences, isFullFigureDocType } from "./figureLayout.js";
 
 const MEASURE = /(?<![A-Za-z0-9_./:+-])([-+]?\d+(?:\.\d+)?)([ \t]*)(μm|µm|um|mm|cm|nm|ms|mV|MHz|kHz|Hz)(?![A-Za-z0-9_/^²³-]|\.[A-Za-z0-9])/g;
 const LABEL = /^(【(?:关键词|Key words|Keywords|摘要|Abstract)[：:]?】[：:]?)( *)(.+)$/i;
@@ -864,12 +864,26 @@ function examinePracticeReport(source) {
 }
 
 function appendFigureHealthIssues(source, docType, attachments, issues) {
-  if (!attachments || !isFullFigureDocType(docType)) return;
-  const hasAtts = attachments instanceof Map
+  if (!isFullFigureDocType(docType)) return;
+  const refs = extractFigureReferences(source);
+  const hasAtts = attachments && (attachments instanceof Map
     ? attachments.size > 0
-    : Array.isArray(attachments) && attachments.length > 0;
+    : Array.isArray(attachments) && attachments.length > 0);
+  if (!refs.length && !hasAtts) return;
+
+  const summary = extractDocumentFigures(source, docType, hasAtts ? attachments : null);
+  for (const ref of refs) {
+    if (!summary.refTargets.has(ref.id)) {
+      issues.push({
+        rule: "FIG",
+        line: ref.line,
+        before: `未找到图引用目标「${ref.id}」；请在「图片排版」面板核对或重新复制图引用。`,
+        after: null,
+        level: "error",
+      });
+    }
+  }
   if (!hasAtts) return;
-  const summary = extractDocumentFigures(source, docType, attachments);
   for (const fig of summary.figures) {
     if (fig.health.level === "warn" || fig.health.level === "error") {
       issues.push({

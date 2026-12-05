@@ -101,6 +101,41 @@
 
 #let sztu-in-appendix = state("sztu-in-appendix", false)
 
+#let sztu-subfig-cap(body) = {
+  set text(font: sztu-fonts.宋体, size: 字号.五号, top-edge: "ascender", bottom-edge: "descender")
+  set par(first-line-indent: 0pt, leading: 5pt, spacing: 0pt, justify: false)
+  align(center, body)
+}
+
+#let sztu-fig-ref(target) = context {
+  let els = query(target)
+  if els.len() == 0 {
+    text(fill: red)[[??]]
+  } else {
+    let el = els.first()
+    let loc = el.location()
+    if el.func() == metadata and type(el.value) == dictionary and el.value.at("kind", default: "") == "subfig" {
+      let parents = query(el.value.parent)
+      if parents.len() > 0 {
+        let ploc = parents.first().location()
+        let app = sztu-in-appendix.at(ploc)
+        let chs = counter(heading).at(ploc)
+        let ch = if chs.len() > 0 { chs.first() } else { 0 }
+        let prefix = if app { "附录" + str(ch) } else { str(ch) }
+        let num = counter(figure.where(kind: image)).at(ploc).first()
+        text(fill: black)[#link(loc)[图 #(prefix + "-" + str(num) + "(" + el.value.letter + ")")]]
+      }
+    } else {
+      let app = sztu-in-appendix.at(loc)
+      let chs = counter(heading).at(loc)
+      let ch = if chs.len() > 0 { chs.first() } else { 0 }
+      let prefix = if app { "附录" + str(ch) } else { str(ch) }
+      let num = counter(figure.where(kind: image)).at(loc).first()
+      text(fill: black)[#link(loc)[图 #(prefix + "-" + str(num))]]
+    }
+  }
+}
+
 #let sztu-blank-page() = page(
   paper: "a4",
   margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
