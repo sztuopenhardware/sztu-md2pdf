@@ -81,7 +81,7 @@ def stamp_docs_versions():
     bundle_hasher = hashlib.sha256()
     if bundle_dir.is_dir():
         for p in sorted(bundle_dir.rglob("*")):
-            if p.is_file():
+            if p.is_file() and p.suffix != ".gz":
                 bundle_hasher.update(p.name.encode("utf-8"))
                 bundle_hasher.update(p.read_bytes())
     bundle_ver = bundle_hasher.hexdigest()[:8]
@@ -145,6 +145,8 @@ def main():
                 download_file(f"https://cdn.jsdelivr.net/npm/katex@0.19.1{name}", katex_fonts_dir / fn)
 
     stamp_docs_versions()
+    from precompress import run as precompress_docs
+    precompress_docs()
     print("build_pages.py completed successfully.")
 
 
