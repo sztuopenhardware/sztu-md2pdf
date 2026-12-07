@@ -1,0 +1,5 @@
+# Published resources must retain their exact bytes on Windows and Linux.
+docs/** -text
+*.gz binary
+*.py text eol=lf
+*.conf text eol=lf
