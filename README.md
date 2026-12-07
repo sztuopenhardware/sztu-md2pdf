@@ -1,41 +1,11 @@
-# cyhhuan-MiniSized · 静态预压缩发行分支
-
-[打开线上工作台](https://md2pdf.tools.sztumems.com/) · [Nginx 配置](https://github.com/sztuopenhardware/sztu-md2pdf/blob/cyhhuan-MiniSized/deploy/minisized/nginx.conf) · [压缩与校验脚本](https://github.com/sztuopenhardware/sztu-md2pdf/blob/cyhhuan-MiniSized/precompress.py)
-
-[`cyhhuan-MiniSized`](https://github.com/sztuopenhardware/sztu-md2pdf/tree/cyhhuan-MiniSized) 分支适合在低带宽网络上自托管论文工作台。它从 `main@1a71b68` 派生，保留全部排版功能、中文字体和浏览器本地 PDF 编译；优化的是**网络传输量**，不是通过裁剪字体或模板缩小功能范围。`docs/` 同时提交原文件和预生成的 `.gz` 文件，服务端无需逐次压缩。仓库体积会增大，浏览器下载量会减少。
-
-| 资源（本版） | 原大小 | gzip 传输量 |
-| --- | ---: | ---: |
-| 首页主脚本 | 1.08 MB | 0.39 MB |
-| Typst 编译器 WASM | 28.33 MB | 10.73 MB |
-| 中文正文字体 | 10.89 MB | 6.32 MB |
-| 39 个预压缩资源合计 | 44.55 MB | 19.67 MB |
-
-本版验收：39 个 `.gz` 解压后与各自原文件逐字节一致，压缩文件集合的 SHA-256 与线上发布目录一致（`c13b443286e5147cae69133b2ddf057434b67087fc9f2eecbc7c22c0b58ca536`）。这是对当前快照的核对值，不是后续发行的固定值。
-
-**直接预览已提交的发行版**（无需 Node、无需重新构建）：
-
-```sh
-git clone --branch cyhhuan-MiniSized --single-branch https://github.com/sztuopenhardware/sztu-md2pdf.git
-cd sztu-md2pdf
-docker compose -f deploy/minisized/compose.yaml up -d
-curl -I -H "Accept-Encoding: gzip" http://127.0.0.1:5246/vendor/typst_ts_web_compiler_bg.wasm
-```
-
-打开 [本机预览](http://127.0.0.1:5246/)。上述响应应有 `Content-Type: application/wasm`、`Content-Encoding: gzip` 和 `Vary: Accept-Encoding`；不接受 gzip 的客户端仍获取原文件。带内容指纹的脚本缓存一年，字体一天，未带指纹的第三方资源一小时，首页与版本清单每次复验。预览仅监听本机，不包含线上证书、私钥或账户配置。GitHub Pages 与 Vite 预览不使用这份 Nginx 配置。
-
-**更新发行版：**修改源码后依次运行 `npm ci`、`npm run build`、`python build_pages.py`、`python precompress.py --check`（Python 3.9+）。若只需校验已检出的压缩分支，直接运行最后一条即可；它不修改文件，会检查缺失、过期和多余的压缩包。发布时将整个 `docs/` 作为同一版替换，不能只复制新的原文件而保留旧的 `.gz`。
-
----
-
 <p align="center">
   <img src="./assets/readme/hero.svg" width="100%" alt="论文工作台 sztu-md2pdf：基于 React 与 Typst WASM 的深圳技术大学浏览器本地 Markdown 转标准 A4 PDF 工具集">
 </p>
 
 <p align="center">
-  压缩版网页入口：<a href="https://md2pdf.tools.sztumems.com"><strong>https://md2pdf.tools.sztumems.com</strong></a>
+  在线访问：<a href="https://sztuopenhardware.github.io/sztu-md2pdf/"><strong>https://sztuopenhardware.github.io/sztu-md2pdf/</strong></a>
   &nbsp;·&nbsp;
-  <a href="#本科毕业论文工作台9-类文档">9 类官方模板</a>
+  <a href="#本科毕业论文工作台8-类文档">9 类官方模板</a>
   &nbsp;·&nbsp;
   <a href="#本地编译机制与隐私边界">本地编译机制</a>
   &nbsp;·&nbsp;
