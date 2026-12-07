@@ -33,7 +33,7 @@ curl -I -H "Accept-Encoding: gzip" http://127.0.0.1:5246/vendor/typst_ts_web_com
 </p>
 
 <p align="center">
-  上游 Pages 入口：<a href="https://sztuopenhardware.github.io/sztu-md2pdf/"><strong>https://sztuopenhardware.github.io/sztu-md2pdf/</strong></a>
+  压缩版网页 入口：<a href="https://md2pdf.tools.sztumems.com"><strong>https://md2pdf.tools.sztumems.com</strong></a>
   &nbsp;·&nbsp;
   <a href="#本科毕业论文工作台8-类文档">9 类官方模板</a>
   &nbsp;·&nbsp;
