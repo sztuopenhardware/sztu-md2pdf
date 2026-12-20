@@ -111,6 +111,18 @@ const RULE_LABELS = {
   "PRP-PAGE": "页眉页脚",
   "PRP-EVAL": "批阅与成绩末页",
   "PRP-CHECK": "结构检查",
+  "HA-HEAD": "表头与来源",
+  "HA-TIME": "学时统计",
+  "HA-REASON": "申报理由",
+  "HA-OPINION": "教师与小组意见",
+  "HA-PAGE": "单页容量",
+  "HA-NOTES": "填表说明",
+  "HA-CHECK": "结构检查",
+  "GRR-HEAD": "课程表头",
+  "GRR-TABLE": "成绩明细表",
+  "GRR-NOTE": "评分说明与绩点",
+  "GRR-PAGE": "页面版式",
+  "GRR-CHECK": "结构检查",
   "PST-HEAD": "海报信息",
   "PST-SERIES": "系列艺术字",
   "PST-AVATAR": "主讲人头像",
@@ -632,6 +644,9 @@ const ThesisWorkbench = ({
     if (mode === "reading") {
       if (docType === "lecture_poster") {
         return "当前默认使用内置免费商用字体 MiSans（常规 + 粗体，打开即用）；如需改用电脑字体可切换上方模式。";
+      }
+      if (docType === "honors_application") {
+        return "当前使用内置 MiSans 字体快速预览；正式提交可切换为电脑字体（微软雅黑）。";
       }
       return "当前使用内置通用字体，方便快速查看；正式提交请切换为学校规定字体。";
     }

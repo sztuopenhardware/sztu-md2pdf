@@ -3,8 +3,10 @@ import { examine } from "./checks.js";
 import {
   buildAdvisorReviewTypstDocument,
   buildDefenseTypstDocument,
+  buildGradeRegisterTypstDocument,
   buildGradeTypstDocument,
   buildGuidanceTypstDocument,
+  buildHonorsApplicationTypstDocument,
   buildLecturePosterTypstDocument,
   buildMidtermTypstDocument,
   buildPracticeReportTypstDocument,
@@ -156,6 +158,8 @@ export async function loadRulesAndExample() {
         defenseRes,
         gradeRes,
         practiceReportRes,
+        honorsApplicationRes,
+        gradeRegisterRes,
         lecturePosterRes,
         ...posterSvgResults
       ] = await Promise.all([
@@ -170,6 +174,8 @@ export async function loadRulesAndExample() {
         fetchFreshText("examples/defense.md", "答辩记录表示例", manifest),
         fetchFreshText("examples/grade.md", "成绩考核表示例", manifest),
         fetchFreshText("examples/practice_report.md", "实践课程报告示例", manifest),
+        fetchFreshText("examples/honors_application.md", "优等成绩申请表示例", manifest),
+        fetchFreshText("examples/grade_register.md", "成绩登记表示例", manifest),
         fetchFreshText("examples/lecture_poster.md", "讲座海报示例", manifest),
         ...POSTER_SVG_FILES.map((fn) => fetchFreshText(fn, fn, manifest)),
       ]);
@@ -196,6 +202,8 @@ export async function loadRulesAndExample() {
           defense: defenseRes.text,
           grade: gradeRes.text,
           practice_report: practiceReportRes.text,
+          honors_application: honorsApplicationRes.text,
+          grade_register: gradeRegisterRes.text,
           lecture_poster: lecturePosterRes.text,
         },
       };
@@ -215,6 +223,8 @@ const LAYOUT_ASSET_FILES = {
   defense: "defense_layout.typ",
   grade: "grade_layout.typ",
   practice_report: "practice_report_layout.typ",
+  honors_application: "honors_application_layout.typ",
+  grade_register: "grade_register_layout.typ",
   lecture_poster: "poster_layout.typ",
 };
 
@@ -532,6 +542,27 @@ const DOC_BUILD_META = {
     reviewRule: "PRP-COVER",
     reviewMsg: "已按深圳技术大学实践课程报告模板生成封面、目录、正文与指导教师批阅意见末页；提交前请核对封面课程信息与正文图表编号。",
   },
+  honors_application: {
+    label: "深圳技术大学优等成绩申请表模板",
+    profile: "深圳技术大学 · 《工程项目实践》优等成绩申请表模板",
+    rulesKey: "honors_application_rules",
+    fontPack: "poster",
+    minPages: 2,
+    maxPages: 2,
+    minPageErr: "优等成绩申请表 PDF 页数异常（应为 2 页：第 1 页申请表主体、第 2 页成绩评定小组意见与填表说明）。",
+    maxPageErr: "按当前版式，优等成绩申请表固定为 2 页（第 1 页至指导教师意见，第 2 页为成绩评定小组意见与填表说明），当前内容已超出 2 页容量，请适当精简后再导出。",
+    reviewRule: "HA-HEAD",
+    reviewMsg: "已按官方「附件4-优等成绩申请表.docx」生成 2 页 PDF（第 1 页至指导教师意见、第 2 页成绩评定小组意见与官方填表说明）；打印提交前请核对项目信息、学时统计及签字栏。",
+  },
+  grade_register: {
+    label: "深圳技术大学成绩登记表模板",
+    profile: "深圳技术大学 · 《工程项目实践》成绩登记表模板",
+    rulesKey: "grade_register_rules",
+    minPages: 1,
+    minPageErr: "成绩登记表 PDF 页数异常。",
+    reviewRule: "GRR-HEAD",
+    reviewMsg: "已按官方「附件5-(新)成绩登记表.xls」生成 PDF；提交前请核对课程信息、各项成绩、A+ 比例及签名日期栏。",
+  },
   lecture_poster: {
     label: "深圳技术大学讲座海报模板",
     profile: "深圳技术大学 · 讲座海报模板（A3 单页）",
@@ -651,6 +682,21 @@ export async function buildPdf({
         attachments,
         layoutTyp,
       }),
+    honors_application: () =>
+      buildHonorsApplicationTypstDocument({
+        source: fixed,
+        reading,
+        hasYahei: !reading && hasYahei,
+        attachments,
+        layoutTyp,
+      }),
+    grade_register: () =>
+      buildGradeRegisterTypstDocument({
+        source: fixed,
+        reading,
+        attachments,
+        layoutTyp,
+      }),
     lecture_poster: () =>
       buildLecturePosterTypstDocument({
         source: fixed,
@@ -733,7 +779,8 @@ export async function buildPdf({
   if (pageCount < buildMeta.minPages) {
     throw new Error(buildMeta.minPageErr || "生成 PDF 页数异常。");
   }
-  if (buildMeta.maxPages && pageCount > buildMeta.maxPages) {
+  const effectiveMaxPages = typeof compiledDoc.maxPages === "number" ? compiledDoc.maxPages : buildMeta.maxPages;
+  if (effectiveMaxPages && pageCount > effectiveMaxPages) {
     throw new Error(`${buildMeta.maxPageErr}（当前排布为 ${pageCount} 页）`);
   }
   const expectedW = buildMeta.pageSize === "a3" ? 841.89 : 595.28;

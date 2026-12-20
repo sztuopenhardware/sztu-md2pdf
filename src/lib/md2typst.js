@@ -3,7 +3,9 @@ import {
   advisorReviewSectionName,
   defenseSectionName,
   gradeSectionName,
+  gradeRegisterSectionName,
   guidanceSectionName,
+  honorsApplicationSectionName,
   lecturePosterSectionName,
   midtermSectionName,
   normalizeTaskbookOrigin,
@@ -3118,6 +3120,345 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
     usedAssets: ctx.usedAssets,
     bibAtt,
     extraIssues: ctx.extraIssues,
+  };
+}
+
+function parseBoolFlag(val, fallback = false) {
+  if (val === undefined || val === null || val === "") return fallback;
+  if (typeof val === "boolean") return val;
+  const s = String(val).trim().toLowerCase();
+  if (["true", "1", "yes", "on", "是"].includes(s)) return true;
+  if (["false", "0", "no", "off", "否"].includes(s)) return false;
+  return fallback;
+}
+
+function parseFormDateParts(v) {
+  const m = String(v || "").trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+  if (!m) return ["", "", ""];
+  return [m[1], String(parseInt(m[2], 10)), String(parseInt(m[3], 10))];
+}
+
+function formatScoreNum(n) {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+export function extractHonorsApplicationInfo(meta = {}) {
+  const rawSrc = metaStr(meta, "topic-source", "topic_source", "题目来源").replace(/\s+/g, "");
+  let topicSource = "";
+  if (rawSrc.includes("教师自拟")) topicSource = "教师自拟";
+  else if (rawSrc.includes("校内")) topicSource = "校内课题";
+  else if (rawSrc.includes("企业")) topicSource = "企业课题";
+  else if (rawSrc.includes("纵向")) topicSource = "纵向课题";
+  else if (rawSrc.includes("其他") || rawSrc.includes("其它")) topicSource = "其他";
+
+  const srcDetail = metaStr(
+    meta,
+    "topic-source-detail",
+    "topic_source_detail",
+    "enterprise-contract",
+    "vertical-info",
+    "other-source"
+  );
+  const entDetail = metaStr(meta, "enterprise-contract", "enterprise_contract") || (topicSource === "企业课题" ? srcDetail : "");
+  const verDetail = metaStr(meta, "vertical-info", "vertical_info") || (topicSource === "纵向课题" ? srcDetail : "");
+  const othDetail = metaStr(meta, "other-source", "other_source") || (topicSource === "其他" ? srcDetail : "");
+
+  const guidanceRaw = metaStr(meta, "guidance-hours", "guidance_hours", "教师指导学时");
+  const independentRaw = metaStr(meta, "independent-hours", "independent_hours", "独立工作学时");
+  let totalRaw = metaStr(meta, "total-hours", "total_hours", "累计时间", "累计学时");
+  if (!totalRaw && guidanceRaw !== "" && independentRaw !== "") {
+    const g = Number(guidanceRaw);
+    const ind = Number(independentRaw);
+    if (Number.isFinite(g) && Number.isFinite(ind)) {
+      totalRaw = formatScoreNum(g + ind);
+    }
+  }
+
+  const rawDiff = metaStr(meta, "difficulty", "项目难度系数").replace(/\s+/g, "");
+  const difficulty = ["难", "中", "易"].includes(rawDiff) ? rawDiff : "";
+
+  const rawContrib = metaStr(meta, "contribution", "学生贡献度")
+    .replace(/\s+/g, "")
+    .replace(/[～~—–]/g, "-");
+  let contribution = "";
+  if (["80%-100%", "60%-80%", "40%-60%", "<40%"].includes(rawContrib)) {
+    contribution = rawContrib;
+  } else if (rawContrib === "＜40%") {
+    contribution = "<40%";
+  }
+
+  const [applyYear, applyMonth, applyDay] = parseFormDateParts(metaStr(meta, "apply-date", "apply_date"));
+  const [instructorYear, instructorMonth, instructorDay] = parseFormDateParts(
+    metaStr(meta, "instructor-date", "instructor_date")
+  );
+  const [panelYear, panelMonth, panelDay] = parseFormDateParts(metaStr(meta, "panel-date", "panel_date"));
+
+  const info = {
+    "form-title": metaStr(meta, "form-title", "form_title") || "附件 4-《工程项目实践》优等成绩申请表",
+    "project-title": metaStr(meta, "project-title", "project_title", "title", "项目题目"),
+    "topic-source": topicSource,
+    "topic-source-detail": srcDetail,
+    "enterprise-detail": entDetail,
+    "vertical-detail": verDetail,
+    "other-detail": othDetail,
+    "course-code": metaStr(meta, "course-code", "course_code", "课程编号"),
+    instructor: metaStr(meta, "instructor", "supervisor", "指导教师"),
+    "student-name": metaStr(meta, "student-name", "student_name", "author", "name", "姓名"),
+    "student-id": metaStr(meta, "student-id", "student_id", "学号"),
+    phone: metaStr(meta, "phone", "tel", "电话"),
+    "guidance-hours": guidanceRaw,
+    "independent-hours": independentRaw,
+    "total-hours": totalRaw,
+    difficulty,
+    contribution,
+    "applicant-sign": metaStr(meta, "applicant-sign", "applicant_sign"),
+    "apply-year": applyYear,
+    "apply-month": applyMonth,
+    "apply-day": applyDay,
+    "instructor-sign": metaStr(meta, "instructor-sign", "instructor_sign"),
+    "instructor-year": instructorYear,
+    "instructor-month": instructorMonth,
+    "instructor-day": instructorDay,
+    "panel-leader-sign": metaStr(meta, "panel-leader-sign", "panel_leader_sign"),
+    "panel-year": panelYear,
+    "panel-month": panelMonth,
+    "panel-day": panelDay,
+  };
+
+  return {
+    info,
+    infoTyp: infoToTypst(info),
+  };
+}
+
+export function buildHonorsApplicationTypstDocument({ source, reading, hasYahei = false, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const haMeta = extractHonorsApplicationInfo(meta);
+  const { ctx, sections } = parseFormSections({
+    body,
+    attachments,
+    sectionKeys: [
+      "design_content",
+      "innovation",
+      "artifact",
+      "completion",
+      "other",
+      "teacher_opinion",
+      "panel_opinion",
+    ],
+    defaultArea: "design_content",
+    classifySection: honorsApplicationSectionName,
+    subheadingMode: "bold",
+  });
+
+  if (ctx.cited) {
+    throw new Error("优等成绩申请表模式不支持自动文献引用标记，请直接填写文字内容。");
+  }
+
+  const joinSec = (k) => (sections[k] || []).join("\n\n").trim();
+  const designContent = joinSec("design_content");
+
+  const preamble = [
+    `#let ha-reading = ${reading ? "true" : "false"}`,
+    `#let ha-has-yahei = ${!reading && hasYahei ? "true" : "false"}`,
+    `#let ha-info = ${haMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-honors-application(",
+    `  has-design-content: ${designContent ? "true" : "false"},`,
+    `  design-content: [\n${designContent}\n  ],`,
+    `  innovation: [\n${joinSec("innovation")}\n  ],`,
+    `  artifact: [\n${joinSec("artifact")}\n  ],`,
+    `  completion: [\n${joinSec("completion")}\n  ],`,
+    `  other: [\n${joinSec("other")}\n  ],`,
+    `  teacher-opinion: [\n${joinSec("teacher_opinion")}\n  ],`,
+    `  panel-opinion: [\n${joinSec("panel_opinion")}\n  ],`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    haMeta,
+  };
+}
+
+export function extractGradeRegisterInfo(meta = {}) {
+  const minRowsRaw = Number(metaStr(meta, "min-rows", "min_rows") || "5");
+  const minRows = Number.isFinite(minRowsRaw) && minRowsRaw >= 0 ? Math.min(200, Math.floor(minRowsRaw)) : 5;
+  const info = {
+    title: metaStr(meta, "title", "表题") || "《工程项目实践》成绩登记表",
+    semester: metaStr(meta, "semester", "开课学期"),
+    department: metaStr(meta, "department", "college", "开课单位"),
+    instructor: metaStr(meta, "instructor", "teacher", "任课教师"),
+    "target-students": metaStr(meta, "target-students", "target_students", "开课对象"),
+    "student-count": metaStr(meta, "student-count", "student_count", "授课人数"),
+    "course-code": metaStr(meta, "course-code", "course_code", "课程编号"),
+    "course-name": metaStr(meta, "course-name", "course_name", "课程名称"),
+    "course-nature": metaStr(meta, "course-nature", "course_nature", "课程性质") || "实践",
+    credits: metaStr(meta, "credits", "学分"),
+    hours: metaStr(meta, "hours", "学时"),
+    "show-example-row": parseBoolFlag(meta["show-example-row"] ?? meta.show_example_row, false),
+    "min-rows": minRows,
+    "instructor-sign": metaStr(meta, "instructor-sign", "instructor_sign"),
+    "sign-date": metaStr(meta, "sign-date", "sign_date"),
+  };
+
+  const infoTypObj = Object.fromEntries(
+    Object.entries(info).filter(([k]) => k !== "show-example-row" && k !== "min-rows")
+  );
+  return {
+    info,
+    showExample: info["show-example-row"],
+    minRows,
+    infoTyp: infoToTypst(infoTypObj),
+  };
+}
+
+export function buildGradeRegisterTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const grrMeta = extractGradeRegisterInfo(meta);
+  const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
+  const { text: preText } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, new Map());
+
+  const parsedRows = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type !== "table_open") continue;
+    let headers = [];
+    const bodyRows = [];
+    let inHead = false;
+    let curRow = null;
+    let k = i + 1;
+    while (k < tokens.length && tokens[k].type !== "table_close") {
+      const tok = tokens[k];
+      if (tok.type === "thead_open") inHead = true;
+      else if (tok.type === "thead_close") inHead = false;
+      else if (tok.type === "tr_open") curRow = [];
+      else if (tok.type === "tr_close") {
+        if (inHead && !headers.length) headers = curRow;
+        else if (!inHead) bodyRows.push(curRow);
+        curRow = null;
+      } else if (tok.type === "inline" && curRow) {
+        curRow.push((tok.content || "").trim());
+      }
+      k++;
+    }
+    i = k;
+
+    const norm = headers.map((h) => h.replace(/\s+/g, ""));
+    const hasSeqCol = norm.some((h) => h.includes("序号"));
+    const findCol = (preds, fallback) => {
+      const idx = norm.findIndex((h) => preds.some((p) => h.includes(p)));
+      return idx >= 0 ? idx : fallback;
+    };
+    const offset = hasSeqCol ? 1 : 0;
+    const seqIdx = hasSeqCol ? findCol(["序号"], 0) : -1;
+    const sidIdx = findCol(["学号"], 0 + offset);
+    const nameIdx = findCol(["姓名"], 1 + offset);
+    const clsIdx = findCol(["班级"], 2 + offset);
+    const dailyIdx = findCol(["平时"], 3 + offset);
+    const projIdx = findCol(["项目", "完成"], 4 + offset);
+    const repIdx = findCol(["报告"], 5 + offset);
+    const totalIdx = findCol(["总分"], 6 + offset);
+    const remarkIdx = findCol(["备注"], 7 + offset);
+
+    for (const row of bodyRows) {
+      const cell = (idx) => (idx >= 0 && idx < row.length ? String(row[idx] || "").trim() : "");
+      const sid = cell(sidIdx);
+      const name = cell(nameIdx);
+      const cls = cell(clsIdx);
+      const daily = cell(dailyIdx);
+      const project = cell(projIdx);
+      const report = cell(repIdx);
+      let total = cell(totalIdx);
+      const remark = cell(remarkIdx);
+      if (!sid && !name && !cls && !daily && !project && !report && !total && !remark) continue;
+      if (!total && daily !== "" && project !== "" && report !== "") {
+        const d = Number(daily);
+        const p = Number(project);
+        const r = Number(report);
+        if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
+          total = formatScoreNum(d * 0.2 + p * 0.5 + r * 0.3);
+        }
+      }
+      parsedRows.push({
+        seq: cell(seqIdx) || String(parsedRows.length + 1),
+        "student-id": sid,
+        name,
+        "class-name": cls,
+        daily,
+        project,
+        report,
+        total,
+        remark,
+      });
+    }
+  }
+
+  const effectiveInfo = { ...grrMeta.info };
+  if (!effectiveInfo["student-count"] && parsedRows.length > 0) {
+    effectiveInfo["student-count"] = String(parsedRows.length);
+  }
+  const infoTypObj = Object.fromEntries(
+    Object.entries(effectiveInfo).filter(([k]) => k !== "show-example-row" && k !== "min-rows")
+  );
+  const finalInfoTyp = infoToTypst(infoTypObj);
+
+  const outputRows = [...parsedRows];
+  while (outputRows.length < grrMeta.minRows) {
+    outputRows.push({
+      seq: String(outputRows.length + 1),
+      "student-id": "",
+      name: "",
+      "class-name": "",
+      daily: "",
+      project: "",
+      report: "",
+      total: "",
+      remark: "",
+    });
+  }
+
+  const rowsTyp = outputRows.length
+    ? "(\n" +
+      outputRows
+        .map(
+          (r) =>
+            `  (seq: ${typstStr(r.seq)}, student-id: ${typstStr(r["student-id"])}, name: ${typstStr(r.name)}, class-name: ${typstStr(r["class-name"])}, daily: ${typstStr(r.daily)}, project: ${typstStr(r.project)}, report: ${typstStr(r.report)}, total: ${typstStr(r.total)}, remark: ${typstStr(r.remark)}),`
+        )
+        .join("\n") +
+      "\n)"
+    : "()";
+
+  const preamble = [
+    `#let grr-reading = ${reading ? "true" : "false"}`,
+    `#let grr-info = ${finalInfoTyp}`,
+    "",
+  ].join("\n");
+
+  const call = [
+    "#sztu-grade-register(",
+    `  rows: ${rowsTyp},`,
+    `  show-example: ${grrMeta.showExample ? "true" : "false"},`,
+    ")",
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, call].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    grrMeta: { ...grrMeta, info: effectiveInfo, studentCount: parsedRows.length },
   };
 }
 

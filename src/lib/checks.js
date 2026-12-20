@@ -180,6 +180,26 @@ export function practiceReportSectionName(s) {
   return "body";
 }
 
+export function honorsApplicationSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("设计内容") || key.includes("内容和要求") || key.includes("项目内容")) return "design_content";
+  if (key.includes("创新性") || key.includes("工作创新")) return "innovation";
+  if (key.includes("作品") || key.includes("实物") || key.includes("成果形式")) return "artifact";
+  if (key.includes("完成度") || key.includes("完成情况")) return "completion";
+  if (key === "其它" || key === "其他" || key.includes("其它说明") || key.includes("其他说明")) return "other";
+  if (key.includes("指导教师意见") || key.includes("导师意见") || key.includes("教师意见")) return "teacher_opinion";
+  if (key.includes("成绩评定小组") || key.includes("评定小组") || key.includes("小组意见")) return "panel_opinion";
+  return "other";
+}
+
+export function gradeRegisterSectionName(s) {
+  const key = normSectionKey(s);
+  if (key.includes("学生成绩明细") || key.includes("成绩明细") || key.includes("成绩表") || key.includes("成绩登记")) {
+    return "scores";
+  }
+  return "other";
+}
+
 export function lecturePosterSectionName(s) {
   const key = normSectionKey(s);
   if (key.includes("主讲人简介") || key.includes("讲者简介") || key.includes("嘉宾简介") || key.includes("个人简介") || key.includes("主讲人介绍")) {
@@ -965,6 +985,202 @@ function examineLecturePoster(source, attachments = null) {
   return [lines.join(""), issues];
 }
 
+function parseSimpleYamlMeta(lines, start) {
+  const meta = {};
+  for (let i = 1; i < Math.max(1, start - 1); i++) {
+    if (/^\s/.test(lines[i])) continue;
+    const raw = lines[i].trim();
+    if (!raw || raw.startsWith("#")) continue;
+    const m = raw.match(/^([^:#]+?)\s*:\s*(.*)$/);
+    if (m) {
+      meta[m[1].trim().toLowerCase()] = m[2].trim().replace(/^["']|["']$/g, "");
+    }
+  }
+  return meta;
+}
+
+function examineHonorsApplication(source) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("HA-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
+    return [source, issues];
+  }
+
+  const meta = parseSimpleYamlMeta(lines, start);
+  const hasVal = (...keys) => keys.some((k) => Boolean(meta[k.toLowerCase()]));
+  const reqFields = [
+    [["project-title", "project_title", "title", "项目题目"], "项目题目"],
+    [["course-code", "course_code", "课程编号"], "课程编号"],
+    [["instructor", "supervisor", "指导教师"], "指导教师"],
+    [["student-name", "student_name", "author", "name", "姓名"], "学生姓名"],
+    [["student-id", "student_id", "学号"], "学号"],
+  ];
+  for (const [keys, label] of reqFields) {
+    if (!hasVal(...keys)) {
+      issue("HA-HEAD", null, `未填写「${label}」，导出表格对应栏将留空。`);
+    }
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  const seen = new Set();
+  const uniqueNames = new Set([
+    "design_content",
+    "innovation",
+    "artifact",
+    "completion",
+    "other",
+    "teacher_opinion",
+    "panel_opinion",
+  ]);
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (masks.has(i)) continue;
+    if (t.type === "heading_open" && t.tag === "h1") {
+      const title = (tokens[j + 1]?.content || "").trim();
+      const sec = honorsApplicationSectionName(title);
+      if (uniqueNames.has(sec) && seen.has(sec)) {
+        issue("HA-CHECK", i + 1, "重复的申请表栏目：" + title, null, "error");
+      }
+      seen.add(sec);
+      continue;
+    }
+    if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
+    const children = t.children || [];
+    if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
+    if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
+    for (let k = i; k < start + t.map[1]; k++) {
+      if (masks.has(k)) continue;
+      const line = lines[k].replace(/(?:\r\n|\r|\n)$/, "");
+      const eol = lines[k].slice(line.length);
+      if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line)) continue;
+      const changed = fixUnitLine(line);
+      if (changed !== line) {
+        issue("HA-REASON", k + 1, line, changed, "fixed");
+        lines[k] = changed + eol;
+      }
+    }
+  }
+
+  const len = formBodyTextLength(tokens);
+  if (len > 620) {
+    issue("HA-PAGE", null, `申请表正文约 ${len} 字，可能超出单页容量；导出时将严格执行单页校验，超页会被拦截。`);
+  }
+
+  return [lines.join(""), issues];
+}
+
+function examineGradeRegister(source) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("GRR-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
+    return [source, issues];
+  }
+
+  const meta = parseSimpleYamlMeta(lines, start);
+  const hasVal = (...keys) => keys.some((k) => Boolean(meta[k.toLowerCase()]));
+  const reqFields = [
+    [["semester", "开课学期"], "开课学期"],
+    [["course-code", "course_code", "课程编号"], "课程编号"],
+    [["course-name", "course_name", "课程名称"], "课程名称"],
+  ];
+  for (const [keys, label] of reqFields) {
+    if (!hasVal(...keys)) {
+      issue("GRR-HEAD", null, `未填写「${label}」，表头对应栏将留空。`);
+    }
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  let studentCount = 0;
+  let aPlusCount = 0;
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (t.type !== "table_open") continue;
+    let headers = [];
+    let rows = [];
+    let inHead = false;
+    let curRow = null;
+    let k = j + 1;
+    while (k < tokens.length && tokens[k].type !== "table_close") {
+      const tok = tokens[k];
+      if (tok.type === "thead_open") inHead = true;
+      else if (tok.type === "thead_close") inHead = false;
+      else if (tok.type === "tr_open") curRow = [];
+      else if (tok.type === "tr_close") {
+        if (inHead && !headers.length) headers = curRow;
+        else if (!inHead) rows.push(curRow);
+        curRow = null;
+      } else if (tok.type === "inline" && curRow) {
+        curRow.push((tok.content || "").trim());
+      }
+      k++;
+    }
+    const normHdrs = headers.map((h) => h.replace(/\s+/g, ""));
+    const dailyIdx = normHdrs.findIndex((h) => h.includes("平时"));
+    const projIdx = normHdrs.findIndex((h) => h.includes("项目") || h.includes("完成"));
+    const repIdx = normHdrs.findIndex((h) => h.includes("报告"));
+    const totalIdx = normHdrs.findIndex((h) => h.includes("总分"));
+    const remarkIdx = normHdrs.findIndex((h) => h.includes("备注"));
+    const lineNo = t.map ? start + t.map[0] + 1 : null;
+
+    for (let ri = 0; ri < rows.length; ri++) {
+      const row = rows[ri];
+      if (row.every((c) => !c)) continue;
+      studentCount++;
+      const scoreCols = [
+        [dailyIdx, "平时表现"],
+        [projIdx, "项目完成情况"],
+        [repIdx, "撰写报告"],
+        [totalIdx, "总分"],
+      ];
+      for (const [ci, lbl] of scoreCols) {
+        if (ci < 0 || ci >= row.length || !row[ci]) continue;
+        const n = Number(row[ci]);
+        if (!Number.isFinite(n) || n < 0 || n > 100) {
+          issue("GRR-TABLE", lineNo, `第 ${ri + 1} 行「${lbl}」分值「${row[ci]}」不在 0–100 范围内，请核对。`);
+        }
+      }
+      const remark = remarkIdx >= 0 ? (row[remarkIdx] || "").trim().toUpperCase() : "";
+      let totalVal = totalIdx >= 0 && row[totalIdx] !== "" ? Number(row[totalIdx]) : NaN;
+      if (!Number.isFinite(totalVal) && dailyIdx >= 0 && projIdx >= 0 && repIdx >= 0) {
+        const d = row[dailyIdx] !== "" ? Number(row[dailyIdx]) : NaN;
+        const p = row[projIdx] !== "" ? Number(row[projIdx]) : NaN;
+        const r = row[repIdx] !== "" ? Number(row[repIdx]) : NaN;
+        if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
+          totalVal = d * 0.2 + p * 0.5 + r * 0.3;
+        }
+      }
+      if (remark.includes("A+") || (Number.isFinite(totalVal) && totalVal >= 93)) {
+        aPlusCount++;
+      }
+    }
+    j = k;
+  }
+
+  if (studentCount > 0 && aPlusCount > studentCount * 0.1) {
+    issue(
+      "GRR-NOTE",
+      null,
+      `当前 A+（或总分 ≥ 93）共 ${aPlusCount} 人，占 ${studentCount} 名打分学生的 ${Math.round((aPlusCount / studentCount) * 100)}%（超过 10%）；按表格说明需另附情况说明。`
+    );
+  }
+
+  return [lines.join(""), issues];
+}
+
 export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "taskbook") return examineTaskbook(source);
   if (docType === "proposal") return examineProposal(source);
@@ -975,6 +1191,8 @@ export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "defense") return examineDefense(source);
   if (docType === "grade") return examineGrade(source);
   if (docType === "practice_report") return examinePracticeReport(source);
+  if (docType === "honors_application") return examineHonorsApplication(source);
+  if (docType === "grade_register") return examineGradeRegister(source);
   if (docType === "lecture_poster") return examineLecturePoster(source, attachments);
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 

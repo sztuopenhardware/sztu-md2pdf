@@ -119,6 +119,30 @@ export const DOC_CONFIG = {
     footer: "深圳技术大学实践课程报告模板 · 封面与批阅末页按官方模板排版 · 正文沿用本科毕业论文规范",
     placeholder: "---\ndoc-type: practice_report\ncourse-name: 工程项目实践\ncourse-code: SG00000\nproject-name: 实践项目名称\ninstructor: 指导教师\nstudent-name: 姓名\nstudent-id: \"2022000000\"\nclass-name: 班级名称\npractice-location: 实践地点\npractice-time: 2026.03.01-2026.06.20\nsubmit-date: 2026年6月25日\n---\n\n# 项目背景与任务目标\n\n请在此撰写正文内容...",
   },
+  honors_application: {
+    label: "优等成绩申请表",
+    defaultName: "附件4-优等成绩申请表.md",
+    fallbackBase: "优等成绩申请表",
+    rulesKey: "honors_application_rules",
+    checkTitle: "优等成绩申请表格式检查",
+    rulesTitle: "深圳技术大学《工程项目实践》优等成绩申请表说明",
+    kicker: "深圳技术大学　/　优等成绩申请表",
+    desc: "按「附件4-优等成绩申请表.docx」8 列结构排版，自动计算累计学时与纯矢量勾选框；第 1 页为项目题目至指导教师意见，第 2 页固定为成绩评定小组意见与官方「填表说明」（共 2 页）。",
+    footer: "深圳技术大学《工程项目实践》优等成绩申请表模板 · 第 2 页固定包含成绩评定小组意见与填表说明",
+    placeholder: "---\ndoc-type: honors_application\nproject-title: 项目题目\ntopic-source: 教师自拟\ncourse-code: SG00443\ninstructor: 指导教师\nstudent-name: 姓名\nstudent-id: \"202400000000\"\nphone: \"13800000000\"\nguidance-hours: 18\nindependent-hours: 42\n---\n\n# 工程项目设计内容和要求\n\n...",
+  },
+  grade_register: {
+    label: "成绩登记表",
+    defaultName: "附件5-成绩登记表.md",
+    fallbackBase: "成绩登记表",
+    rulesKey: "grade_register_rules",
+    checkTitle: "成绩登记表格式检查",
+    rulesTitle: "深圳技术大学《工程项目实践》成绩登记表说明",
+    kicker: "深圳技术大学　/　成绩登记表",
+    desc: "按「附件5-(新)成绩登记表.xls」9 列结构排版，自动按 20%/50%/30% 权重计算总分、统计授课人数，并附纯矢量绩点对照表。",
+    footer: "深圳技术大学《工程项目实践》成绩登记表模板 · 按官方附件 5 排版 · 支持多页自动重复表头",
+    placeholder: "---\ndoc-type: grade_register\ntitle: 《工程项目实践》成绩登记表\nsemester: 2025-2026-2\ndepartment: 中德智能制造学院\ninstructor: 任课教师\ntarget-students: 2024级电子科学与技术\ncourse-code: SG00325\ncourse-name: 《工程项目实践Ⅱ》\ncourse-nature: 实践\ncredits: \"2\"\nhours: \"36\"\n---\n\n# 学生成绩明细\n\n| 学号 | 姓名 | 班级 | 平时表现 | 项目完成情况 | 撰写报告 | 总分 | 备注 |\n|---|---|---|---|---|---|---|---|\n| 202400101001 | 张三 | 24电子1班 | 95 | 85 | 80 | | A |",
+  },
   lecture_poster: {
     label: "讲座海报",
     defaultName: "深圳技术大学讲座海报.md",
@@ -145,7 +169,7 @@ export const DOC_ORDER = [
   "thesis",
 ];
 
-export const REPORT_DOC_ORDER = ["practice_report"];
+export const REPORT_DOC_ORDER = ["practice_report", "honors_application", "grade_register"];
 
 export const POSTER_DOC_ORDER = ["lecture_poster"];
 
@@ -160,6 +184,8 @@ export const DOC_OPTION_LABELS = {
   grade: "8 成绩考核表",
   thesis: "9 毕业论文（设计）",
   practice_report: "1 实践课程报告",
+  honors_application: "2 优等成绩申请表",
+  grade_register: "3 成绩登记表",
   lecture_poster: "1 讲座海报",
 };
 
@@ -203,6 +229,17 @@ export const DOC_TYPE_ALIASES = {
   "实践报告": "practice_report",
   "课程报告": "practice_report",
   "项目报告": "practice_report",
+  honors_application: "honors_application",
+  "honors-application": "honors_application",
+  honors: "honors_application",
+  "优等成绩申请表": "honors_application",
+  "优等成绩": "honors_application",
+  "优秀成绩申请表": "honors_application",
+  grade_register: "grade_register",
+  "grade-register": "grade_register",
+  "成绩登记表": "grade_register",
+  "工程项目实践成绩登记表": "grade_register",
+  "课程成绩登记表": "grade_register",
   lecture_poster: "lecture_poster",
   "lecture-poster": "lecture_poster",
   poster: "lecture_poster",
@@ -436,6 +473,41 @@ function renderFormCard(type, m) {
       cell("报告/实践地点", m["practice-location"]),
       cell("报告/实践时间", m["practice-time"]),
       full("提交时间", m["submit-date"]),
+    ]);
+  }
+  if (type === "honors_application") {
+    const srcText = m["topic-source"]
+      ? `${m["topic-source"]}${m["topic-source-detail"] ? `（${m["topic-source-detail"]}）` : ""}`
+      : "";
+    return wrap("优等成绩申请表信息预览", [
+      full("项目题目", m["project-title"]),
+      full("题目来源", srcText),
+      cell("课程编号", m["course-code"]),
+      cell("指导教师", m.instructor),
+      cell("学生姓名", m["student-name"]),
+      cell("学号", m["student-id"]),
+      cell("电话", m.phone),
+      cell("教师指导学时", m["guidance-hours"]),
+      cell("独立工作学时", m["independent-hours"]),
+      cell("累计时间", m["total-hours"] ? `${m["total-hours"]} 学时` : ""),
+      cell("项目难度系数", m.difficulty),
+      cell("学生贡献度", m.contribution),
+    ]);
+  }
+  if (type === "grade_register") {
+    return wrap("成绩登记表课程信息预览", [
+      full("表题", m.title),
+      cell("开课学期", m.semester),
+      cell("开课单位", m.department),
+      cell("任课教师", m.instructor),
+      cell("开课对象", m["target-students"]),
+      cell("授课人数", m["student-count"] || "（自动统计表格行数）"),
+      cell("课程编号", m["course-code"]),
+      cell("课程名称", m["course-name"]),
+      cell("课程性质", m["course-nature"]),
+      cell("学分 / 学时", [m.credits && `${m.credits} 学分`, m.hours && `${m.hours} 学时`].filter(Boolean).join(" / ")),
+      cell("显示示例行", m["show-example-row"] ? "是" : "否"),
+      cell("最少学生行数", String(m["min-rows"] || 5)),
     ]);
   }
   return "";

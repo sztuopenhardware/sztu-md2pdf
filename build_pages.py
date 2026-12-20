@@ -33,6 +33,8 @@ MUTABLE_ASSETS = (
     "defense_layout.typ",
     "grade_layout.typ",
     "practice_report_layout.typ",
+    "honors_application_layout.typ",
+    "grade_register_layout.typ",
     "poster_layout.typ",
     "poster-bg.svg",
     "sztu-logo-white.svg",
@@ -51,6 +53,8 @@ MUTABLE_ASSETS = (
     "examples/defense.md",
     "examples/grade.md",
     "examples/practice_report.md",
+    "examples/honors_application.md",
+    "examples/grade_register.md",
     "examples/lecture_poster.md",
 )
 
