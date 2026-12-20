@@ -71,7 +71,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: {
-      ignored: ["**/项目报告/**", "**/*.docx", "**/*.doc"],
+      ignored: ["**/项目报告/**", "**/海报/**", "**/*.docx", "**/*.doc"],
     },
   },
   build: {

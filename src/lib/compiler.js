@@ -25,10 +25,19 @@ export const SCHOOL_FONT_FAMILIES = [
 
 let typstBundlePromise = null;
 let wasmModulePromise = null;
+let rendererWasmPromise = null;
+let typstRendererPromise = null;
 let schoolTitlePdfPromise = null;
 let schoolEmblemSvgPromise = null;
 let posterSvgBytesPromise = null;
 let baseOpenFontsPromise = null;
+
+let compilerQueue = Promise.resolve();
+function runCompilerExclusive(fn) {
+  const run = compilerQueue.then(fn, fn);
+  compilerQueue = run.catch(() => {});
+  return run;
+}
 
 const POSTER_SVG_FILES = [
   "poster-bg.svg",
@@ -39,24 +48,55 @@ const POSTER_SVG_FILES = [
   "poster-qr-admissions.svg",
 ];
 let readingFontsPromise = null;
+let posterReadingFontsPromise = null;
 let rulesPromise = null;
 let lastVersionManifest = null;
 
 const textFallbackCache = new Map();
 const compilerCache = new Map();
 
-async function ensureTypstModule() {
-  if (globalThis.TypstCompileModule) {
-    return globalThis.TypstCompileModule;
-  }
+async function ensureTypstBundle() {
   if (!typstBundlePromise) {
     const bundleUrl = new URL("./vendor/typst-main.bundle.js", window.location.href).href;
     typstBundlePromise = import(/* @vite-ignore */ bundleUrl);
   }
-  await typstBundlePromise;
-  const mod = globalThis.TypstCompileModule;
-  if (!mod) throw new Error("排版引擎尚未加载完成，请稍候重试。");
-  return mod;
+  const renderMod = await typstBundlePromise;
+  const compileMod = globalThis.TypstCompileModule;
+  if (!compileMod) throw new Error("排版引擎尚未加载完成，请稍候重试。");
+  return { compileMod, renderMod };
+}
+
+async function ensureTypstModule() {
+  const { compileMod } = await ensureTypstBundle();
+  return compileMod;
+}
+
+async function getRendererWasmModule() {
+  if (!rendererWasmPromise) {
+    rendererWasmPromise = (async () => {
+      const bytes = await fetchBytes("./vendor/typst_ts_renderer_bg.wasm");
+      return await WebAssembly.compile(bytes);
+    })();
+  }
+  return rendererWasmPromise;
+}
+
+async function getTypstRenderer() {
+  if (!typstRendererPromise) {
+    typstRendererPromise = (async () => {
+      const [{ renderMod }, wasmMod] = await Promise.all([
+        ensureTypstBundle(),
+        getRendererWasmModule(),
+      ]);
+      if (typeof renderMod?.createTypstRenderer !== "function") {
+        throw new Error("页面矢量渲染模块尚未加载完成。");
+      }
+      const renderer = renderMod.createTypstRenderer();
+      await renderer.init({ getModule: () => wasmMod });
+      return renderer;
+    })();
+  }
+  return typstRendererPromise;
 }
 
 async function fetchBytes(url) {
@@ -246,7 +286,17 @@ async function getReadingFonts() {
   return readingFontsPromise;
 }
 
-async function getCompiler(mode, schoolFontBuffers) {
+async function getPosterReadingFonts() {
+  if (!posterReadingFontsPromise) {
+    posterReadingFontsPromise = Promise.all([
+      fetchBytes("./fonts/MiSans-Regular.ttf"),
+      fetchBytes("./fonts/MiSans-Bold.ttf"),
+    ]);
+  }
+  return posterReadingFontsPromise;
+}
+
+async function getCompiler(mode, schoolFontBuffers, fontPack = "default") {
   const {
     createTypstCompiler,
     MemoryAccessModel,
@@ -256,7 +306,11 @@ async function getCompiler(mode, schoolFontBuffers) {
 
   let cacheKey = mode;
   let fontBuffers;
-  if (mode === "reading") {
+  if (mode === "reading" && fontPack === "poster") {
+    cacheKey = "reading:poster";
+    const [posterFonts, baseFonts] = await Promise.all([getPosterReadingFonts(), getBaseOpenFonts()]);
+    fontBuffers = [...posterFonts, ...baseFonts];
+  } else if (mode === "reading") {
     const [readingFonts, baseFonts] = await Promise.all([getReadingFonts(), getBaseOpenFonts()]);
     fontBuffers = [...readingFonts, ...baseFonts];
   } else {
@@ -483,11 +537,12 @@ const DOC_BUILD_META = {
     profile: "深圳技术大学 · 讲座海报模板（A3 单页）",
     rulesKey: "lecture_poster_rules",
     needsPosterAssets: true,
+    fontPack: "poster",
     pageSize: "a3",
     minPages: 1,
     maxPages: 1,
     minPageErr: "讲座海报 PDF 页数异常。",
-    maxPageErr: "海报内容已超出单页 A3 容量，请精简「主讲人简介」或「讲座摘要」，或在文首适当调小 bio-size / abstract-size 后重新导出。",
+    maxPageErr: "海报内容已超出单页 A3 有效区域（讲座摘要距下方二维码上边缘至少需保留 5mm 间距），请在下方适当调小字号或行距（或点击「自动」），或精简文字后重新导出。",
     reviewRule: "PST-HEAD",
     reviewMsg: "已生成单页纵向 A3（297mm × 420mm）全矢量讲座海报 PDF；印制或发布前请核对讲座时间地点、主讲人头像及底部二维码。",
   },
@@ -613,34 +668,39 @@ export async function buildPdf({
   }
 
   emit("5/6", "正在生成标准 PDF（首次使用可能稍慢）");
-  const compiler = await getCompiler(mode, schoolFontBuffers);
-  compiler.resetShadow();
-  compiler.addSource("/main.typ", mainTyp);
-  if (buildMeta.allowFront && !frontAtt) {
-    const titleBytes = await getSchoolTitlePdf();
-    compiler.mapShadow("/assets/school_title.pdf", titleBytes);
-  }
-  if (buildMeta.needsEmblem) {
-    const emblemBytes = await getSchoolEmblemSvg();
-    compiler.mapShadow("/assets/sztu-emblem.svg", emblemBytes);
-  }
-  if (buildMeta.needsPosterAssets) {
-    const posterEntries = await getPosterSvgBytes();
-    for (const [fn, bytes] of posterEntries) {
-      compiler.mapShadow(`/assets/${fn}`, bytes);
-    }
-  }
-  for (const [assetKey, att] of usedAssets.entries()) {
-    compiler.mapShadow(`/assets/${assetKey}`, att.bytes);
-  }
-  if (bibAtt) {
-    compiler.mapShadow("/sources.bib", bibAtt.bytes);
-  }
+  const compiler = await getCompiler(mode, schoolFontBuffers, buildMeta.fontPack || "default");
+  const [posterEntries, titleBytes, emblemBytes] = await Promise.all([
+    buildMeta.needsPosterAssets ? getPosterSvgBytes() : Promise.resolve(null),
+    buildMeta.allowFront && !frontAtt ? getSchoolTitlePdf() : Promise.resolve(null),
+    buildMeta.needsEmblem ? getSchoolEmblemSvg() : Promise.resolve(null),
+  ]);
 
-  const compiled = await compiler.compile({
-    mainFilePath: "/main.typ",
-    format: 1,
-    diagnostics: "full",
+  const compiled = await runCompilerExclusive(async () => {
+    compiler.resetShadow();
+    compiler.addSource("/main.typ", mainTyp);
+    if (titleBytes) {
+      compiler.mapShadow("/assets/school_title.pdf", titleBytes);
+    }
+    if (emblemBytes) {
+      compiler.mapShadow("/assets/sztu-emblem.svg", emblemBytes);
+    }
+    if (posterEntries) {
+      for (const [fn, bytes] of posterEntries) {
+        compiler.mapShadow(`/assets/${fn}`, bytes);
+      }
+    }
+    for (const [assetKey, att] of usedAssets.entries()) {
+      compiler.mapShadow(`/assets/${assetKey}`, att.bytes);
+    }
+    if (bibAtt) {
+      compiler.mapShadow("/sources.bib", bibAtt.bytes);
+    }
+
+    return await compiler.compile({
+      mainFilePath: "/main.typ",
+      format: 1,
+      diagnostics: "full",
+    });
   });
 
   const diags = (compiled.diagnostics || []).map(formatDiag);
@@ -746,4 +806,75 @@ export async function buildPdf({
   };
 
   return { pdfBytes: finalBytes, pages: pageCount, seconds, report };
+}
+
+export async function renderPosterLiveSvg({
+  source,
+  mode = "reading",
+  attachments = [],
+  schoolFontBuffers = [],
+  hasYahei = false,
+  shouldAbort = null,
+}) {
+  const cleanSource = String(source || "").replace(/^\ufeff/, "");
+  if (!cleanSource.trim()) return null;
+  if (mode === "school" && (!schoolFontBuffers || !schoolFontBuffers.length)) {
+    return { fallbackReason: "need-school-fonts" };
+  }
+
+  const [fixed] = examine(cleanSource, "lecture_poster", attachments);
+  const [{ text: layoutTyp }, posterEntries, compiler, renderer] = await Promise.all([
+    getLayoutAsset("lecture_poster"),
+    getPosterSvgBytes(),
+    getCompiler(mode, schoolFontBuffers, "poster"),
+    getTypstRenderer(),
+  ]);
+  if (shouldAbort?.()) return { aborted: true };
+
+  const reading = mode === "reading";
+  const { mainTyp, usedAssets } = buildLecturePosterTypstDocument({
+    source: fixed,
+    reading,
+    hasYahei: !reading && hasYahei,
+    attachments,
+    layoutTyp,
+  });
+
+  const compiled = await runCompilerExclusive(async () => {
+    if (shouldAbort?.()) return null;
+    compiler.resetShadow();
+    compiler.addSource("/main.typ", mainTyp);
+    for (const [fn, bytes] of posterEntries) {
+      compiler.mapShadow(`/assets/${fn}`, bytes);
+    }
+    for (const [assetKey, att] of usedAssets.entries()) {
+      compiler.mapShadow(`/assets/${assetKey}`, att.bytes);
+    }
+    return await compiler.compile({
+      mainFilePath: "/main.typ",
+      format: 0,
+      diagnostics: "full",
+    });
+  });
+
+  if (!compiled || shouldAbort?.()) return { aborted: true };
+  const errors = (compiled.diagnostics || []).filter(
+    (d) => String(d?.severity || "error").toLowerCase() === "error"
+  );
+  if (!compiled.result || errors.length) {
+    return { error: (compiled.diagnostics || []).map(formatDiag).join("; ") || "排版渲染失败" };
+  }
+
+  return await renderer.runWithSession(
+    { format: "vector", artifactContent: compiled.result },
+    async (session) => {
+      const pagesInfo = session.retrievePagesInfo();
+      const pageCount = pagesInfo?.length || 1;
+      const svg = await renderer.renderSvg({
+        renderSession: session,
+        data_selection: { body: true, defs: true, css: true, js: false },
+      });
+      return { svg, pageCount, overflow: pageCount > 1 };
+    }
+  );
 }

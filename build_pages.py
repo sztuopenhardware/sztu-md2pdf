@@ -8,6 +8,7 @@ DOCS = BASE / "docs"
 VENDOR_DOWNLOADS = {
     "typst-main.bundle.js": "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst.ts@0.7.0/dist/esm/main.bundle.js",
     "typst_ts_web_compiler_bg.wasm": "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm",
+    "typst_ts_renderer_bg.wasm": "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-renderer@0.7.0/pkg/typst_ts_renderer_bg.wasm",
     "markdown-it.esm.min.mjs": "https://cdn.jsdelivr.net/npm/markdown-it@15.0.3/dist/browser/markdown-it.esm.min.mjs",
     "tex2typst.min.js": "https://cdn.jsdelivr.net/npm/tex2typst@0.6.2/dist/tex2typst.min.js",
     "pdf-lib.esm.min.js": "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js",
@@ -124,7 +125,7 @@ def main():
     # 2. Verify bundled NotoSerifSC + download pinned open-source math/mono fonts if missing
     fonts_dir = DOCS / "fonts"
     fonts_dir.mkdir(parents=True, exist_ok=True)
-    for fn in ("NotoSerifSC.ttf", "NotoSerifSC-Bold.ttf", "OFL.txt"):
+    for fn in ("NotoSerifSC.ttf", "NotoSerifSC-Bold.ttf", "MiSans-Regular.ttf", "MiSans-Bold.ttf", "OFL.txt"):
         p = fonts_dir / fn
         if not p.is_file() or p.stat().st_size == 0:
             raise FileNotFoundError(f"Missing required bundled font asset: {p.relative_to(BASE)}")

@@ -128,7 +128,7 @@ export const DOC_CONFIG = {
     rulesTitle: "深圳技术大学讲座海报模板说明",
     kicker: "深圳技术大学　/　讲座海报",
     desc: "编辑左侧文稿并在附件中上传主讲人头像或自定义二维码，右侧等比实时预览，一键导出单页纵向 A3（297mm × 420mm）矢量 PDF。",
-    footer: "深圳技术大学讲座海报模板 · 全矢量深蓝紫版式 · 导出单页 A3 竖版 PDF",
+    footer: "深圳技术大学讲座海报模板 · 默认内置 MiSans 字体 · 全矢量深蓝紫版式 · 导出单页 A3 竖版 PDF",
     placeholder: "---\ndoc-type: lecture_poster\nseries: 名师进中学\ntitle-label: 讲座主题：\ntitle: 讲座题目\ndate: 2026/11/17\ntime: 15:30—17:30\nvenue: 报告厅\nspeaker: 主讲人姓名\nspeaker-title: 主讲人单位与职称\navatar: speaker.jpg\nshow-footer: true\n---\n\n# 主讲人简介\n\n请在此填写主讲人简介...\n\n# 讲座摘要\n\n请在此填写讲座摘要...",
   },
 };

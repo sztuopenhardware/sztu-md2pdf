@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import styled from "styled-components";
 import { examine, unifiedDiff } from "../lib/checks.js";
 import { renderPreview } from "../lib/preview.js";
-import { uriKey } from "../lib/md2typst.js";
+import { updatePosterFrontmatterFields, uriKey } from "../lib/md2typst.js";
 import {
   buildPdf,
   loadLocalSystemFonts,
   loadManualFontFiles,
   loadRulesAndExample,
+  renderPosterLiveSvg,
   supportsLocalFontsApi,
 } from "../lib/compiler.js";
 import {
@@ -36,6 +37,7 @@ import CodeEditorPane from "./CodeEditorPane.jsx";
 import ConfirmCardModal from "./ConfirmCardModal.jsx";
 import FigureLayoutModal from "./FigureLayoutModal.jsx";
 import PillActionButton from "./PillActionButton.jsx";
+import PosterTypographyBar from "./PosterTypographyBar.jsx";
 
 const MAX_MD = 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
@@ -191,11 +193,17 @@ const ThesisWorkbench = ({
   const revRef = useRef(0);
   const liveSeqRef = useRef(0);
   const previewTimerRef = useRef(null);
+  const typstPosterSeqRef = useRef(0);
+  const typstPosterTimerRef = useRef(null);
+  const lastTypstPosterRef = useRef(null);
   const pdfUrlRef = useRef("");
   const darkModeRef = useRef(darkMode);
   const sourceRef = useRef(source);
   const docTypeRef = useRef(docType);
   const filesMapRef = useRef(filesMap);
+  const modeRef = useRef(mode);
+  const schoolFontStateRef = useRef(schoolFontState);
+  const prevFontModeKeyRef = useRef("");
   const confirmResolverRef = useRef(null);
   const selectedFigKeyRef = useRef(selectedFigKey);
   const previewClickAttachedDocRef = useRef(null);
@@ -204,6 +212,8 @@ const ThesisWorkbench = ({
   sourceRef.current = source;
   docTypeRef.current = docType;
   filesMapRef.current = filesMap;
+  modeRef.current = mode;
+  schoolFontStateRef.current = schoolFontState;
   selectedFigKeyRef.current = selectedFigKey;
   posterAssetsRef.current = initData?.posterAssets || null;
 
@@ -219,6 +229,14 @@ const ThesisWorkbench = ({
 
   const katexCssUrl = useMemo(
     () => new URL("./vendor/katex/katex.min.css", window.location.href).href,
+    []
+  );
+  const miSansRegularUrl = useMemo(
+    () => new URL("./fonts/MiSans-Regular.ttf", window.location.href).href,
+    []
+  );
+  const miSansBoldUrl = useMemo(
+    () => new URL("./fonts/MiSans-Bold.ttf", window.location.href).href,
     []
   );
 
@@ -251,24 +269,129 @@ const ThesisWorkbench = ({
     [storageKey]
   );
 
+  const buildPosterFallbackDoc = useCallback(
+    (html, isDark) => {
+      const canvasBg = isDark ? "#141518" : "#f4f6fb";
+      const posterFontCss =
+        `@font-face{font-family:"MiSans";src:url("${miSansRegularUrl}") format("truetype");font-weight:400;font-style:normal;font-display:swap;}` +
+        `@font-face{font-family:"MiSans";src:url("${miSansBoldUrl}") format("truetype");font-weight:700 800;font-style:normal;font-display:swap;}`;
+      const fontOrigin = (() => {
+        try {
+          const o = new URL(miSansRegularUrl).origin;
+          return o && o !== "null" ? o : "";
+        } catch {
+          return "";
+        }
+      })();
+      const fontSrc = ["'self'", fontOrigin, "data:"].filter(Boolean).join(" ");
+      return (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+        `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src ${fontSrc}; img-src data:; base-uri 'none'; form-action 'none'">` +
+        `<style>${posterFontCss}html,body{margin:0;padding:12px;background:${canvasBg};min-height:100%;box-sizing:border-box}</style></head><body>` +
+        html +
+        "</body></html>"
+      );
+    },
+    [miSansRegularUrl, miSansBoldUrl]
+  );
+
+  const buildPosterTypstIframeDoc = useCallback((svg, overflow, isDark) => {
+    const canvasBg = isDark ? "#141518" : "#f4f6fb";
+    const warnBg = isDark ? "rgba(220,38,38,.18)" : "#fef2f2";
+    const warnBorder = isDark ? "rgba(248,113,113,.45)" : "#fecaca";
+    const warnColor = isDark ? "#fca5a5" : "#b91c1c";
+    const warnHtml = overflow
+      ? `<div class="pst-overflow-warn">已超出单页 A3 有效区域（讲座摘要距下方二维码不足 5mm），请适当调小字号或行距，或精简文字。</div>`
+      : "";
+    return (
+      '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\' \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">' +
+      `<style>
+        html,body{margin:0;padding:12px;background:${canvasBg};min-height:100%;box-sizing:border-box;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+        .pst-stage{width:100%;display:flex;flex-direction:column;align-items:center;padding:8px 0 18px;gap:10px}
+        .pst-overflow-warn{width:min(100%,660px);box-sizing:border-box;padding:9px 12px;border-radius:8px;background:${warnBg};border:1px solid ${warnBorder};color:${warnColor};font-size:13px;line-height:1.5;font-weight:600}
+        .pst-typst-frame{width:min(100%,660px);aspect-ratio:297/420;border-radius:10px;overflow:hidden;box-shadow:0 16px 42px rgba(3,8,48,.34);background:#15128a;position:relative}
+        .pst-typst-frame>svg{display:block;width:100%!important;height:auto!important;overflow:hidden!important}
+        .tsel,.tsel span{color:transparent!important;pointer-events:none!important}
+      </style></head><body>` +
+      `<div class="pst-stage">${warnHtml}<div class="pst-typst-frame">${svg}</div></div>` +
+      "</body></html>"
+    );
+  }, []);
+
+  const triggerPosterTypstPreview = useCallback(
+    (textToRender, activeFiles, { immediate = false } = {}) => {
+      clearTimeout(typstPosterTimerRef.current);
+      const typstSeq = ++typstPosterSeqRef.current;
+      typstPosterTimerRef.current = setTimeout(async () => {
+        if (typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster") {
+          return;
+        }
+        try {
+          const sf = schoolFontStateRef.current;
+          const res = await renderPosterLiveSvg({
+            source: textToRender,
+            mode: modeRef.current,
+            attachments: [...activeFiles.values()],
+            schoolFontBuffers: sf.buffers,
+            hasYahei: sf.hasYahei,
+            shouldAbort: () =>
+              typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster",
+          });
+          if (!res || res.aborted || typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster") {
+            return;
+          }
+          if (res.fallbackReason === "need-school-fonts") {
+            lastTypstPosterRef.current = null;
+            const rFallback = renderPreview(textToRender, "lecture_poster", activeFiles, posterAssetsRef.current);
+            scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
+            setPreviewDoc(buildPosterFallbackDoc(rFallback.html, darkModeRef.current));
+            setPreviewState("已同步 · 请先载入电脑字体以启用真排版预览");
+            return;
+          }
+          if (res.svg) {
+            lastTypstPosterRef.current = {
+              svg: res.svg,
+              pageCount: res.pageCount,
+              overflow: res.overflow,
+            };
+            scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
+            setPreviewDoc(buildPosterTypstIframeDoc(res.svg, res.overflow, darkModeRef.current));
+            setPreviewState(res.overflow ? "已同步 · 超出单页" : "已同步 · 与导出 PDF 一致");
+            return;
+          }
+          if (res.error) {
+            setPreviewState("待修正文稿");
+          }
+        } catch {
+          if (typstSeq === typstPosterSeqRef.current && docTypeRef.current === "lecture_poster") {
+            setPreviewState("待修正文稿");
+          }
+        }
+      }, immediate ? 0 : 180);
+    },
+    [buildPosterFallbackDoc, buildPosterTypstIframeDoc]
+  );
+
   const updateLivePreview = useCallback(
     (seq, textToRender, activeType, activeFiles, isDark = darkModeRef.current, extraAssets = posterAssetsRef.current) => {
       try {
         const r = renderPreview(textToRender, activeType, activeFiles, extraAssets);
         if (seq !== liveSeqRef.current) return;
         if (r.isPosterCanvas) {
-          scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
-          const canvasBg = isDark ? "#141518" : "#f4f6fb";
-          const htmlDoc =
-            '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
-            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; img-src data:; base-uri \'none\'; form-action \'none\'">' +
-            `<style>html,body{margin:0;padding:12px;background:${canvasBg};min-height:100%;box-sizing:border-box}</style></head><body>` +
-            r.html +
-            "</body></html>";
-          setPreviewDoc(htmlDoc);
-          setPreviewState("已同步");
+          if (!lastTypstPosterRef.current) {
+            scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
+            setPreviewDoc(buildPosterFallbackDoc(r.html, isDark));
+            setPreviewState("真排版加载中…");
+          } else {
+            setPreviewState("更新中");
+          }
+          triggerPosterTypstPreview(textToRender, activeFiles, { immediate: true });
           return;
         }
+        clearTimeout(typstPosterTimerRef.current);
+        typstPosterSeqRef.current += 1;
+        lastTypstPosterRef.current = null;
         const body = r.html.replace(/<img\b[^>]*\bsrc="cid:paperasset-(\d+)"[^>]*>/g, (_, idx) => {
           const ref = r.images[Number(idx)];
           const item = activeFiles.get(uriKey(ref));
@@ -294,14 +417,43 @@ const ThesisWorkbench = ({
         }
       }
     },
-    [katexCssUrl]
+    [katexCssUrl, buildPosterFallbackDoc, triggerPosterTypstPreview]
   );
 
   useEffect(() => {
     if (!ready) return;
+    if (docTypeRef.current === "lecture_poster" && lastTypstPosterRef.current) {
+      scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
+      const { svg, overflow } = lastTypstPosterRef.current;
+      setPreviewDoc(buildPosterTypstIframeDoc(svg, overflow, darkMode));
+      return;
+    }
     const seq = ++liveSeqRef.current;
     updateLivePreview(seq, sourceRef.current, docTypeRef.current, filesMapRef.current, darkMode);
-  }, [darkMode, ready, updateLivePreview]);
+  }, [darkMode, ready, updateLivePreview, buildPosterTypstIframeDoc]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const key = `${mode}:${schoolFontState.buffers.map((b) => b.byteLength).join(",")}:${schoolFontState.hasYahei ? 1 : 0}`;
+    if (!prevFontModeKeyRef.current) {
+      prevFontModeKeyRef.current = key;
+      return;
+    }
+    if (prevFontModeKeyRef.current === key) return;
+    prevFontModeKeyRef.current = key;
+    if (docTypeRef.current === "lecture_poster") {
+      setPreviewState("更新中");
+      triggerPosterTypstPreview(sourceRef.current, filesMapRef.current, { immediate: true });
+    }
+  }, [ready, mode, schoolFontState, triggerPosterTypstPreview]);
+
+  useEffect(() => {
+    if (docType !== "lecture_poster") {
+      clearTimeout(typstPosterTimerRef.current);
+      typstPosterSeqRef.current += 1;
+      lastTypstPosterRef.current = null;
+    }
+  }, [docType]);
 
   const scheduleChange = useCallback(
     (nextSource, nextType, nextName, nextDirty, nextFiles, { markEdit = true, customDraftNote } = {}) => {
@@ -393,6 +545,8 @@ const ThesisWorkbench = ({
     return () => {
       cancelled = true;
       clearTimeout(previewTimerRef.current);
+      clearTimeout(typstPosterTimerRef.current);
+      typstPosterSeqRef.current += 1;
       if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
     };
   }, [defaultDocType, docOrder, scheduleChange, storageKey]);
@@ -417,12 +571,15 @@ const ThesisWorkbench = ({
 
   const fontNote = useMemo(() => {
     if (mode === "reading") {
+      if (docType === "lecture_poster") {
+        return "当前默认使用内置免费商用字体 MiSans（常规 + 粗体，打开即用）；如需改用电脑字体可切换上方模式。";
+      }
       return "当前使用内置通用字体，方便快速查看；正式提交请切换为学校规定字体。";
     }
     return schoolFontState.buffers.length
       ? `已载入电脑字体（${schoolFontState.label}），提交前请再次核对版式。`
       : "请点击「读取电脑字体」或「导入字体文件」（如宋体、黑体、楷体等）。";
-  }, [mode, schoolFontState]);
+  }, [mode, docType, schoolFontState]);
 
   const requestConfirm = useCallback((opts) => {
     if (confirmResolverRef.current) {
@@ -820,6 +977,17 @@ const ThesisWorkbench = ({
     });
   };
 
+  const handlePosterTypographyChange = useCallback(
+    (updates) => {
+      const next = updatePosterFrontmatterFields(sourceRef.current, updates);
+      if (next === sourceRef.current) return;
+      setSource(next);
+      setDirty(true);
+      scheduleChange(next, docTypeRef.current, currentName, true, filesMapRef.current);
+    },
+    [currentName, scheduleChange]
+  );
+
   const handleLoadExample = async () => {
     if (!(await confirmDiscard())) return;
     const emptyFiles = new Map();
@@ -1058,7 +1226,7 @@ const ThesisWorkbench = ({
       const blob = new Blob([out.pdfBytes], { type: "application/pdf" });
       const pdfUrl = URL.createObjectURL(blob);
       pdfUrlRef.current = pdfUrl;
-      const pdfFilename = `${filenameBase()}${mode === "reading" ? "-阅读稿" : ""}-${out.pages}p.pdf`;
+      const pdfFilename = `${filenameBase()}${mode === "reading" && docType !== "lecture_poster" ? "-阅读稿" : ""}-${out.pages}p.pdf`;
 
       setResultState({
         title: `PDF 已生成 · ${out.pages} 页`,
@@ -1121,7 +1289,7 @@ const ThesisWorkbench = ({
             disabled={!ready}
             idleText="导出 PDF"
             loadingText="正在导出 PDF..."
-            tooltip="导出标准 A4 PDF"
+            tooltip={docType === "lecture_poster" ? "导出标准 A3 PDF" : "导出标准 A4 PDF"}
             onClick={() => handleBuild().catch((e) => setStatus({ text: e.message, error: true }))}
           />
         </div>
@@ -1562,6 +1730,14 @@ const ThesisWorkbench = ({
         </PillActionButton>
       </ExportBar>
 
+      {docType === "lecture_poster" && (
+        <PosterTypographyBar
+          source={source}
+          dark={darkMode}
+          onChangeFields={handlePosterTypographyChange}
+        />
+      )}
+
       <Notice id="status" role="status" className={status.error ? "error" : ""}>
         {status.text}
       </Notice>
@@ -1612,7 +1788,7 @@ const ThesisWorkbench = ({
 
       <Footer>
         <span id="footerSpec">{cfg.footer}</span>
-        <span>右侧实时预览仅供参考，最终分页与版式以导出的 PDF 为准。</span>
+        <span>{docType === "lecture_poster" ? "右侧为真排版实时预览，与导出 PDF 效果一致。" : "右侧实时预览仅供参考，最终分页与版式以导出的 PDF 为准。"}</span>
       </Footer>
 
       <StyledDialog

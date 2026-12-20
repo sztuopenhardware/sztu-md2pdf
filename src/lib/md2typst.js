@@ -3128,6 +3128,75 @@ function parsePosterSizePt(val, fallback) {
   return `${n}pt`;
 }
 
+function parsePosterLineHeight(val, fallback) {
+  if (val === undefined || val === null || val === "") return fallback;
+  const s = String(val).trim().replace(/[倍xX]$/i, "").trim();
+  const n = parseFloat(s);
+  if (!Number.isFinite(n) || n < 1.05 || n > 3.5) return fallback;
+  return Math.round(n * 100) / 100;
+}
+
+const POSTER_TYPO_ALIASES = {
+  "bio-size": ["bio-size", "bio_size", "简介字号"],
+  "bio-line-height": ["bio-line-height", "bio_line_height", "bio-leading", "简介行距"],
+  "abstract-size": ["abstract-size", "abstract_size", "摘要字号"],
+  "abstract-line-height": ["abstract-line-height", "abstract_line_height", "abstract-leading", "摘要行距"],
+};
+
+export function updatePosterFrontmatterFields(source, updates = {}) {
+  const text = String(source || "");
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const fmMatch = text.match(/^(\ufeff?)---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)(\r?\n|$)/);
+
+  const aliasToCanon = new Map();
+  for (const [canon, aliases] of Object.entries(POSTER_TYPO_ALIASES)) {
+    for (const a of aliases) aliasToCanon.set(a.toLowerCase(), canon);
+  }
+  const touchedKeys = new Set(Object.keys(updates));
+
+  if (!fmMatch) {
+    const newLines = ["doc-type: lecture_poster"];
+    for (const [canon, val] of Object.entries(updates)) {
+      if (val !== null && val !== undefined && String(val).trim() !== "") {
+        newLines.push(`${canon}: ${String(val).trim()}`);
+      }
+    }
+    return `---${eol}${newLines.join(eol)}${eol}---${eol}${eol}${text}`;
+  }
+
+  const bom = fmMatch[1];
+  const rawBody = fmMatch[2];
+  const closer = fmMatch[3];
+  const afterSep = fmMatch[4];
+  const rest = text.slice(fmMatch[0].length);
+  const lines = rawBody.split(/\r?\n/);
+
+  const kept = [];
+  const placed = new Set();
+  for (const ln of lines) {
+    const m = ln.match(/^\s*([^:#]+?)\s*:\s*(.*)$/);
+    if (m) {
+      const canon = aliasToCanon.get(m[1].trim().toLowerCase());
+      if (canon && touchedKeys.has(canon)) {
+        const val = updates[canon];
+        if (!placed.has(canon) && val !== null && val !== undefined && String(val).trim() !== "") {
+          kept.push(`${canon}: ${String(val).trim()}`);
+          placed.add(canon);
+        }
+        continue;
+      }
+    }
+    kept.push(ln);
+  }
+  for (const [canon, val] of Object.entries(updates)) {
+    if (!placed.has(canon) && val !== null && val !== undefined && String(val).trim() !== "") {
+      kept.push(`${canon}: ${String(val).trim()}`);
+      placed.add(canon);
+    }
+  }
+  return `${bom}---${eol}${kept.join(eol)}${eol}${closer}${afterSep || eol}${rest}`;
+}
+
 export function extractLecturePosterInfo(meta = {}) {
   const get = (...keys) => {
     for (const k of keys) {
@@ -3183,7 +3252,28 @@ export function extractLecturePosterInfo(meta = {}) {
     "contact-address": get("contact-address", "contact_address", "学校地址", "地址") === undefined ? "广东省深圳市坪山区兰田路3002号" : str(get("contact-address", "contact_address", "学校地址", "地址"), ""),
     "title-size": parsePosterSizePt(get("title-size", "title_size", "标题字号"), "38pt"),
     "bio-size": parsePosterSizePt(get("bio-size", "bio_size", "简介字号"), "13.5pt"),
+    "bio-size-custom": (() => {
+      const raw = get("bio-size", "bio_size", "简介字号");
+      return raw !== undefined && raw !== null && String(raw).trim() !== "";
+    })(),
+    "bio-line-height": parsePosterLineHeight(get("bio-line-height", "bio_line_height", "bio-leading", "简介行距"), 1.8),
+    "bio-line-height-custom": (() => {
+      const raw = get("bio-line-height", "bio_line_height", "bio-leading", "简介行距");
+      return raw !== undefined && raw !== null && String(raw).trim() !== "";
+    })(),
     "abstract-size": parsePosterSizePt(get("abstract-size", "abstract_size", "摘要字号"), "17pt"),
+    "abstract-size-auto": (() => {
+      const raw = get("abstract-size", "abstract_size", "摘要字号");
+      return raw === undefined || raw === null || String(raw).trim() === "";
+    })(),
+    "abstract-line-height": parsePosterLineHeight(
+      get("abstract-line-height", "abstract_line_height", "abstract-leading", "摘要行距"),
+      2.12
+    ),
+    "abstract-line-height-auto": (() => {
+      const raw = get("abstract-line-height", "abstract_line_height", "abstract-leading", "摘要行距");
+      return raw === undefined || raw === null || String(raw).trim() === "";
+    })(),
   };
   return { info };
 }
@@ -3303,7 +3393,11 @@ export function buildLecturePosterTypstDocument({ source, reading, hasYahei = fa
     `  contact-address: ${typstStr(info["contact-address"])},\n` +
     `  title-size: ${info["title-size"]},\n` +
     `  bio-size: ${info["bio-size"]},\n` +
+    `  bio-leading: ${Math.max(0.15, info["bio-line-height"] - 1).toFixed(3)}em,\n` +
     `  abstract-size: ${info["abstract-size"]},\n` +
+    `  abstract-size-auto: ${info["abstract-size-auto"] ? "true" : "false"},\n` +
+    `  abstract-leading: ${Math.max(0.15, info["abstract-line-height"] - 1).toFixed(3)}em,\n` +
+    `  abstract-leading-auto: ${info["abstract-line-height-auto"] ? "true" : "false"},\n` +
     `)`;
 
   const preamble = [
