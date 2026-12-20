@@ -41,6 +41,10 @@ import PosterTypographyBar from "./PosterTypographyBar.jsx";
 
 const MAX_MD = 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
+const MAX_SINGLE_ATTACHMENT = 50 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENTS = 100 * 1024 * 1024;
+const PREVIEW_THUMB_MAX_DIM = 800;
+const PREVIEW_THUMB_MIN_BYTES = 220 * 1024;
 const DEFAULT_STORAGE_KEY = "thesis-desk-sztu-pages-v3";
 const DEFAULT_PREV_KEY = "thesis-desk-sztu-pages-v2";
 const DEFAULT_LEGACY_KEY = "thesis-desk-sztu-pages-v1";
@@ -135,6 +139,61 @@ function readDataUrl(file) {
     rd.onerror = () => reject(new Error("附件读取失败"));
     rd.readAsDataURL(file);
   });
+}
+
+async function buildRasterPreviewThumbnail(file, ext, rawBytes, dims) {
+  const targetMime = {
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+  }[ext];
+  if (!targetMime) {
+    return { previewBytes: null, dataUrl: await readDataUrl(file) };
+  }
+  const maxSide = dims ? Math.max(dims.width || 0, dims.height || 0) : 0;
+  if (rawBytes.byteLength <= PREVIEW_THUMB_MIN_BYTES && maxSide > 0 && maxSide <= 900) {
+    return { previewBytes: null, dataUrl: await readDataUrl(file) };
+  }
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("图片解码失败"));
+      el.src = objUrl;
+    });
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) {
+      return { previewBytes: null, dataUrl: await readDataUrl(file) };
+    }
+    const scale = Math.min(1, PREVIEW_THUMB_MAX_DIM / Math.max(natW, natH));
+    const tw = Math.max(1, Math.round(natW * scale));
+    const th = Math.max(1, Math.round(natH * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return { previewBytes: null, dataUrl: await readDataUrl(file) };
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, tw, th);
+    const quality = targetMime === "image/png" ? undefined : 0.85;
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, targetMime, quality));
+    if (blob && blob.type === targetMime && blob.size > 0 && blob.size < rawBytes.byteLength) {
+      const thumbBytes = new Uint8Array(await blob.arrayBuffer());
+      const dataUrl = await readDataUrl(blob);
+      return { previewBytes: thumbBytes, dataUrl };
+    }
+  } catch {
+    // Fallback cleanly to original bytes when thumbnail generation fails
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+  return { previewBytes: null, dataUrl: await readDataUrl(file) };
 }
 
 function triggerDownload(blob, filename) {
@@ -1108,19 +1167,32 @@ const ThesisWorkbench = ({
       if (!mime && !["bib", "pdf"].includes(ext)) {
         throw new Error("不支持的文件格式：" + f.name);
       }
-      if (f.size > 12 * 1024 ** 2 || next.has(f.name.toLowerCase()) || next.size >= MAX_ATTACHMENTS) {
-        throw new Error(`附件太大、重名或数量超过 ${MAX_ATTACHMENTS}。`);
+      if (f.size > MAX_SINGLE_ATTACHMENT) {
+        throw new Error(`单个附件不能超过 50 MB：${f.name}`);
+      }
+      if (next.has(f.name.toLowerCase()) || next.size >= MAX_ATTACHMENTS) {
+        throw new Error(`附件重名或数量超过 ${MAX_ATTACHMENTS} 个。`);
       }
       if (!mime && [...next.values()].some((x) => x.ext === ext)) {
         throw new Error("同类文献库或前置 PDF 只能选一份。");
       }
-      if ([...next.values()].reduce((n, x) => n + x.size, 0) + f.size > 22 * 1024 ** 2) {
-        throw new Error("附件合计超过 22 MB。");
+      if ([...next.values()].reduce((n, x) => n + x.size, 0) + f.size > MAX_TOTAL_ATTACHMENTS) {
+        throw new Error("附件合计超过 100 MB。");
       }
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const dataUrl = mime ? await readDataUrl(f) : "";
       const dims = mime ? probeImageDimensions(bytes, ext) : null;
-      next.set(f.name.toLowerCase(), { name: f.name, size: f.size, mime, ext, bytes, dataUrl, dims });
+      let previewBytes = null;
+      let dataUrl = "";
+      if (mime) {
+        if (["jpg", "jpeg", "png", "webp"].includes(ext)) {
+          const thumb = await buildRasterPreviewThumbnail(f, ext, bytes, dims);
+          previewBytes = thumb.previewBytes;
+          dataUrl = thumb.dataUrl;
+        } else {
+          dataUrl = await readDataUrl(f);
+        }
+      }
+      next.set(f.name.toLowerCase(), { name: f.name, size: f.size, mime, ext, bytes, previewBytes, dataUrl, dims });
     }
     setFilesMap(next);
     scheduleChange(source, docType, currentName, dirty, next, { markEdit: false });
@@ -1852,12 +1924,12 @@ const ThesisWorkbench = ({
             <>
               <p>
                 {docType === "thesis"
-                  ? `可添加 PNG、JPG、WebP、SVG 图片、一份参考文献文件（.bib）和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按文件名自动对应文中插入的图片，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
+                  ? `可添加 PNG、JPG、WebP、SVG 图片、一份参考文献文件（.bib）和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按文件名自动对应文中插入的图片，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
                   : docType === "practice_report"
-                    ? `实践课程报告模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片以及可选的参考文献文件（.bib），按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
+                    ? `实践课程报告模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片以及可选的参考文献文件（.bib），按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
                     : docType === "lecture_poster"
-                      ? `讲座海报模式支持添加主讲人头像照片及自定义二维码图片（PNG、JPG、WebP、SVG），按文首填写的文件名自动匹配，头像会自动居中裁切为正圆形。最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`
-                      : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 12 MB，总计 22 MB。`}
+                      ? `讲座海报模式支持添加主讲人头像照片及自定义二维码图片（PNG、JPG、WebP、SVG），按文首填写的文件名自动匹配，头像会自动居中裁切为正圆形。实时预览自动使用轻量化缩略图以保持流畅，导出 PDF 保留完整原图。最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
+                      : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`}
               </p>
               {[...filesMap.entries()].map(([k, f]) => (
                 <div className="entry" key={k}>

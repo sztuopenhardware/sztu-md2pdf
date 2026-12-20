@@ -426,10 +426,16 @@ function renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets) {
         }</div>`
       : "";
 
-  const contactLines = [];
-  if (info["contact-phone"]) contactLines.push(`<div>咨询热线：${escapeHtml(info["contact-phone"])}</div>`);
-  if (info["contact-email"]) contactLines.push(`<div>咨询邮箱：${escapeHtml(info["contact-email"])}</div>`);
-  if (info["contact-web"]) contactLines.push(`<div>学校网址：${escapeHtml(info["contact-web"])}</div>`);
+  const contactCells = [];
+  if (info["contact-phone"]) {
+    contactCells.push(`<div>咨询热线：</div><div>${escapeHtml(info["contact-phone"])}</div>`);
+  }
+  if (info["contact-email"]) {
+    contactCells.push(`<div>咨询邮箱：</div><div>${escapeHtml(info["contact-email"])}</div>`);
+  }
+  if (info["contact-web"]) {
+    contactCells.push(`<div>学校网址：</div><div>${escapeHtml(info["contact-web"])}</div>`);
+  }
   if (info["contact-address"]) {
     const rawAddr = String(info["contact-address"]).trim();
     let addrParts;
@@ -439,8 +445,8 @@ function renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets) {
       const idx = rawAddr.indexOf("兰田路");
       addrParts = idx > 0 ? [rawAddr.slice(0, idx).trim(), rawAddr.slice(idx).trim()] : [rawAddr];
     }
-    contactLines.push(
-      `<div class="pst-addr-row"><span>学校地址：</span><span>${addrParts.map(escapeHtml).join("<br>")}</span></div>`
+    contactCells.push(
+      `<div>学校地址：</div><div>${addrParts.map(escapeHtml).join("<br>")}</div>`
     );
   }
 
@@ -460,9 +466,9 @@ function renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets) {
         }</div>`
       );
     }
-    if (contactLines.length) {
+    if (contactCells.length) {
       footerItems.push(
-        `<div class="pst-contact"><div>联系我们：</div>${contactLines.join("")}</div>`
+        `<div class="pst-contact"><div>联系我们：</div><div class="pst-contact-grid">${contactCells.join("")}</div></div>`
       );
     }
   }
@@ -509,7 +515,7 @@ function renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets) {
     .pst-qr-box img{width:100%;height:100%;object-fit:contain;display:block}
     .pst-qr-lbl{margin-top:.673cqw;font-size:1.128cqw;color:#e6efff;text-align:center;white-space:nowrap;line-height:1.0}
     .pst-contact{height:11.785cqw;display:flex;flex-direction:column;justify-content:flex-end;font-size:1.093cqw;line-height:1.42;color:#e8f0ff;white-space:nowrap}
-    .pst-addr-row{display:flex;align-items:flex-start}
+    .pst-contact-grid{display:grid;grid-template-columns:auto auto;column-gap:0.55em;align-items:start}
   `;
 
   const html =

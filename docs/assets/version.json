@@ -1,6 +1,6 @@
 {
-  "build": "cc569003",
-  "bundle": "78f07430",
+  "build": "f31b7c9a",
+  "bundle": "f2ec5acd",
   "assets": {
     "layout.typ": "00c09491",
     "taskbook_layout.typ": "c6c1cb2f",
@@ -12,7 +12,7 @@
     "defense_layout.typ": "29b6ce8e",
     "grade_layout.typ": "44de62ba",
     "practice_report_layout.typ": "74e0d247",
-    "poster_layout.typ": "db354996",
+    "poster_layout.typ": "d20a5776",
     "poster-bg.svg": "a88c8e0c",
     "sztu-logo-white.svg": "9f6b8906",
     "poster-series-mingshi.svg": "f6c42eb8",

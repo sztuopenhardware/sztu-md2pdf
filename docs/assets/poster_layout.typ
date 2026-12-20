@@ -321,11 +321,6 @@
       footer-items.push(make-qr-item(poster-info.qr2-path, poster-info.qr2-label))
     }
 
-    let contact-top = ()
-    if poster-info.contact-phone != "" { contact-top.push("咨询热线：" + poster-info.contact-phone) }
-    if poster-info.contact-email != "" { contact-top.push("咨询邮箱：" + poster-info.contact-email) }
-    if poster-info.contact-web != "" { contact-top.push("学校网址：" + poster-info.contact-web) }
-
     let raw-addr = poster-info.contact-address
     let addr-parts = if raw-addr == "" {
       ()
@@ -340,27 +335,41 @@
       }
     }
 
-    if contact-top.len() > 0 or addr-parts.len() > 0 {
-      let rows = ([联系我们：],)
-      for l in contact-top {
-        rows.push([#l])
-      }
-      if addr-parts.len() > 0 {
-        rows.push(
-          grid(
-            columns: (auto, auto),
-            column-gutter: 0pt,
-            align: (top + left, top + left),
-            [学校地址：],
-            [#stack(dir: ttb, spacing: 0.68em, ..addr-parts.map(p => [#p]))],
-          )
-        )
-      }
+    let contact-cells = ()
+    if poster-info.contact-phone != "" {
+      contact-cells.push([咨询热线：])
+      contact-cells.push([#poster-info.contact-phone])
+    }
+    if poster-info.contact-email != "" {
+      contact-cells.push([咨询邮箱：])
+      contact-cells.push([#poster-info.contact-email])
+    }
+    if poster-info.contact-web != "" {
+      contact-cells.push([学校网址：])
+      contact-cells.push([#poster-info.contact-web])
+    }
+    if addr-parts.len() > 0 {
+      contact-cells.push([学校地址：])
+      contact-cells.push([#stack(dir: ttb, spacing: 0.68em, ..addr-parts.map(p => [#p]))])
+    }
+
+    if contact-cells.len() > 0 {
       footer-items.push(
         box(height: qr-size)[
           #align(bottom + left)[
             #set text(size: 9.2pt, fill: rgb("#e8f0ff"))
-            #stack(dir: ttb, spacing: 0.68em, ..rows)
+            #stack(
+              dir: ttb,
+              spacing: 0.68em,
+              [联系我们：],
+              grid(
+                columns: (auto, auto),
+                column-gutter: 0.55em,
+                row-gutter: 0.68em,
+                align: (top + left, top + left),
+                ..contact-cells,
+              ),
+            )
           ]
         ]
       )

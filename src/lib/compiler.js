@@ -745,8 +745,8 @@ export async function buildPdf({
       throw new Error(`第 ${i + 1} 页不是标准${expectedLabel}页面，请检查页面配置或上传的附件。`);
     }
   }
-  if (finalBytes.byteLength > 48 * 1024 * 1024) {
-    throw new Error("生成的 PDF 超过 48 MB，请适当压缩文内图片后重试。");
+  if (finalBytes.byteLength > 200 * 1024 * 1024) {
+    throw new Error("生成的 PDF 超过 200 MB，请适当压缩文内图片后重试。");
   }
 
   if (!reading) {
@@ -848,7 +848,7 @@ export async function renderPosterLiveSvg({
       compiler.mapShadow(`/assets/${fn}`, bytes);
     }
     for (const [assetKey, att] of usedAssets.entries()) {
-      compiler.mapShadow(`/assets/${assetKey}`, att.bytes);
+      compiler.mapShadow(`/assets/${assetKey}`, att.previewBytes || att.bytes);
     }
     return await compiler.compile({
       mainFilePath: "/main.typ",

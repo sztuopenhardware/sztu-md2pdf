@@ -40,7 +40,7 @@ const App = () => {
           <div className="header-inner">
             <div className="brand">
               <BrandCubeIcon dark={darkMode} />
-              <strong>论文工作台</strong>
+              <strong>文档工作台</strong>
               <span className="en">深圳技术大学</span>
             </div>
 
