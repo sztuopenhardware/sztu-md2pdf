@@ -788,49 +788,11 @@ function examineGrade(source) {
 
 function examinePracticeReport(source) {
   const lines = splitLinesKeepEnds(source);
-  const issues = [];
-  const levels = [];
-  const seen = [];
-  const keys = new Set();
   let area = null;
-
-  function issue(rule, line, oldVal, newVal = null, level = "review") {
-    issues.push({ rule, line, before: oldVal, after: newVal, level });
-  }
 
   const { start, closed } = parseFrontmatterBounds(lines);
   if (!closed) {
-    issue("PRP-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
-    return [source, issues];
-  }
-
-  const yamlMeta = {};
-  for (let i = 1; i < Math.max(1, start - 1); i++) {
-    if (/^\s/.test(lines[i])) continue;
-    const raw = lines[i].trim();
-    if (/^keywords\s*:\s*\S+/i.test(raw)) keys.add("zh");
-    else if (/^keywords-en\s*:\s*\S+/i.test(raw)) keys.add("en");
-    const mKv = raw.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (mKv) {
-      yamlMeta[mKv[1].toLowerCase()] = mKv[2].trim().replace(/^["']|["']$/g, "");
-    }
-  }
-
-  const coverMetaChecks = [
-    [["course-name", "course_name", "course"], "课程名称"],
-    [["course-code", "course_code", "course-id", "course_id"], "课程编号"],
-    [["project-name", "project_name", "title"], "项目名称"],
-    [["instructor", "teacher", "supervisor"], "任课教师"],
-    [["student-name", "student_name", "author", "student", "name"], "学生姓名"],
-    [["student-id", "student_id"], "学号"],
-    [["class-name", "class_name", "class"], "班级"],
-    [["practice-location", "practice_location", "location", "place"], "报告/实践地点"],
-    [["practice-time", "practice_time", "period", "duration"], "报告/实践时间"],
-    [["submit-date", "submit_date", "date"], "提交时间"],
-  ];
-  const missingCover = coverMetaChecks.filter(([ks]) => !ks.some((k) => yamlMeta[k])).map(([, lbl]) => lbl);
-  if (missingCover.length) {
-    issue("PRP-COVER", null, "封面信息未填全（导出时对应栏将留空）：" + missingCover.join("、"));
+    return [source, []];
   }
 
   const { tokens, masks } = buildMasksAndTokens(lines, start);
@@ -844,29 +806,13 @@ function examinePracticeReport(source) {
     if (t.type === "heading_open") {
       const title = (tokens[j + 1]?.content || "").trim();
       const n = parseInt(t.tag.slice(1), 10);
-      const prevLevel = levels.length ? levels[levels.length - 1] : 0;
-      if (n > 3 || n > prevLevel + 1) {
-        issue("PRP-BODY", i + 1, "请确认标题层级（正文模板最多支持三级标题）：" + title, null, "error");
-      }
-      levels.push(n);
       if (n === 1) {
         area = practiceReportSectionName(title);
-        if (["zh", "en", "ref", "reflection", "eval"].includes(area) && seen.includes(area)) {
-          issue("PRP-CHECK", i + 1, "重复分区：" + title, null, "error");
-        }
-        seen.push(area);
-      }
-      if (area !== "eval" && /^(?:第[一二三四五六七八九十\d]+[章节]|\d+(?:\.\d+)*[.、]?\s|附录\s*[A-Za-z0-9一二三四五六七八九十](?![a-z]))/.test(title)) {
-        issue("PRP-BODY", i + 1, "手工标题编号可能与自动编号重复：" + title, null, "error");
       }
       continue;
     }
 
     if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
-
-    if (area === "ref" && /https?:\/\/|\bdoi\s*:|\b10\.\d{4,9}\//i.test(t.content)) {
-      issue("REF", i + 1, "参考文献中发现 DOI/网址；请核对是否需要保留。");
-    }
 
     const children = t.children || [];
     if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
@@ -878,60 +824,16 @@ function examinePracticeReport(source) {
       const eol = lines[k].slice(line.length);
       if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line)) continue;
 
-      let nextLine = line;
-      const m = LABEL.exec(line);
-      if (m && (area === "zh" || area === "en")) {
-        const [, label, space, value] = m;
-        const normLabel = label.replace(/[【】:\s：]/g, "").toLowerCase();
-        const zh = normLabel === "摘要" || normLabel === "关键词";
-        if ((area === "zh") !== zh) continue;
-        const keyword = normLabel === "关键词" || normLabel === "keywords";
-        if (keyword) {
-          keys.add(area);
-          if (/[,，、()（）"“”]/.test(value)) {
-            issue(zh ? "KZH" : "KEN", k + 1, "分隔符有歧义，请确认：" + value);
-            continue;
-          }
-        }
-        if (space !== " ") {
-          nextLine = label + " " + value;
-          issue("ABSLABEL", k + 1, line, nextLine, "fixed");
-        }
-        if (keyword && /[;；]$/.test(value.trimEnd())) {
-          issue(zh ? "KZH" : "KEN", k + 1, "关键词列表以分号结尾，请确认是否缺词。");
-        } else if (keyword) {
-          const rule = zh ? "KZH" : "KEN";
-          if (/[;；]\s*[;；]/.test(value)) {
-            issue(rule, k + 1, "有空关键词，请确认：" + value);
-          } else {
-            const changed = label + " " + value.replace(/[ \t]*[;；][ \t]*/g, zh ? "；" : "; ");
-            if (changed !== nextLine) {
-              issue(rule, k + 1, nextLine, changed, "fixed");
-              nextLine = changed;
-            }
-          }
-        }
-      } else if (["body", "reflection", "zh", "appendix"].includes(area) && !/^[ :!【]/.test(line)) {
+      if (["body", "reflection", "zh", "appendix"].includes(area) && !/^[ :!【]/.test(line)) {
         const changed = fixUnitLine(line);
         if (changed !== line) {
-          issue("UNIT", k + 1, line, changed, "fixed");
-          nextLine = changed;
+          lines[k] = changed + eol;
         }
       }
-      lines[k] = nextLine + eol;
     }
   }
 
-  if (!seen.includes("body")) {
-    issue("PRP-BODY", null, "未发现正文章节标题；当前仅包含非正文章节或封面信息。");
-  }
-  for (const [a, name] of [["zh", "摘要"], ["en", "Abstract"]]) {
-    if (seen.includes(a) && !keys.has(a)) {
-      issue("PRP-ABS", null, name + "：未识别关键词标签，请确认是否需要补充。");
-    }
-  }
-
-  return [lines.join(""), issues];
+  return [lines.join(""), []];
 }
 
 function appendFigureHealthIssues(source, docType, attachments, issues) {
@@ -1072,11 +974,7 @@ export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "review") return examineReview(source);
   if (docType === "defense") return examineDefense(source);
   if (docType === "grade") return examineGrade(source);
-  if (docType === "practice_report") {
-    const res = examinePracticeReport(source);
-    appendFigureHealthIssues(res[0], docType, attachments, res[1]);
-    return res;
-  }
+  if (docType === "practice_report") return examinePracticeReport(source);
   if (docType === "lecture_poster") return examineLecturePoster(source, attachments);
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 

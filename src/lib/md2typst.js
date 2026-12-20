@@ -2879,6 +2879,8 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
 
   const figureConfig = parseFigureFrontmatter(source);
   const ctx = createDocContext(attachments, footnotes, refNums, {
+    threeLineTables: true,
+    thesisCiteSup: true,
     docType: "practice_report",
     figureConfig,
   });
@@ -3036,14 +3038,16 @@ export function buildPracticeReportTypstDocument({ source, reading, hasZhongsong
       }
 
       if (area === "ref" && !bibAtt && refNums.size) {
-        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]/);
+        const mRef = unescapeMd(trimmed).match(/^\[(\d+)\]\s*(.*)$/);
         if (mRef) {
           const n = parseInt(mRef[1], 10);
-          if (!emittedRefLabels.has(n)) {
-            emittedRefLabels.add(n);
-            pushToSection(`#box[]<sztu-ref-${n}>${renderInlineTokens(inlineTok.children, ctx)}`);
-            continue;
-          }
+          const restRaw = rawContent.trim().replace(/^(?:\\?\[(\d+)\\?\])\s*/, "");
+          const restInline = md.parseInline(restRaw, {});
+          const restChildren = restInline?.[0]?.children || [];
+          const restTyp = renderInlineTokens(restChildren, ctx);
+          const lblPrefix = !emittedRefLabels.has(n) ? (emittedRefLabels.add(n), `#box[]<sztu-ref-${n}>`) : "";
+          pushToSection(`${lblPrefix}#prp-ref-entry(${typstStr(String(n))})[${restTyp}]`);
+          continue;
         }
       }
 

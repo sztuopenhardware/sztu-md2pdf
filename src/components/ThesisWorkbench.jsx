@@ -1460,9 +1460,11 @@ const ThesisWorkbench = ({
               )}
             </PillActionButton>
           )}
-          <PillActionButton id="check" onClick={handleCheckFormat}>
-            格式检查
-          </PillActionButton>
+          {docType !== "practice_report" && (
+            <PillActionButton id="check" onClick={handleCheckFormat}>
+              格式检查
+            </PillActionButton>
+          )}
         </div>
       </Shelf>
 

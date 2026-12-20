@@ -1,6 +1,6 @@
 {
-  "build": "f31b7c9a",
-  "bundle": "f2ec5acd",
+  "build": "8689ec51",
+  "bundle": "e7b77413",
   "assets": {
     "layout.typ": "00c09491",
     "taskbook_layout.typ": "c6c1cb2f",
@@ -11,7 +11,7 @@
     "review_layout.typ": "23babd29",
     "defense_layout.typ": "29b6ce8e",
     "grade_layout.typ": "44de62ba",
-    "practice_report_layout.typ": "74e0d247",
+    "practice_report_layout.typ": "a761478b",
     "poster_layout.typ": "d20a5776",
     "poster-bg.svg": "a88c8e0c",
     "sztu-logo-white.svg": "9f6b8906",
@@ -19,7 +19,7 @@
     "poster-avatar-placeholder.svg": "2c1ccb73",
     "poster-qr-official.svg": "742650e0",
     "poster-qr-admissions.svg": "10a0081a",
-    "rules.json": "f5bd0493",
+    "rules.json": "2ae3d175",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "92018bcb",
     "examples/proposal.md": "d49e9b7f",

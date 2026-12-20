@@ -18,6 +18,7 @@
     宋体: "Noto Serif SC",
     黑体: "Noto Serif SC",
     楷体: "Noto Serif SC",
+    楷体编号: "Noto Serif SC",
     仿宋: "Noto Serif SC",
     中宋: "Noto Serif SC",
     等宽: ("DejaVu Sans Mono", "Noto Serif SC"),
@@ -25,8 +26,9 @@
 } else {
   (
     宋体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimSun"),
-    黑体: ((name: "Arial", covers: "latin-in-cjk"), "SimHei"),
+    黑体: ((name: "Times New Roman", covers: "latin-in-cjk"), "SimHei"),
     楷体: ((name: "Times New Roman", covers: "latin-in-cjk"), "KaiTi"),
+    楷体编号: "KaiTi",
     仿宋: ((name: "Times New Roman", covers: "latin-in-cjk"), "FangSong"),
     中宋: if prp-has-zhongsong {
       ((name: "Times New Roman", covers: "latin-in-cjk"), "STZhongsong")
@@ -46,16 +48,7 @@
     stroke: 0.02857em + text.fill,
     it,
   )
-  if prp-reading {
-    show regex("[A-Za-z0-9./:+—-]+"): it => context text(
-      weight: "regular",
-      stroke: 0.023em + text.fill,
-      it,
-    )
-    body
-  } else {
-    body
-  }
+  body
 }
 
 #let justify-label(s, width: 4em) = {
@@ -67,19 +60,47 @@
 
 #set page(
   paper: "a4",
-  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.8mm, right: 31.8mm),
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+  header-ascent: 6.2mm,
+  footer-descent: 4.8mm,
   header: none,
   footer: none,
 )
 #set text(font: prp-fonts.宋体, size: 字号.小四, lang: "zh", region: "cn")
-#set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: true))
+#set par(justify: true, leading: 6pt, spacing: 7.8pt, first-line-indent: (amount: 2em, all: true))
 #show strong: it => fakebold(it.body)
 #show raw.where(block: true): it => {
   set par(first-line-indent: 0pt, leading: 0.7em, spacing: 0.6em)
-  set text(font: prp-fonts.等宽, size: 10pt)
+  set text(font: prp-fonts.等宽, size: 10pt, top-edge: "ascender", bottom-edge: "descender")
   it
 }
 #show raw.where(block: false): set text(font: prp-fonts.等宽)
+
+#let sztu-cite-sup(body) = super(
+  typographic: false,
+  size: 0.65em,
+  baseline: -0.45em,
+  text(font: prp-fonts.宋体, fill: black, body),
+)
+
+#let prp-ref-entry(num, body) = grid(
+  columns: (auto, 1fr),
+  column-gutter: 0.45em,
+  align: (left + top, left + top),
+  text(font: prp-fonts.楷体编号, size: 字号.小四, top-edge: "ascender", bottom-edge: "descender")[[#num]],
+  {
+    set text(font: prp-fonts.楷体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
+    set par(justify: true, first-line-indent: 0pt, leading: 5.25pt, spacing: 0pt)
+    body
+  },
+)
+
+#let prp-blank-page() = page(
+  paper: "a4",
+  margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+  header: none,
+  footer: none,
+)[]
 
 #let prp-header-title = if prp-info.project-name != "" {
   prp-info.project-name
@@ -222,33 +243,37 @@
       ]
     ]
   ]
+  prp-blank-page()
 }
 
-#let prp-toc() = context {
-  let hs = query(heading.where(outlined: true))
-  if hs.len() > 0 {
-    page(
-      paper: "a4",
-      margin: (top: 25.4mm, bottom: 25.4mm, left: 31.8mm, right: 31.8mm),
-      header: none,
-      footer: none,
-    )[
-      #block(above: 0pt, below: 15.6pt, inset: (top: 12pt), width: 100%)[
+#let prp-toc() = {
+  set page(
+    paper: "a4",
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+    header: none,
+    footer: none,
+  )
+  context {
+    let hs = query(heading.where(outlined: true))
+    if hs.len() > 0 {
+      pagebreak(weak: true)
+      block(above: 0pt, below: 15.6pt, inset: (top: 12pt), width: 100%)[
+        #place(top + left)[#metadata("toc-start") <prp-toc-start>]
         #align(center)[
           #par(first-line-indent: 0pt)[
-            #fakebold(font: prp-fonts.黑体, size: 字号.三号)[目#h(0.8em)录]
+            #fakebold(font: prp-fonts.黑体, size: 字号.小二)[目录]
           ]
         ]
       ]
-      #set text(
+      set text(
         font: prp-fonts.宋体,
         size: 字号.四号,
         weight: "regular",
         top-edge: 14pt * 0.85,
         bottom-edge: -14pt * 0.15,
       )
-      #set par(first-line-indent: 0pt, leading: 10.15pt, spacing: 10.15pt)
-      #show outline.entry: it => {
+      set par(first-line-indent: 0pt, leading: 10.15pt, spacing: 10.15pt)
+      show outline.entry: it => {
         let loc = it.element.location()
         let in-app = prp-in-appendix.at(loc)
         let indent-len = if it.level == 1 { 0pt } else if it.level == 2 { 21pt } else { 42pt }
@@ -268,11 +293,23 @@
           width: 100%,
           breakable: false,
         )[
+          #place(top + left)[#metadata("toc-item") <prp-toc-item>]
           #link(loc)[#pfx#it.body()#h(0.25em)#box(width: 1fr, { set text(top-edge: 8pt, bottom-edge: 0pt); repeat(gap: 0.16em)[.] })#h(0.2em)#it.page()]
         ]
       }
-      #outline(title: none, depth: 3)
-    ]
+      outline(title: none, depth: 3)
+    }
+  }
+  context {
+    let starts = query(<prp-toc-start>)
+    if starts.len() > 0 {
+      let start-pg = starts.first().location().page()
+      let items = query(<prp-toc-item>)
+      let end-pg = if items.len() > 0 { items.last().location().page() } else { start-pg }
+      if calc.rem(end-pg - start-pg + 1, 2) == 1 {
+        prp-blank-page()
+      }
+    }
   }
 }
 
@@ -289,7 +326,8 @@
 
 #let prp-abstract-cn(keywords: (), body) = {
   pagebreak(weak: true)
-  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘#h(0.6em)要]))
+  place(top + left)[#metadata("abs-cn-start") <prp-abs-cn-start>]
+  place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[摘要]))
   align(center)[
     #par(first-line-indent: 0pt, leading: 0.9em)[
       #fakebold(font: prp-fonts.中宋, size: 字号.二号)[#prp-header-title]
@@ -297,20 +335,30 @@
   ]
   v(0.5cm)
   {
-    set text(font: prp-fonts.楷体, size: 字号.小四)
-    set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: false))
-    [#fakebold(font: prp-fonts.楷体, size: 字号.四号)[【摘#h(1em)要】]#h(0.25em)#body]
+    set text(font: prp-fonts.楷体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+    set par(justify: true, leading: 6pt, spacing: 7.8pt, first-line-indent: (amount: 2em, all: false))
+    [#text(font: prp-fonts.楷体, size: 字号.小四)[【]#fakebold(font: prp-fonts.楷体, size: 字号.四号)[摘要]#text(font: prp-fonts.楷体, size: 字号.小四)[】]#h(0.25em)#body]
   }
   if keywords.len() > 0 {
     v(0.5cm)
     par(first-line-indent: 0pt, justify: false)[
-      #fakebold(font: prp-fonts.楷体, size: 字号.四号)[【关键词】]#h(0.25em)#text(font: prp-fonts.楷体, size: 字号.小四)[#keywords.join("；")]
+      #text(font: prp-fonts.楷体, size: 字号.小四)[【]#fakebold(font: prp-fonts.楷体, size: 字号.四号)[关键词]#text(font: prp-fonts.楷体, size: 字号.小四)[】]#h(0.25em)#text(font: prp-fonts.楷体, size: 字号.小四)[#keywords.join("；")]
     ]
+  }
+  [#metadata("abs-cn-end") <prp-abs-cn-end>]
+  context {
+    let sp = query(<prp-abs-cn-start>).first().location().page()
+    let ep = query(<prp-abs-cn-end>).first().location().page()
+    if calc.rem(ep - sp + 1, 2) == 1 {
+      prp-blank-page()
+      counter(page).update(n => n - 1)
+    }
   }
 }
 
 #let prp-abstract-en(keywords: (), body) = {
   pagebreak(weak: true)
+  place(top + left)[#metadata("abs-en-start") <prp-abs-en-start>]
   place(top + left, hide(heading(level: 1, numbering: none, outlined: true)[Abstract]))
   align(center)[
     #par(first-line-indent: 0pt, leading: 0.9em)[
@@ -319,15 +367,24 @@
   ]
   v(0.5cm)
   {
-    set text(font: prp-fonts.宋体, size: 字号.小四, lang: "en")
-    set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: false))
-    [#fakebold(font: prp-fonts.宋体, size: 字号.四号)[【Abstract】 ]#body]
+    set text(font: prp-fonts.宋体, size: 字号.小四, lang: "en", top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+    set par(justify: true, leading: 6pt, spacing: 7.8pt, first-line-indent: (amount: 2em, all: false))
+    [#text(font: prp-fonts.宋体, size: 字号.小四)[【]#fakebold(font: prp-fonts.宋体, size: 字号.四号)[Abstract]#text(font: prp-fonts.宋体, size: 字号.小四)[】] #body]
   }
   if keywords.len() > 0 {
     v(0.5cm)
     par(first-line-indent: 0pt, justify: false)[
-      #fakebold(font: prp-fonts.宋体, size: 字号.四号)[【Key words】 ]#text(font: prp-fonts.宋体, size: 字号.小四, lang: "en")[#keywords.join("; ")]
+      #text(font: prp-fonts.宋体, size: 字号.小四)[【]#fakebold(font: prp-fonts.宋体, size: 字号.四号)[Key words]#text(font: prp-fonts.宋体, size: 字号.小四)[】] #text(font: prp-fonts.宋体, size: 字号.小四, lang: "en")[#keywords.join("; ")]
     ]
+  }
+  [#metadata("abs-en-end") <prp-abs-en-end>]
+  context {
+    let sp = query(<prp-abs-en-start>).first().location().page()
+    let ep = query(<prp-abs-en-end>).first().location().page()
+    if calc.rem(ep - sp + 1, 2) == 1 {
+      prp-blank-page()
+      counter(page).update(n => n - 1)
+    }
   }
 }
 
@@ -338,7 +395,9 @@
   prp-in-appendix.update(false)
   set page(
     paper: "a4",
-    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.8mm, right: 31.8mm),
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
+    header-ascent: 6.2mm,
+    footer-descent: 4.8mm,
     numbering: "1",
     header: prp-header,
     footer: align(center)[
@@ -347,27 +406,32 @@
       ]
     ],
   )
+  set text(font: prp-fonts.宋体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+  set par(justify: true, leading: 6pt, spacing: 7.8pt, first-line-indent: (amount: 2em, all: true))
   set heading(numbering: "1.1")
   show heading: set par(first-line-indent: 0pt)
+  show heading: set text(top-edge: "ascender", bottom-edge: "descender")
   show heading.where(level: 1): it => {
     pagebreak(weak: true)
     counter(figure.where(kind: image)).update(0)
     counter(figure.where(kind: table)).update(0)
     counter(math.equation).update(0)
-    block(above: 0.2em, below: 0.9em, width: 100%)[
+    block(above: 7.8pt, below: 7.8pt, width: 100%)[
       #align(center)[
         #fakebold(font: prp-fonts.黑体, size: 字号.小二)[
-          #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
+          #context if it.numbering != none {
+            if prp-in-appendix.get() [#counter(heading).display()#h(1em)] else [#counter(heading).display().#h(0.6em)]
+          }#it.body
         ]
       ]
     ]
   }
-  show heading.where(level: 2): it => block(above: 0.9em, below: 0.6em, width: 100%)[
+  show heading.where(level: 2): it => block(above: 7.8pt, below: 7.8pt, width: 100%)[
     #fakebold(font: prp-fonts.黑体, size: 字号.三号)[
       #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
     ]
   ]
-  show heading.where(level: 3): it => block(above: 0.7em, below: 0.45em, width: 100%)[
+  show heading.where(level: 3): it => block(above: 7.8pt, below: 7.8pt, width: 100%)[
     #fakebold(font: prp-fonts.黑体, size: 字号.小三)[
       #if it.numbering != none [#counter(heading).display()#h(1em)]#it.body
     ]
@@ -414,18 +478,20 @@
     })
   }
 
-  set table(stroke: (x, y) => if y == 0 { (bottom: 0.6pt) }, inset: (x: 7pt, y: 4pt))
-  show table: set text(font: prp-fonts.宋体, size: 字号.五号)
+  set table(stroke: none, inset: (x: 7pt, y: 4pt))
+  show table: set text(font: prp-fonts.宋体, size: 字号.五号, top-edge: "ascender", bottom-edge: "descender")
   show table: set par(first-line-indent: 0pt, leading: 0.75em, spacing: 0.5em)
-  show table: it => block(stroke: (top: 1.1pt, bottom: 1.1pt), it)
 
   set math.equation(numbering: n => {
     let app = prp-in-appendix.get()
     let chs = counter(heading).get()
     let ch = if chs.len() > 0 { chs.first() } else { 0 }
     let prefix = if app { "附录" + str(ch) } else { str(ch) }
-    "(" + prefix + "." + str(n) + ")"
+    "(" + prefix + "-" + str(n) + ")"
   })
+  show cite: set text(font: prp-fonts.宋体, size: 字号.小四, fill: black)
+  show cite: set super(typographic: false, size: 0.65em, baseline: -0.45em)
+  show link: set text(fill: black)
 
   set list(indent: 1.5em, body-indent: 0.5em)
   set enum(indent: 1.5em, body-indent: 0.5em)
@@ -434,28 +500,39 @@
   show quote: set par(first-line-indent: 0pt)
 
   body
+  context {
+    let ends = query(<prp-body-end>)
+    if ends.len() > 0 {
+      let ep = ends.first().location().page()
+      if calc.rem(ep, 2) == 1 {
+        prp-blank-page()
+      }
+    }
+  }
 }
 
 #let prp-reflection(body) = {
   prp-in-appendix.update(false)
   set heading(numbering: none)
   heading(level: 1, numbering: none, outlined: true)[心得体会]
-  set text(font: prp-fonts.宋体, size: 字号.小四)
-  set par(justify: true, leading: 0.95em, spacing: 0.95em, first-line-indent: (amount: 2em, all: true))
+  set text(font: prp-fonts.宋体, size: 字号.小四, top-edge: 12pt * 0.85, bottom-edge: -12pt * 0.15)
+  set par(justify: true, leading: 6pt, spacing: 7.8pt, first-line-indent: (amount: 2em, all: true))
   body
 }
 
 #let prp-bibliography() = {
   heading(level: 1, numbering: none, outlined: true)[参考文献]
-  set par(first-line-indent: 0pt, spacing: 0.8em, leading: 0.85em)
-  set text(font: prp-fonts.楷体, size: 字号.五号)
+  show link: set text(fill: black)
+  set par(first-line-indent: 0pt, spacing: 0pt, leading: 5.25pt, justify: true)
+  set text(font: prp-fonts.楷体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
   bibliography("sources.bib", title: none, style: "gb-7714-2015-numeric")
 }
 
 #let prp-manual-references(body) = {
   heading(level: 1, numbering: none, outlined: true)[参考文献]
-  set par(first-line-indent: 0pt, spacing: 0.8em, leading: 0.85em)
-  set text(font: prp-fonts.楷体, size: 字号.五号)
+  show link: set text(fill: black)
+  set par(first-line-indent: 0pt, spacing: 0pt, leading: 5.25pt, justify: true)
+  set text(font: prp-fonts.楷体, size: 字号.五号, top-edge: 10.5pt * 0.85, bottom-edge: -10.5pt * 0.15)
   body
 }
 
@@ -473,7 +550,7 @@
 #let prp-eval-page(comment-body: none) = {
   page(
     paper: "a4",
-    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.8mm, right: 31.8mm),
+    margin: (top: 25.4mm, bottom: 25.4mm, left: 31.7mm, right: 31.7mm),
     header: none,
     footer: none,
   )[
