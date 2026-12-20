@@ -117,16 +117,19 @@
     ha-min-h(min-h, inner, valign: top)
   }
 
-  let sign-row(label, sign-val, y, m, d, dx-label: 0pt) = box(width: 100%)[
+  let sign-row(label, sign-val, y, m, d) = box(width: 100%)[
     #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
     #grid(
-      columns: (1fr, auto),
-      column-gutter: 8pt,
-      align: (left + horizon, right + horizon),
-      [#h(dx-label)#text(font: ha-fonts.正文, size: 10pt)[#label]#box(width: 34mm, align(center)[#text(font: ha-fonts.正文, size: 10pt)[#sign-val]])],
+      columns: (48mm, 1fr, auto),
+      column-gutter: 4pt,
+      align: (right + horizon, center + horizon, right + horizon),
+      [#text(font: ha-fonts.正文, size: 10pt)[#label]],
+      [#text(font: ha-fonts.正文, size: 10pt)[#sign-val]],
       [#ha-date-line(y, m, d)],
     )
   ]
+
+  let opt-cols = (26.5mm, 24.5mm, 24.5mm, 1fr)
 
   // Page 1 Title
   block(above: 0pt, below: 8pt, width: 100%, breakable: false)[
@@ -151,11 +154,25 @@
       // Row 1: 题目来源
       table.cell(align: left + horizon)[#ha-min-h(10.5mm, text(size: 10.5pt)[题目来源], valign: horizon)],
       table.cell(colspan: 7, align: left + horizon)[
-        #set par(first-line-indent: 0pt, leading: 0.55em, spacing: 0.32em, justify: false)
+        #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
         #text(size: 9.8pt)[
-          #ha-checkbox(src == "教师自拟")教师自拟#h(1.2em)#ha-checkbox(src == "校内课题")校内课题#h(1.2em)#ha-checkbox(src == "企业课题")企业课题(合同编号#ha-underline(ent-detail, width: 26mm))
-          \
-          #ha-checkbox(src == "纵向课题")纵向课题(级别及课题号#ha-underline(ver-detail, width: 28mm))#h(1.0em)#ha-checkbox(src == "其他")其他#ha-underline(oth-detail, width: 22mm)
+          #grid(
+            columns: (auto, 1fr, auto, 1fr, auto),
+            align: (left + horizon, left, center + horizon, left, right + horizon),
+            [#ha-checkbox(src == "教师自拟")教师自拟],
+            [],
+            [#ha-checkbox(src == "校内课题")校内课题],
+            [],
+            [#ha-checkbox(src == "企业课题")企业课题(合同编号#ha-underline(ent-detail, width: 26mm))],
+          )
+          #v(4.5pt)
+          #grid(
+            columns: (auto, 1fr, auto),
+            align: (left + horizon, left, right + horizon),
+            [#ha-checkbox(src == "纵向课题")纵向课题(级别及课题号#ha-underline(ver-detail, width: 28mm))],
+            [],
+            [#ha-checkbox(src == "其他")其他#ha-underline(oth-detail, width: 22mm)],
+          )
         ]
       ],
 
@@ -232,7 +249,7 @@
       table.cell(align: left + horizon)[#text(size: 10pt)[其它]],
       table.cell(colspan: 6, align: left + top)[#rich-cell(10mm, other)],
 
-      table.cell(colspan: 7, align: left + bottom, inset: (x: 2.5mm, top: 4.5mm, bottom: 2.2mm))[
+      table.cell(colspan: 7, align: left + bottom, inset: (x: 2.0mm, top: 4.5mm, bottom: 2.2mm))[
         #sign-row(
           "申请者签名：",
           ha-info.at("applicant-sign", default: ""),
@@ -250,42 +267,54 @@
       table.cell(align: left + horizon)[#ha-min-h(6.8mm, text(size: 10pt)[① 项目难度系数], valign: horizon)],
       table.cell(colspan: 6, align: left + horizon)[
         #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-        #h(1.5mm)#text(size: 10.5pt)[
-          #ha-checkbox(diff == "难")难#h(3.6em)#ha-checkbox(diff == "中")中#h(3.6em)#ha-checkbox(diff == "易")易
+        #pad(left: 1.5mm)[
+          #text(size: 9.8pt)[
+            #grid(
+              columns: opt-cols,
+              align: left + horizon,
+              [#ha-checkbox(diff == "难")难],
+              [#ha-checkbox(diff == "中")中],
+              [#ha-checkbox(diff == "易")易],
+              [],
+            )
+          ]
         ]
       ],
 
       table.cell(align: left + horizon)[#ha-min-h(6.5mm, text(size: 10pt)[② 学生贡献度], valign: horizon)],
       table.cell(colspan: 6, align: left + horizon)[
         #set par(first-line-indent: 0pt, leading: 0pt, spacing: 0pt, justify: false)
-        #h(1.5mm)#text(size: 9.8pt)[
-          #ha-checkbox(contrib == "80%-100%")80%-100%#h(1.4em)#ha-checkbox(contrib == "60%-80%")60%-80%#h(1.4em)#ha-checkbox(contrib == "40%-60%")40%-60%#h(1.4em)#ha-checkbox(contrib == "<40%")\<40%
+        #pad(left: 1.5mm)[
+          #text(size: 9.8pt)[
+            #grid(
+              columns: opt-cols,
+              align: left + horizon,
+              [#ha-checkbox(contrib == "80%-100%")80%-100%],
+              [#ha-checkbox(contrib == "60%-80%")60%-80%],
+              [#ha-checkbox(contrib == "40%-60%")40%-60%],
+              [#ha-checkbox(contrib == "<40%")\<40%],
+            )
+          ]
         ]
       ],
 
-      table.cell(colspan: 7, align: left + top, inset: (x: 2.2mm, top: 1.8mm, bottom: 2.2mm))[
+      table.cell(colspan: 7, align: left + top, inset: (x: 2.0mm, top: 1.8mm, bottom: 2.2mm))[
         #grid(
           columns: (1fr,),
           rows: (auto, auto),
           row-gutter: 3mm,
-          [
-            #if teacher-opinion != [] and teacher-opinion != none {
-              ha-min-h(14mm, [
-                #set text(font: ha-fonts.正文, size: 9.2pt)
-                #set par(justify: true, leading: 0.48em, spacing: 0.3em, first-line-indent: 0pt)
-                ③ #teacher-opinion
-              ], valign: top)
-            } else {
-              ha-min-h(14mm, text(size: 10pt)[③], valign: top)
-            }
-          ],
+          ha-min-h(14mm, {
+            set par(justify: true, leading: 0.48em, spacing: 0.3em, first-line-indent: 0pt)
+            text(font: ha-fonts.正文, size: 10pt)[③]
+            h(0.35em)
+            text(font: ha-fonts.正文, size: 9.2pt)[#teacher-opinion]
+          }, valign: top),
           sign-row(
             "签名：",
             ha-info.at("instructor-sign", default: ""),
             ha-info.at("instructor-year", default: ""),
             ha-info.at("instructor-month", default: ""),
             ha-info.at("instructor-day", default: ""),
-            dx-label: 36mm,
           ),
         )
       ],
@@ -302,7 +331,7 @@
         #set par(first-line-indent: 0pt, leading: 0.45em, spacing: 0pt, justify: false)
         #text(size: 10.2pt)[成绩评定小组意见]
       ],
-      table.cell(align: left + top, inset: (x: 2.2mm, top: 1.8mm, bottom: 2.2mm))[
+      table.cell(align: left + top, inset: (x: 2.0mm, top: 1.8mm, bottom: 2.2mm))[
         #grid(
           columns: (1fr,),
           rows: (auto, auto),
@@ -314,7 +343,6 @@
             ha-info.at("panel-year", default: ""),
             ha-info.at("panel-month", default: ""),
             ha-info.at("panel-day", default: ""),
-            dx-label: 28mm,
           ),
         )
       ],

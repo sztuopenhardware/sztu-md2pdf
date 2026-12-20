@@ -3164,8 +3164,8 @@ export function extractHonorsApplicationInfo(meta = {}) {
   const verDetail = metaStr(meta, "vertical-info", "vertical_info") || (topicSource === "纵向课题" ? srcDetail : "");
   const othDetail = metaStr(meta, "other-source", "other_source") || (topicSource === "其他" ? srcDetail : "");
 
-  const guidanceRaw = metaStr(meta, "guidance-hours", "guidance_hours", "教师指导学时");
-  const independentRaw = metaStr(meta, "independent-hours", "independent_hours", "独立工作学时");
+  const guidanceRaw = metaStr(meta, "guidance-hours", "guidance_hours", "教师指导学时") || "18";
+  const independentRaw = metaStr(meta, "independent-hours", "independent_hours", "独立工作学时") || "54";
   let totalRaw = metaStr(meta, "total-hours", "total_hours", "累计时间", "累计学时");
   if (!totalRaw && guidanceRaw !== "" && independentRaw !== "") {
     const g = Number(guidanceRaw);

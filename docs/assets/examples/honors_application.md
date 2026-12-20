@@ -11,7 +11,7 @@ student-name: 张艺涵
 student-id: "202400101001"
 phone: "13800138000"
 guidance-hours: 18
-independent-hours: 42
+independent-hours: 54
 # 累计时间留空时自动按「教师指导及答疑时间 + 学生独立工作时间」求和：
 total-hours: ""
 # 以下教师/评审项默认留空供手写勾选签字，也可按需预填：
