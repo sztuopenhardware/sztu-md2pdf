@@ -15,6 +15,7 @@ import {
   reviewSectionName,
   sectionName,
   taskbookSectionName,
+  zdSeminarPosterSectionName,
 } from "./checks.js";
 import {
   computeFigureMetrics,
@@ -3756,6 +3757,203 @@ export function buildLecturePosterTypstDocument({ source, reading, hasYahei = fa
     preamble,
     layoutTyp,
     `#poster-page(\n  bio-body: [\n${sections.bio.join("\n\n")}\n  ],\n  abstract-body: [\n${sections.abstract.join("\n\n")}\n  ],\n)\n`,
+  ].join("\n");
+
+  return {
+    mainTyp,
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+  };
+}
+
+export function extractZdSeminarPosterInfo(meta = {}) {
+  const get = (...keys) => {
+    for (const k of keys) {
+      if (meta[k] !== undefined && meta[k] !== null) return meta[k];
+      const low = k.toLowerCase();
+      for (const mk of Object.keys(meta)) {
+        if (mk.toLowerCase() === low && meta[mk] !== undefined && meta[mk] !== null) {
+          return meta[mk];
+        }
+      }
+    }
+    return undefined;
+  };
+  const str = (v, fb = "") => {
+    if (v === undefined || v === null) return fb;
+    if (Array.isArray(v)) return v.map((x) => String(x)).join(" ").trim();
+    return String(v).trim();
+  };
+
+  const rawTitle = get("title", "报告题目", "题目");
+  const titleStr = Array.isArray(rawTitle)
+    ? rawTitle.map((x) => String(x).trim()).filter(Boolean).join("\n")
+    : String(rawTitle || "").replace(/\\n/g, "\n").replaceAll("\\\\", "\n").trim();
+
+  const bioSizeRaw = get("bio-size", "bio_size", "简介字号");
+  const bioLhRaw = get("bio-line-height", "bio_line_height", "bio-leading", "简介行距");
+  const absSizeRaw = get("abstract-size", "abstract_size", "摘要字号");
+  const absLhRaw = get("abstract-line-height", "abstract_line_height", "abstract-leading", "摘要行距");
+
+  const info = {
+    "org-line1": get("org-line1", "org_line1", "机构", "研究中心") === undefined
+      ? "广东省高校先进MEMS传感器芯片工程技术研究中心"
+      : str(get("org-line1", "org_line1", "机构", "研究中心"), ""),
+    department: get("department", "系部", "院系") === undefined
+      ? "电子科学与技术系"
+      : str(get("department", "系部", "院系"), ""),
+    "series-zh": get("series-zh", "series_zh", "系列", "报告类型") === undefined
+      ? "邀请学术报告"
+      : str(get("series-zh", "series_zh", "系列", "报告类型"), ""),
+    "series-en": get("series-en", "series_en", "英文副标") === undefined
+      ? "Invited Seminar"
+      : str(get("series-en", "series_en", "英文副标"), ""),
+    title: titleStr,
+    speaker: str(get("speaker", "报告人", "主讲人"), ""),
+    time: str(get("time", "时间", "报告时间"), ""),
+    venue: str(get("venue", "location", "地点", "报告地点"), ""),
+    avatar: str(get("avatar", "头像"), ""),
+    "bio-label": get("bio-label", "bio_label", "简介标题") === undefined
+      ? "报告人简介"
+      : str(get("bio-label", "bio_label", "简介标题"), ""),
+    "abstract-label": get("abstract-label", "abstract_label", "摘要标题") === undefined
+      ? "报告摘要"
+      : str(get("abstract-label", "abstract_label", "摘要标题"), ""),
+    "bio-size": parsePosterSizePt(bioSizeRaw, "15pt"),
+    "bio-size-custom": bioSizeRaw !== undefined && bioSizeRaw !== null && String(bioSizeRaw).trim() !== "",
+    "bio-line-height": parsePosterLineHeight(bioLhRaw, 1.85),
+    "bio-line-height-custom": bioLhRaw !== undefined && bioLhRaw !== null && String(bioLhRaw).trim() !== "",
+    "abstract-size": parsePosterSizePt(absSizeRaw, "15pt"),
+    "abstract-size-custom": absSizeRaw !== undefined && absSizeRaw !== null && String(absSizeRaw).trim() !== "",
+    "abstract-line-height": parsePosterLineHeight(absLhRaw, 1.85),
+    "abstract-line-height-custom": absLhRaw !== undefined && absLhRaw !== null && String(absLhRaw).trim() !== "",
+  };
+  return { info };
+}
+
+export function buildZdSeminarPosterTypstDocument({ source, reading, hasYahei = false, attachments = [], layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const { info } = extractZdSeminarPosterInfo(meta);
+
+  const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
+  const { text: preText, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const tokens = md.parse(preText, {});
+  const ctx = {
+    attachments,
+    usedAssets: new Map(),
+    extraIssues: [],
+    docType: "zd_seminar_poster",
+    reading,
+    inList: false,
+    standaloneImage: false,
+    cited: false,
+  };
+
+  const attByKey = new Map();
+  for (const a of attachments || []) {
+    if (a?.name) attByKey.set(uriKey(a.name), a);
+    if (a?.key) attByKey.set(String(a.key).toLowerCase(), a);
+  }
+  const resolveAvatar = (rawName) => {
+    const cleaned = String(rawName || "").trim();
+    if (!cleaned || ["none", "false", "null", "无"].includes(cleaned.toLowerCase())) {
+      return { mode: "none", path: "" };
+    }
+    const att = attByKey.get(uriKey(cleaned));
+    if (att) {
+      const ext = att.ext || cleaned.split(".").pop().toLowerCase() || "png";
+      const assetKey = `zd-avatar-${uriKey(cleaned).replace(/[^a-z0-9._-]/g, "_")}`;
+      const finalKey = assetKey.endsWith(`.${ext}`) ? assetKey : `${assetKey}.${ext}`;
+      ctx.usedAssets.set(finalKey, att);
+      return { mode: "image", path: `assets/${finalKey}` };
+    }
+    return { mode: "placeholder", path: "" };
+  };
+  const avatarRes = resolveAvatar(info.avatar);
+
+  const sections = { bio: [], abstract: [] };
+  let area = "bio";
+  const listStack = [];
+  const pushToSection = (chunk) => {
+    if (!chunk) return;
+    if (!sections[area]) area = "abstract";
+    sections[area].push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "heading_open" && t.tag === "h1") {
+      const htext = (tokens[i + 1]?.content || "").trim();
+      const mapped = zdSeminarPosterSectionName(htext);
+      if (mapped === "bio" || mapped === "abstract") area = mapped;
+      i += 2;
+      continue;
+    }
+    if (t.type === "heading_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      pushToSection(`*${renderInlineTokens(inlineTok?.children || [], ctx)}*`);
+      continue;
+    }
+    const handled = renderCommonBlockToken(tokens, i, ctx, pushToSection, listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      if (listStack.length) {
+        const cur = listStack[listStack.length - 1];
+        const marker = cur.kind === "ol" ? "+ " : "- ";
+        ctx.inList = true;
+        try {
+          pushToSection(`${cur.indent}${marker}${renderInlineTokens(inlineTok?.children || [], ctx)}`);
+        } finally {
+          ctx.inList = false;
+        }
+      } else {
+        pushToSection(renderInlineTokens(inlineTok?.children || [], ctx));
+      }
+    }
+  }
+
+  const hasBio = sections.bio.length > 0;
+  const hasAbstract = sections.abstract.length > 0;
+
+  const infoTyp = `(\n` +
+    `  org-line1: ${typstStr(info["org-line1"])},\n` +
+    `  department: ${typstStr(info.department)},\n` +
+    `  series-zh: ${typstStr(info["series-zh"])},\n` +
+    `  series-en: ${typstStr(info["series-en"])},\n` +
+    `  title: ${typstStr(info.title)},\n` +
+    `  speaker: ${typstStr(info.speaker)},\n` +
+    `  time: ${typstStr(info.time)},\n` +
+    `  venue: ${typstStr(info.venue)},\n` +
+    `  avatar-mode: ${typstStr(avatarRes.mode)},\n` +
+    `  avatar-path: ${typstStr(avatarRes.path)},\n` +
+    `  bio-label: ${typstStr(info["bio-label"] || "报告人简介")},\n` +
+    `  abstract-label: ${typstStr(info["abstract-label"] || "报告摘要")},\n` +
+    `  has-bio: ${hasBio ? "true" : "false"},\n` +
+    `  has-abstract: ${hasAbstract ? "true" : "false"},\n` +
+    `  bio-size: ${info["bio-size"]},\n` +
+    `  bio-leading: ${Math.max(0.15, info["bio-line-height"] - 1).toFixed(3)}em,\n` +
+    `  abstract-size: ${info["abstract-size"]},\n` +
+    `  abstract-leading: ${Math.max(0.15, info["abstract-line-height"] - 1).toFixed(3)}em,\n` +
+    `)`;
+
+  const preamble = [
+    `#let zd-reading = ${reading ? "true" : "false"}`,
+    `#let zd-has-yahei = ${!reading && hasYahei ? "true" : "false"}`,
+    `#let zd-info = ${infoTyp}`,
+    "",
+  ].join("\n");
+
+  const mainTyp = [
+    preamble,
+    layoutTyp,
+    `#zd-seminar-poster-page(\n  bio-body: [\n${sections.bio.join("\n\n")}\n  ],\n  abstract-body: [\n${sections.abstract.join("\n\n")}\n  ],\n)\n`,
   ].join("\n");
 
   return {

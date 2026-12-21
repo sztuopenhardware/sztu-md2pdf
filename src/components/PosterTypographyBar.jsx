@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import styled from "styled-components";
 import { lecturePosterSectionName } from "../lib/checks.js";
-import { extractLecturePosterInfo, parseFrontmatter } from "../lib/md2typst.js";
+import { extractLecturePosterInfo, extractZdSeminarPosterInfo, parseFrontmatter } from "../lib/md2typst.js";
 import { estimatePosterAbstractMetrics } from "../lib/preview.js";
 
 function parsePtNumber(str, fallback) {
@@ -34,7 +34,8 @@ function formatCleanNum(n, maxDecimals = 2) {
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
+const PosterTypographyBar = ({ source, docType = "lecture_poster", dark = false, onChangeFields }) => {
+  const isZd = docType === "zd_seminar_poster";
   const parsed = useMemo(() => {
     let meta = {};
     let body = source || "";
@@ -44,6 +45,22 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
       body = res.body;
     } catch {
       body = source || "";
+    }
+    if (isZd) {
+      const { info } = extractZdSeminarPosterInfo(meta);
+      return {
+        info,
+        bioSizePt: clamp(parsePtNumber(info["bio-size"], 15), 10, 22),
+        bioLh: clamp(Number(info["bio-line-height"]) || 1.85, 1.2, 2.6),
+        bioCustomized: Boolean(info["bio-size-custom"] || info["bio-line-height-custom"]),
+        absSzAuto: false,
+        absLhAuto: false,
+        absSizePt: clamp(parsePtNumber(info["abstract-size"], 15), 10, 24),
+        absLh: clamp(Number(info["abstract-line-height"]) || 1.85, 1.2, 2.8),
+        absCustomized: Boolean(info["abstract-size-custom"] || info["abstract-line-height-custom"]),
+        estSizePt: 15,
+        estLh: 1.85,
+      };
     }
     const { info } = extractLecturePosterInfo(meta);
     const absPlain = extractAbstractPlainText(body);
@@ -57,10 +74,11 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
       absLhAuto: Boolean(info["abstract-line-height-auto"]),
       absSizePt: clamp(parsePtNumber(info["abstract-size"], est.sizePt), 12, 24),
       absLh: clamp(Number(info["abstract-line-height"]) || est.lineHeight, 1.2, 2.8),
+      absCustomized: !Boolean(info["abstract-size-auto"]) || !Boolean(info["abstract-line-height-auto"]),
       estSizePt: clamp(est.sizePt, 12, 24),
       estLh: clamp(est.lineHeight, 1.2, 2.8),
     };
-  }, [source]);
+  }, [source, isZd]);
 
   const setBioSize = (v) => {
     const n = clamp(Math.round(v * 2) / 2, 10, 22);
@@ -70,8 +88,9 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
     const n = clamp(Math.round(v * 20) / 20, 1.2, 2.6);
     onChangeFields?.({ "bio-line-height": formatCleanNum(n, 2) });
   };
+  const absMinPt = isZd ? 10 : 12;
   const setAbsSize = (v) => {
-    const n = clamp(Math.round(v * 2) / 2, 12, 24);
+    const n = clamp(Math.round(v * 2) / 2, absMinPt, 24);
     onChangeFields?.({ "abstract-size": `${formatCleanNum(n, 1)}pt` });
   };
   const setAbsLh = (v) => {
@@ -81,15 +100,15 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
 
   const displayAbsSz = parsed.absSzAuto ? parsed.estSizePt : parsed.absSizePt;
   const displayAbsLh = parsed.absLhAuto ? parsed.estLh : parsed.absLh;
-  const absCustomized = !parsed.absSzAuto || !parsed.absLhAuto;
+  const absCustomized = parsed.absCustomized;
 
   return (
     <Bar $dark={dark} aria-label="海报字号与行距调节">
       <div className="pst-typo-card">
         <div className="card-head">
           <div className="card-title">
-            <strong>主讲人简介</strong>
-            <span className="sub">左栏正文</span>
+            <strong>{isZd ? "报告人简介" : "主讲人简介"}</strong>
+            <span className="sub">{isZd ? "上栏正文" : "左栏正文"}</span>
           </div>
           <button
             type="button"
@@ -145,8 +164,8 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
       <div className="pst-typo-card">
         <div className="card-head">
           <div className="card-title">
-            <strong>讲座摘要</strong>
-            <span className="sub">右栏正文 · 支持单独锁定字号并自动撑满等距</span>
+            <strong>{isZd ? "报告摘要" : "讲座摘要"}</strong>
+            <span className="sub">{isZd ? "下栏正文" : "右栏正文 · 支持单独锁定字号并自动撑满等距"}</span>
           </div>
           <button
             type="button"
@@ -154,34 +173,36 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
             disabled={!absCustomized}
             onClick={() => onChangeFields?.({ "abstract-size": null, "abstract-line-height": null })}
           >
-            恢复全部自动
+            {isZd ? "恢复默认" : "恢复全部自动"}
           </button>
         </div>
 
         <div className="ctrl-row">
           <span className="ctrl-label">字号</span>
-          <button
-            type="button"
-            className={`mode-pill ${parsed.absSzAuto ? "auto" : "manual"}`}
-            disabled={parsed.absSzAuto}
-            title={parsed.absSzAuto ? "当前为自动适配字号" : "点击切回自动适配字号"}
-            onClick={() => onChangeFields?.({ "abstract-size": null })}
-          >
-            {parsed.absSzAuto ? "自动" : "手动×"}
-          </button>
-          <button type="button" className="step-btn" aria-label="减小讲座摘要字号" onClick={() => setAbsSize(displayAbsSz - 0.5)}>
+          {!isZd && (
+            <button
+              type="button"
+              className={`mode-pill ${parsed.absSzAuto ? "auto" : "manual"}`}
+              disabled={parsed.absSzAuto}
+              title={parsed.absSzAuto ? "当前为自动适配字号" : "点击切回自动适配字号"}
+              onClick={() => onChangeFields?.({ "abstract-size": null })}
+            >
+              {parsed.absSzAuto ? "自动" : "手动×"}
+            </button>
+          )}
+          <button type="button" className="step-btn" aria-label="减小摘要字号" onClick={() => setAbsSize(displayAbsSz - 0.5)}>
             −
           </button>
           <input
             type="range"
-            min={12}
+            min={absMinPt}
             max={24}
             step={0.5}
             value={displayAbsSz}
-            aria-label="讲座摘要字号"
+            aria-label="摘要字号"
             onChange={(e) => setAbsSize(parseFloat(e.target.value))}
           />
-          <button type="button" className="step-btn" aria-label="增大讲座摘要字号" onClick={() => setAbsSize(displayAbsSz + 0.5)}>
+          <button type="button" className="step-btn" aria-label="增大摘要字号" onClick={() => setAbsSize(displayAbsSz + 0.5)}>
             +
           </button>
           <span className="ctrl-val wide">
@@ -191,15 +212,17 @@ const PosterTypographyBar = ({ source, dark = false, onChangeFields }) => {
 
         <div className="ctrl-row">
           <span className="ctrl-label">行距</span>
-          <button
-            type="button"
-            className={`mode-pill ${parsed.absLhAuto ? "auto" : "manual"}`}
-            disabled={parsed.absLhAuto}
-            title={parsed.absLhAuto ? "当前为自动适配行距" : "点击切回自动适配行距"}
-            onClick={() => onChangeFields?.({ "abstract-line-height": null })}
-          >
-            {parsed.absLhAuto ? "自动" : "手动×"}
-          </button>
+          {!isZd && (
+            <button
+              type="button"
+              className={`mode-pill ${parsed.absLhAuto ? "auto" : "manual"}`}
+              disabled={parsed.absLhAuto}
+              title={parsed.absLhAuto ? "当前为自动适配行距" : "点击切回自动适配行距"}
+              onClick={() => onChangeFields?.({ "abstract-line-height": null })}
+            >
+              {parsed.absLhAuto ? "自动" : "手动×"}
+            </button>
+          )}
           <button type="button" className="step-btn" aria-label="减小讲座摘要行距" onClick={() => setAbsLh(displayAbsLh - 0.05)}>
             −
           </button>

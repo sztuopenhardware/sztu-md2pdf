@@ -211,6 +211,24 @@ export function lecturePosterSectionName(s) {
   return "other";
 }
 
+export function zdSeminarPosterSectionName(s) {
+  const key = normSectionKey(s);
+  if (
+    key.includes("报告人简介") ||
+    key.includes("主讲人简介") ||
+    key.includes("讲者简介") ||
+    key.includes("嘉宾简介") ||
+    key.includes("个人简介") ||
+    key.includes("主讲人介绍")
+  ) {
+    return "bio";
+  }
+  if (key.includes("报告摘要") || key.includes("讲座摘要") || key.includes("内容简介") || key === "摘要") {
+    return "abstract";
+  }
+  return "other";
+}
+
 function parseFrontmatterBounds(lines) {
   if (lines.length && lines[0].trim() === "---") {
     for (let i = 1; i < lines.length; i++) {
@@ -1181,6 +1199,80 @@ function examineGradeRegister(source) {
   return [lines.join(""), issues];
 }
 
+function examineZdSeminarPoster(source, attachments = null) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("ZD-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
+    return [source, issues];
+  }
+
+  const meta = parseSimpleYamlMeta(lines, start);
+  const pick = (...ks) => {
+    for (const k of ks) {
+      const v = meta[k.toLowerCase()];
+      if (v !== undefined && v !== "") return v;
+    }
+    return "";
+  };
+
+  if (!pick("title", "报告题目", "题目")) {
+    issue("ZD-HEAD", null, "未填写报告题目（title），导出海报主标题将留空。");
+  }
+  if (!pick("speaker", "报告人", "主讲人")) {
+    issue("ZD-HEAD", null, "未填写报告人信息（speaker），导出海报报告人栏将留空。");
+  }
+
+  const hasAttachment = (name) => {
+    if (!name) return true;
+    const norm = String(name).trim().replace(/^assets\//i, "").replace(/^\.\//, "").toLowerCase();
+    if (!attachments) return false;
+    if (attachments instanceof Map) {
+      if (attachments.has(norm)) return true;
+      for (const [, f] of attachments.entries()) {
+        if (String(f?.name || "").trim().toLowerCase() === norm) return true;
+      }
+      return false;
+    }
+    if (Array.isArray(attachments)) {
+      return attachments.some((a) => String(a?.name || a?.key || "").trim().toLowerCase() === norm);
+    }
+    return false;
+  };
+
+  const avatar = pick("avatar", "头像");
+  if (avatar && !["none", "false", "null", "无"].includes(avatar.toLowerCase()) && !hasAttachment(avatar)) {
+    issue("ZD-AVATAR", null, `尚未上传头像附件「${avatar}」，当前将显示默认矢量头像占位图；如需隐藏头像框请将文首 avatar 留空。`);
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  const seen = [];
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (masks.has(i)) continue;
+    if (t.type === "heading_open" && t.tag === "h1") {
+      const htitle = (tokens[j + 1]?.content || "").trim();
+      const area = zdSeminarPosterSectionName(htitle);
+      if ((area === "bio" || area === "abstract") && seen.includes(area)) {
+        issue("ZD-CHECK", i + 1, "重复的海报栏目：" + htitle, null, "error");
+      }
+      seen.push(area);
+    }
+  }
+  if (!seen.includes("bio") && !seen.includes("abstract")) {
+    issue("ZD-BODY", null, "未发现「# 报告人简介」或「# 报告摘要」一级标题，海报正文将为空。");
+  }
+
+  return [lines.join(""), issues];
+}
+
 export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "taskbook") return examineTaskbook(source);
   if (docType === "proposal") return examineProposal(source);
@@ -1194,6 +1286,7 @@ export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "honors_application") return examineHonorsApplication(source);
   if (docType === "grade_register") return examineGradeRegister(source);
   if (docType === "lecture_poster") return examineLecturePoster(source, attachments);
+  if (docType === "zd_seminar_poster") return examineZdSeminarPoster(source, attachments);
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 
   const lines = splitLinesKeepEnds(source);

@@ -1,5 +1,5 @@
 import MarkdownIt from "markdown-it";
-import { defenseSectionName, lecturePosterSectionName } from "./checks.js";
+import { defenseSectionName, lecturePosterSectionName, zdSeminarPosterSectionName } from "./checks.js";
 import {
   extractDocumentFigures,
   figureUriKey,
@@ -19,6 +19,7 @@ import {
   extractProposalInfo,
   extractReviewInfo,
   extractTaskbookInfo,
+  extractZdSeminarPosterInfo,
   inlineChildrenPlainText,
   isDefenseAnswerText,
   isDefenseQuestionText,
@@ -561,6 +562,108 @@ function renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets) {
   };
 }
 
+function renderZdSeminarPosterPreview(meta, body, attachmentsMap, extraAssets) {
+  const { info } = extractZdSeminarPosterInfo(meta);
+  const bgUri = extraAssets?.["poster-zd-bg.svg"] || "";
+  const sztuLogoUri = extraAssets?.["sztu-logo-white.svg"] || "";
+  const sgLogoUri = extraAssets?.["poster-sg-logo-white.svg"] || "";
+  const avatarPhUri = extraAssets?.["poster-avatar-placeholder.svg"] || "";
+
+  const md = new MarkdownIt("commonmark", { html: false }).enable("strikethrough");
+  const lines = String(body || "").split(/\r?\n/);
+  const secLines = { bio: [], abstract: [] };
+  let area = "bio";
+  for (const ln of lines) {
+    const h = ln.match(/^#\s+(.+)$/);
+    if (h) {
+      const mapped = zdSeminarPosterSectionName(h[1].trim());
+      if (mapped === "bio" || mapped === "abstract") area = mapped;
+      continue;
+    }
+    secLines[area].push(ln);
+  }
+  const bioHtml = md.render(secLines.bio.join("\n").trim());
+  const absHtml = md.render(secLines.abstract.join("\n").trim());
+
+  const findAttUrl = (name) => {
+    const k = figureUriKey(name);
+    if (!k || !attachmentsMap) return "";
+    const direct = attachmentsMap.get(k);
+    if (direct?.dataUrl) return direct.dataUrl;
+    for (const [, v] of attachmentsMap.entries()) {
+      if (String(v?.name || "").toLowerCase() === k && v?.dataUrl) return v.dataUrl;
+    }
+    return "";
+  };
+  const avatarCleaned = String(info.avatar || "").trim();
+  const hideAvatar = !avatarCleaned || ["none", "false", "null", "无"].includes(avatarCleaned.toLowerCase());
+  const avatarDataUrl = hideAvatar ? "" : findAttUrl(avatarCleaned);
+  const avatarHtml = hideAvatar
+    ? ""
+    : `<div class="zd-avatar-ring"><div class="zd-avatar-inner"><img src="${avatarDataUrl || avatarPhUri}" alt="报告人头像"></div></div>`;
+
+  const bgImg = bgUri ? `<img class="zd-bg" src="${bgUri}" alt="">` : "";
+  const css = `
+    .zd-stage{padding:16px 12px 24px;display:flex;justify-content:center}
+    .zd-sheet{position:relative;width:100%;max-width:740px;aspect-ratio:297/420;container-type:inline-size;background:#fff;overflow:hidden;border-radius:6px;box-shadow:0 16px 42px rgba(0,20,60,.18);font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#333}
+    .zd-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+    .zd-logos{position:absolute;left:5.7%;top:2.26%;height:3.76%;display:flex;align-items:center;gap:3.03cqw;z-index:2}
+    .zd-logos img{height:100%;width:auto;display:block}
+    .zd-org{position:absolute;right:8.08%;top:9.05%;text-align:right;z-index:2}
+    .zd-org-l1{font-size:1.83cqw;font-weight:700;color:#4a4f55;margin-bottom:.4cqw}
+    .zd-org-zh{font-size:2.85cqw;font-weight:800;color:#0c5ca8;line-height:1.18}
+    .zd-org-en{font-size:1.83cqw;font-weight:700;color:#8d949c;margin-top:.3cqw}
+    .zd-inner{position:relative;z-index:2;padding:25.6cqw 8.08cqw 15.5cqw}
+    .zd-hero{display:grid;grid-template-columns:${hideAvatar ? "1fr" : "1fr 25.6cqw"};gap:3.03cqw;align-items:start;margin-bottom:1.8cqw}
+    .zd-hero-left{display:flex;flex-direction:column;justify-content:space-between;min-height:${hideAvatar ? "0" : "25.8cqw"};gap:2.0cqw}
+    .zd-title{font-size:3.56cqw;font-weight:800;color:#0c5ca8;line-height:1.3;margin-bottom:2.5cqw;white-space:pre-line}
+    .zd-meta{display:grid;grid-template-columns:auto 1fr;gap:1.78cqw .3cqw;font-size:1.82cqw;font-weight:700;color:#4a4f55;line-height:1.35}
+    .zd-meta-lbl{display:inline-flex;align-items:baseline}
+    .zd-meta-lbl-k{display:inline-flex;justify-content:space-between;width:3em}
+    .zd-avatar-ring{width:25.6cqw;height:25.6cqw;border-radius:50%;border:.28cqw solid #1565b0;background:#fff;padding:.45cqw;box-sizing:border-box}
+    .zd-avatar-inner{width:100%;height:100%;border-radius:50%;border:.18cqw solid #5ebcc4;overflow:hidden;box-sizing:border-box;background:#ebf3fa}
+    .zd-avatar-inner img{width:100%;height:100%;object-fit:cover;display:block}
+    .zd-badge{display:inline-flex;align-items:center;align-self:flex-start;border:.14cqw solid #1565b0;border-radius:.5cqw;padding:.6cqw 1.6cqw;background:#fff;color:#0c5ca8;font-size:2.02cqw;font-weight:800;margin:2.4cqw 0 1.6cqw}
+    .zd-badge.tucked{margin:0}
+    .zd-body p{margin:0 0 .5em;text-indent:2em;text-align:justify;line-height:1.7;font-size:1.62cqw}
+  `;
+  const firstSec = bioHtml ? "bio" : absHtml ? "abstract" : "";
+  const tuckBadge = !hideAvatar && Boolean(firstSec);
+  const tuckedBadgeHtml = tuckBadge
+    ? `<div class="zd-badge tucked">${escapeHtml(firstSec === "bio" ? (info["bio-label"] || "报告人简介") : (info["abstract-label"] || "报告摘要"))} →</div>`
+    : "";
+  const html =
+    `<style>${css}</style>` +
+    `<div class="zd-stage"><div class="zd-sheet">${bgImg}` +
+    `<div class="zd-logos">${sztuLogoUri ? `<img src="${sztuLogoUri}" alt="">` : ""}${sgLogoUri ? `<img src="${sgLogoUri}" alt="">` : ""}</div>` +
+    `<div class="zd-org">` +
+    (info["org-line1"] ? `<div class="zd-org-l1">${escapeHtml(info["org-line1"])}</div>` : "") +
+    (info.department ? `<div class="zd-org-zh">${escapeHtml(info.department)}</div>` : "") +
+    (info["series-zh"] ? `<div class="zd-org-zh">${escapeHtml(info["series-zh"])}</div>` : "") +
+    (info["series-en"] ? `<div class="zd-org-en">${escapeHtml(info["series-en"])}</div>` : "") +
+    `</div>` +
+    `<div class="zd-inner"><div class="zd-hero"><div class="zd-hero-left"><div>` +
+    `<div class="zd-title">${escapeHtml(info.title || "（请填写报告题目）")}</div>` +
+    `<div class="zd-meta">` +
+    (info.speaker ? `<div class="zd-meta-lbl"><span class="zd-meta-lbl-k"><span>报</span><span>告</span><span>人</span></span><span>：</span></div><div>${escapeHtml(info.speaker)}</div>` : "") +
+    (info.time ? `<div class="zd-meta-lbl"><span class="zd-meta-lbl-k"><span>时</span><span>间</span></span><span>：</span></div><div>${escapeHtml(info.time)}</div>` : "") +
+    (info.venue ? `<div class="zd-meta-lbl"><span class="zd-meta-lbl-k"><span>地</span><span>点</span></span><span>：</span></div><div>${escapeHtml(info.venue)}</div>` : "") +
+    `</div></div>${tuckedBadgeHtml}</div>${avatarHtml}</div>` +
+    (bioHtml ? `${tuckBadge && firstSec === "bio" ? "" : `<div class="zd-badge">${escapeHtml(info["bio-label"] || "报告人简介")} →</div>`}<div class="zd-body">${bioHtml}</div>` : "") +
+    (absHtml ? `${tuckBadge && firstSec === "abstract" ? "" : `<div class="zd-badge">${escapeHtml(info["abstract-label"] || "报告摘要")} →</div>`}<div class="zd-body">${absHtml}</div>` : "") +
+    `</div></div></div>`;
+
+  return {
+    html,
+    title: info.title,
+    images: [],
+    taskbookMeta: null,
+    proposalMeta: null,
+    formMeta: null,
+    isPosterCanvas: true,
+  };
+}
+
 export function renderPreview(source, docType = "thesis", attachmentsMap = null, extraAssets = null) {
   let meta = {};
   let body = source;
@@ -574,6 +677,9 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null,
   }
   if (docType === "lecture_poster") {
     return renderLecturePosterPreview(meta, body, attachmentsMap, extraAssets);
+  }
+  if (docType === "zd_seminar_poster") {
+    return renderZdSeminarPosterPreview(meta, body, attachmentsMap, extraAssets);
   }
   const fullFigureMode = isFullFigureDocType(docType);
   let figSummary = null;

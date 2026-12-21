@@ -144,18 +144,32 @@ export const DOC_CONFIG = {
     placeholder: "---\ndoc-type: grade_register\ntitle: 《工程项目实践》成绩登记表\nsemester: 2025-2026-2\ndepartment: 中德智能制造学院\ninstructor: 任课教师\ntarget-students: 2024级电子科学与技术\ncourse-code: SG00325\ncourse-name: 《工程项目实践Ⅱ》\ncourse-nature: 实践\ncredits: \"2\"\nhours: \"36\"\n---\n\n# 学生成绩明细\n\n| 学号 | 姓名 | 班级 | 平时表现 | 项目完成情况 | 撰写报告 | 总分 | 备注 |\n|---|---|---|---|---|---|---|---|\n| 202400101001 | 张三 | 24电子1班 | 95 | 85 | 80 | | A |",
   },
   lecture_poster: {
-    label: "讲座海报",
+    label: "名师进中学海报",
     defaultName: "深圳技术大学讲座海报.md",
     fallbackBase: "讲座海报",
     rulesKey: "lecture_poster_rules",
     checkTitle: "海报格式检查",
     rulesTitle: "深圳技术大学讲座海报模板说明",
-    kicker: "深圳技术大学　/　讲座海报",
+    kicker: "深圳技术大学　/　名师进中学海报",
     desc: "编辑左侧文稿并在附件中上传主讲人头像或自定义二维码，右侧等比实时预览，一键导出单页纵向 A3（297mm × 420mm）矢量 PDF。",
     footer: "深圳技术大学讲座海报模板 · 默认内置 MiSans 字体 · 全矢量深蓝紫版式 · 导出单页 A3 竖版 PDF",
     placeholder: "---\ndoc-type: lecture_poster\nseries: 名师进中学\ntitle-label: 讲座主题：\ntitle: 讲座题目\ndate: 2026/11/17\ntime: 15:30—17:30\nvenue: 报告厅\nspeaker: 主讲人姓名\nspeaker-title: 主讲人单位与职称\navatar: speaker.jpg\nshow-footer: true\n---\n\n# 主讲人简介\n\n请在此填写主讲人简介...\n\n# 讲座摘要\n\n请在此填写讲座摘要...",
   },
+  zd_seminar_poster: {
+    label: "中德邀请学术报告",
+    defaultName: "中德智能制造学院邀请学术报告海报.md",
+    fallbackBase: "中德邀请学术报告",
+    rulesKey: "zd_seminar_poster_rules",
+    checkTitle: "海报格式检查",
+    rulesTitle: "中德智能制造学院邀请学术报告海报说明",
+    kicker: "深圳技术大学　/　中德邀请学术报告",
+    desc: "编辑左侧文稿并在附件中上传主讲人头像，右侧真排版实时预览，一键导出双纯矢量校院徽与蓝绿波浪底图的单页纵向 A3（297mm × 420mm）PDF。",
+    footer: "中德智能制造学院邀请学术报告海报模板 · 默认内置 MiSans 字体 · 纯矢量校院徽与波浪底图 · 导出单页 A3 竖版 PDF",
+    placeholder: "---\ndoc-type: zd_seminar_poster\norg-line1: 广东省高校先进MEMS传感器芯片工程技术研究中心\ndepartment: 电子科学与技术系\nseries-zh: 邀请学术报告\nseries-en: Invited Seminar\ntitle: \"报告题目第一行\\n报告题目第二行\"\nspeaker: 主讲人姓名，单位与职称\ntime: 2026年5月29日（星期五）14:30-16:30\nvenue: 深圳技术大学中德智能制造学院502会议室\navatar: speaker.jpg\n---\n\n# 报告人简介\n\n请在此填写报告人简介...\n\n# 报告摘要\n\n请在此填写报告摘要...",
+  },
 };
+
+export const isPosterDocType = (t) => t === "lecture_poster" || t === "zd_seminar_poster";
 
 export const DOC_ORDER = [
   "taskbook",
@@ -171,7 +185,7 @@ export const DOC_ORDER = [
 
 export const REPORT_DOC_ORDER = ["practice_report", "honors_application", "grade_register"];
 
-export const POSTER_DOC_ORDER = ["lecture_poster"];
+export const POSTER_DOC_ORDER = ["lecture_poster", "zd_seminar_poster"];
 
 export const DOC_OPTION_LABELS = {
   taskbook: "1 任务书",
@@ -186,7 +200,8 @@ export const DOC_OPTION_LABELS = {
   practice_report: "1 实践课程报告",
   honors_application: "2 优等成绩申请表",
   grade_register: "3 成绩登记表",
-  lecture_poster: "1 讲座海报",
+  lecture_poster: "1 名师进中学海报",
+  zd_seminar_poster: "2 中德邀请学术报告",
 };
 
 export const DOC_TYPE_ALIASES = {
@@ -244,6 +259,14 @@ export const DOC_TYPE_ALIASES = {
   "lecture-poster": "lecture_poster",
   poster: "lecture_poster",
   "讲座海报": "lecture_poster",
+  "名师进中学海报": "lecture_poster",
+  zd_seminar_poster: "zd_seminar_poster",
+  "zd-seminar-poster": "zd_seminar_poster",
+  zd_seminar: "zd_seminar_poster",
+  "中德邀请学术报告": "zd_seminar_poster",
+  "中德学术报告": "zd_seminar_poster",
+  "邀请学术报告": "zd_seminar_poster",
+  "学术报告海报": "zd_seminar_poster",
   "活动海报": "lecture_poster",
   "海报": "lecture_poster",
 };

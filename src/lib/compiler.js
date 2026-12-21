@@ -14,6 +14,7 @@ import {
   buildReviewTypstDocument,
   buildTaskbookTypstDocument,
   buildTypstDocument,
+  buildZdSeminarPosterTypstDocument,
 } from "./md2typst.js";
 
 export const SCHOOL_FONT_FAMILIES = [
@@ -43,7 +44,9 @@ function runCompilerExclusive(fn) {
 
 const POSTER_SVG_FILES = [
   "poster-bg.svg",
+  "poster-zd-bg.svg",
   "sztu-logo-white.svg",
+  "poster-sg-logo-white.svg",
   "poster-series-mingshi.svg",
   "poster-avatar-placeholder.svg",
   "poster-qr-official.svg",
@@ -161,6 +164,7 @@ export async function loadRulesAndExample() {
         honorsApplicationRes,
         gradeRegisterRes,
         lecturePosterRes,
+        zdSeminarPosterRes,
         ...posterSvgResults
       ] = await Promise.all([
         fetchFreshText("rules.json", "rules.json", manifest),
@@ -177,6 +181,7 @@ export async function loadRulesAndExample() {
         fetchFreshText("examples/honors_application.md", "优等成绩申请表示例", manifest),
         fetchFreshText("examples/grade_register.md", "成绩登记表示例", manifest),
         fetchFreshText("examples/lecture_poster.md", "讲座海报示例", manifest),
+        fetchFreshText("examples/zd_seminar_poster.md", "中德邀请学术报告示例", manifest),
         ...POSTER_SVG_FILES.map((fn) => fetchFreshText(fn, fn, manifest)),
       ]);
       const posterAssets = {};
@@ -205,6 +210,7 @@ export async function loadRulesAndExample() {
           honors_application: honorsApplicationRes.text,
           grade_register: gradeRegisterRes.text,
           lecture_poster: lecturePosterRes.text,
+          zd_seminar_poster: zdSeminarPosterRes.text,
         },
       };
     })();
@@ -226,6 +232,7 @@ const LAYOUT_ASSET_FILES = {
   honors_application: "honors_application_layout.typ",
   grade_register: "grade_register_layout.typ",
   lecture_poster: "poster_layout.typ",
+  zd_seminar_poster: "zd_seminar_poster_layout.typ",
 };
 
 async function getLayoutAsset(docType) {
@@ -577,6 +584,20 @@ const DOC_BUILD_META = {
     reviewRule: "PST-HEAD",
     reviewMsg: "已生成单页纵向 A3（297mm × 420mm）全矢量讲座海报 PDF；印制或发布前请核对讲座时间地点、主讲人头像及底部二维码。",
   },
+  zd_seminar_poster: {
+    label: "中德智能制造学院邀请学术报告海报模板",
+    profile: "中德智能制造学院 · 邀请学术报告海报模板（A3 单页）",
+    rulesKey: "zd_seminar_poster_rules",
+    needsPosterAssets: true,
+    fontPack: "poster",
+    pageSize: "a3",
+    minPages: 1,
+    maxPages: 1,
+    minPageErr: "中德邀请学术报告海报 PDF 页数异常。",
+    maxPageErr: "海报内容已超出单页 A3 有效区域（底部已为蓝绿波浪预留安全区），请在下方适当调小字号或行距，或精简文字后重新导出。",
+    reviewRule: "ZD-HEAD",
+    reviewMsg: "已生成单页纵向 A3（297mm × 420mm）全矢量邀请学术报告海报 PDF；印制或发布前请核对报告信息与主讲人头像。",
+  },
 };
 
 export async function buildPdf({
@@ -699,6 +720,14 @@ export async function buildPdf({
       }),
     lecture_poster: () =>
       buildLecturePosterTypstDocument({
+        source: fixed,
+        reading,
+        hasYahei: !reading && hasYahei,
+        attachments,
+        layoutTyp,
+      }),
+    zd_seminar_poster: () =>
+      buildZdSeminarPosterTypstDocument({
         source: fixed,
         reading,
         hasYahei: !reading && hasYahei,
@@ -857,6 +886,7 @@ export async function buildPdf({
 
 export async function renderPosterLiveSvg({
   source,
+  docType = "lecture_poster",
   mode = "reading",
   attachments = [],
   schoolFontBuffers = [],
@@ -869,9 +899,10 @@ export async function renderPosterLiveSvg({
     return { fallbackReason: "need-school-fonts" };
   }
 
-  const [fixed] = examine(cleanSource, "lecture_poster", attachments);
+  const targetType = docType === "zd_seminar_poster" ? "zd_seminar_poster" : "lecture_poster";
+  const [fixed] = examine(cleanSource, targetType, attachments);
   const [{ text: layoutTyp }, posterEntries, compiler, renderer] = await Promise.all([
-    getLayoutAsset("lecture_poster"),
+    getLayoutAsset(targetType),
     getPosterSvgBytes(),
     getCompiler(mode, schoolFontBuffers, "poster"),
     getTypstRenderer(),
@@ -879,7 +910,11 @@ export async function renderPosterLiveSvg({
   if (shouldAbort?.()) return { aborted: true };
 
   const reading = mode === "reading";
-  const { mainTyp, usedAssets } = buildLecturePosterTypstDocument({
+  const builder =
+    targetType === "zd_seminar_poster"
+      ? buildZdSeminarPosterTypstDocument
+      : buildLecturePosterTypstDocument;
+  const { mainTyp, usedAssets } = builder({
     source: fixed,
     reading,
     hasYahei: !reading && hasYahei,

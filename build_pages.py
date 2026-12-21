@@ -36,8 +36,11 @@ MUTABLE_ASSETS = (
     "honors_application_layout.typ",
     "grade_register_layout.typ",
     "poster_layout.typ",
+    "zd_seminar_poster_layout.typ",
     "poster-bg.svg",
+    "poster-zd-bg.svg",
     "sztu-logo-white.svg",
+    "poster-sg-logo-white.svg",
     "poster-series-mingshi.svg",
     "poster-avatar-placeholder.svg",
     "poster-qr-official.svg",
@@ -56,6 +59,7 @@ MUTABLE_ASSETS = (
     "examples/honors_application.md",
     "examples/grade_register.md",
     "examples/lecture_poster.md",
+    "examples/zd_seminar_poster.md",
 )
 
 

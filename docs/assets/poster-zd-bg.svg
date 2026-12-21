@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 420" width="297mm" height="420mm" fill="none">
+  <defs>
+    <linearGradient id="zd-base" x1="0" y1="0" x2="0" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#FBFDFF"/>
+      <stop offset="100%" stop-color="#EDF6FC"/>
+    </linearGradient>
+    <linearGradient id="zd-top-blue" x1="0" y1="0" x2="297" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#007FD0"/>
+      <stop offset="32%" stop-color="#009EE5"/>
+      <stop offset="68%" stop-color="#0083CF"/>
+      <stop offset="100%" stop-color="#0095DB"/>
+    </linearGradient>
+    <linearGradient id="zd-top-cyan" x1="0" y1="18" x2="178" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#28B5EC" stop-opacity="0.55"/>
+      <stop offset="65%" stop-color="#009FE4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0090D8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="zd-top-green" x1="145" y1="0" x2="297" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#009C94"/>
+      <stop offset="42%" stop-color="#4EBE7C"/>
+      <stop offset="72%" stop-color="#8FD17A"/>
+      <stop offset="100%" stop-color="#1998C8"/>
+    </linearGradient>
+    <linearGradient id="zd-top-lime" x1="158" y1="0" x2="270" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#008FB8" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#9BD97E" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#D7E690" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="zd-bot-gold" x1="58" y1="372" x2="236" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2AA9D4" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#B8DE80" stop-opacity="0.78"/>
+      <stop offset="72%" stop-color="#F2EE9B" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#6AC2B8" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="zd-bot-green" x1="0" y1="378" x2="297" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#007AC9"/>
+      <stop offset="30%" stop-color="#1BA6C4"/>
+      <stop offset="58%" stop-color="#6FC68A"/>
+      <stop offset="82%" stop-color="#1A9ECE"/>
+      <stop offset="100%" stop-color="#0072BC"/>
+    </linearGradient>
+    <linearGradient id="zd-bot-deep" x1="0" y1="386" x2="297" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0079CC"/>
+      <stop offset="38%" stop-color="#10A0C9"/>
+      <stop offset="68%" stop-color="#1596BF"/>
+      <stop offset="100%" stop-color="#006EB8"/>
+    </linearGradient>
+    <linearGradient id="zd-bot-right" x1="175" y1="372" x2="297" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1DA1D9" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#0086D1" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#006DB7" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base subtle background -->
+  <rect x="0" y="0" width="297" height="420" fill="url(#zd-base)"/>
+
+  <!-- Fine procedural background contour waves -->
+  <g fill="none">
+    <path d="M-10 40.0 C52 96.0, 118 24.0, 182 52.0 S268 28.0, 312 58.0" stroke="#90C3DC" stroke-width="0.34" opacity="0.40"/>
+    <path d="M-10 42.5 C52 98.0, 118 27.0, 182 54.4 S268 29.9, 312 60.1" stroke="#B8DAEA" stroke-width="0.34" opacity="0.39"/>
+    <path d="M-10 45.1 C52 100.0, 118 29.9, 182 56.8 S268 31.7, 312 62.2" stroke="#90C3DC" stroke-width="0.34" opacity="0.38"/>
+    <path d="M-10 47.6 C52 101.9, 118 32.9, 182 59.3 S268 33.6, 312 64.3" stroke="#B8DAEA" stroke-width="0.34" opacity="0.36"/>
+    <path d="M-10 50.1 C52 103.9, 118 35.9, 182 61.7 S268 35.5, 312 66.4" stroke="#90C3DC" stroke-width="0.34" opacity="0.35"/>
+    <path d="M-10 52.6 C52 105.9, 118 38.9, 182 64.1 S268 37.4, 312 68.5" stroke="#B8DAEA" stroke-width="0.34" opacity="0.34"/>
+    <path d="M-10 55.2 C52 107.9, 118 41.8, 182 66.5 S268 39.2, 312 70.5" stroke="#90C3DC" stroke-width="0.34" opacity="0.33"/>
+    <path d="M-10 57.7 C52 109.9, 118 44.8, 182 68.9 S268 41.1, 312 72.6" stroke="#B8DAEA" stroke-width="0.34" opacity="0.32"/>
+    <path d="M-10 60.2 C52 111.8, 118 47.8, 182 71.4 S268 43.0, 312 74.7" stroke="#90C3DC" stroke-width="0.34" opacity="0.31"/>
+    <path d="M-10 62.8 C52 113.8, 118 50.7, 182 73.8 S268 44.8, 312 76.8" stroke="#B8DAEA" stroke-width="0.34" opacity="0.30"/>
+    <path d="M-10 65.3 C52 115.8, 118 53.7, 182 76.2 S268 46.7, 312 78.9" stroke="#90C3DC" stroke-width="0.34" opacity="0.28"/>
+    <path d="M-10 67.8 C52 117.8, 118 56.7, 182 78.6 S268 48.6, 312 81.0" stroke="#B8DAEA" stroke-width="0.34" opacity="0.27"/>
+    <path d="M-10 70.4 C52 119.8, 118 59.6, 182 81.0 S268 50.4, 312 83.1" stroke="#90C3DC" stroke-width="0.34" opacity="0.26"/>
+    <path d="M-12 286.0 C48 244.0, 126 342.0, 198 310.0 S276 320.0, 312 296.0" stroke="#8EC0D8" stroke-width="0.34" opacity="0.36"/>
+    <path d="M-12 288.9 C48 246.5, 126 343.9, 198 312.2 S276 321.7, 312 298.1" stroke="#B3D4E4" stroke-width="0.34" opacity="0.35"/>
+    <path d="M-12 291.7 C48 248.9, 126 345.7, 198 314.4 S276 323.4, 312 300.2" stroke="#8EC0D8" stroke-width="0.34" opacity="0.34"/>
+    <path d="M-12 294.6 C48 251.4, 126 347.6, 198 316.6 S276 325.1, 312 302.2" stroke="#B3D4E4" stroke-width="0.34" opacity="0.33"/>
+    <path d="M-12 297.4 C48 253.9, 126 349.5, 198 318.8 S276 326.8, 312 304.3" stroke="#8EC0D8" stroke-width="0.34" opacity="0.32"/>
+    <path d="M-12 300.3 C48 256.4, 126 351.4, 198 321.1 S276 328.4, 312 306.4" stroke="#B3D4E4" stroke-width="0.34" opacity="0.31"/>
+    <path d="M-12 303.2 C48 258.8, 126 353.2, 198 323.3 S276 330.1, 312 308.5" stroke="#8EC0D8" stroke-width="0.34" opacity="0.30"/>
+    <path d="M-12 306.0 C48 261.3, 126 355.1, 198 325.5 S276 331.8, 312 310.6" stroke="#B3D4E4" stroke-width="0.34" opacity="0.30"/>
+    <path d="M-12 308.9 C48 263.8, 126 357.0, 198 327.7 S276 333.5, 312 312.6" stroke="#8EC0D8" stroke-width="0.34" opacity="0.29"/>
+    <path d="M-12 311.7 C48 266.2, 126 358.8, 198 329.9 S276 335.2, 312 314.7" stroke="#B3D4E4" stroke-width="0.34" opacity="0.28"/>
+    <path d="M-12 314.6 C48 268.7, 126 360.7, 198 332.1 S276 336.9, 312 316.8" stroke="#8EC0D8" stroke-width="0.34" opacity="0.27"/>
+    <path d="M-12 317.5 C48 271.2, 126 362.6, 198 334.3 S276 338.6, 312 318.9" stroke="#B3D4E4" stroke-width="0.34" opacity="0.26"/>
+    <path d="M-12 320.3 C48 273.6, 126 364.5, 198 336.5 S276 340.3, 312 321.0" stroke="#8EC0D8" stroke-width="0.34" opacity="0.25"/>
+    <path d="M-12 323.2 C48 276.1, 126 366.3, 198 338.7 S276 342.0, 312 323.0" stroke="#B3D4E4" stroke-width="0.34" opacity="0.24"/>
+    <path d="M-12 122.0 C72 96.0, 182 138.0, 312 98.0" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 124.6 C72 98.0, 182 140.4, 312 100.3" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 127.3 C72 99.9, 182 142.8, 312 102.6" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 129.9 C72 101.9, 182 145.2, 312 104.9" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 132.6 C72 103.8, 182 147.7, 312 107.2" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 135.2 C72 105.8, 182 150.1, 312 109.5" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 137.9 C72 107.7, 182 152.5, 312 111.8" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 140.5 C72 109.7, 182 154.9, 312 114.1" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+    <path d="M-12 143.2 C72 111.6, 182 157.3, 312 116.4" stroke="#A4CBE0" stroke-width="0.28" opacity="0.18"/>
+  </g>
+
+  <!-- Top wave header -->
+  <g>
+    <!-- Faint cyan under-shadow on left -->
+    <path d="M0 0 H297 V26 C262 32, 232 22, 198 30 C150 41, 102 47, 50 42 C24 39, 10 35, 0 32 Z" fill="url(#zd-top-cyan)"/>
+    <!-- Right emerald-lime wave peeking behind and overlapping -->
+    <path d="M138 0 H297 V18 C272 28, 238 31, 204 28 C176 25, 152 14, 138 0 Z" fill="url(#zd-top-green)"/>
+    <!-- Primary blue wave -->
+    <path d="M0 0 H252 C232 10, 212 18, 190 25 C144 39, 98 43, 52 38 C28 35, 12 31, 0 28 Z" fill="url(#zd-top-blue)"/>
+    <!-- Top-right glossy green-lime accent sweeping across top right -->
+    <path d="M150 0 H297 V16 C272 22, 236 27, 204 23 C178 20, 162 11, 150 0 Z" fill="url(#zd-top-lime)"/>
+    <!-- Soft cyan bottom curve under logo area -->
+    <path d="M0 24 C32 34, 78 39, 134 32 C170 28, 200 20, 224 12 C194 26, 156 38, 108 42 C62 45, 24 39, 0 31 Z" fill="#FFFFFF" opacity="0.14"/>
+  </g>
+
+  <!-- Bottom multi-layer blue-green-yellow wave footer -->
+  <g>
+    <!-- Soft yellow-green upper crest in center -->
+    <path d="M44 420 C84 388, 132 368, 184 377 C216 383, 242 396, 266 420 Z" fill="url(#zd-bot-gold)"/>
+    <!-- Right azure crest -->
+    <path d="M168 420 C198 386, 234 372, 268 380 C282 383, 291 388, 297 393 V420 Z" fill="url(#zd-bot-right)"/>
+    <!-- Left deep-blue crest -->
+    <path d="M0 385 C28 372, 68 373, 114 388 C158 402, 198 402, 240 390 C264 383, 283 379, 297 377 V420 H0 Z" fill="url(#zd-bot-green)"/>
+    <!-- Foreground glossy deep-blue to teal wave -->
+    <path d="M0 400 C48 408, 102 390, 164 392 C214 394, 256 404, 297 392 V420 H0 Z" fill="url(#zd-bot-deep)" opacity="0.88"/>
+    <!-- Delicate white highlight veins across bottom wave -->
+    <path d="M0 394 C54 382, 106 386, 158 398 C206 408, 254 402, 297 386" stroke="#FFFFFF" stroke-width="0.45" opacity="0.28"/>
+    <path d="M0 405 C62 398, 124 388, 184 398 C228 405, 266 404, 297 395" stroke="#FFFFFF" stroke-width="0.35" opacity="0.22"/>
+  </g>
+</svg>

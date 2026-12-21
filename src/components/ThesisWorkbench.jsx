@@ -17,6 +17,7 @@ import {
   DOC_ORDER,
   detectExplicitDocType,
   getPaperCSS,
+  isPosterDocType,
   renderPreviewHeaderHtml,
 } from "../lib/docConfig.js";
 import {
@@ -130,6 +131,12 @@ const RULE_LABELS = {
   "PST-FOOTER": "二维码与联系区",
   "PST-PAGE": "A3 单页规格",
   "PST-CHECK": "结构检查",
+  "ZD-HEAD": "报告信息",
+  "ZD-LOGO": "校院徽与底图",
+  "ZD-AVATAR": "报告人头像",
+  "ZD-BODY": "双段正文",
+  "ZD-PAGE": "A3 单页规格",
+  "ZD-CHECK": "结构检查",
 };
 
 function formatFileSize(bytes) {
@@ -394,27 +401,33 @@ const ThesisWorkbench = ({
     (textToRender, activeFiles, { immediate = false } = {}) => {
       clearTimeout(typstPosterTimerRef.current);
       const typstSeq = ++typstPosterSeqRef.current;
+      const targetDocType = docTypeRef.current;
       typstPosterTimerRef.current = setTimeout(async () => {
-        if (typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster") {
+        if (
+          typstSeq !== typstPosterSeqRef.current ||
+          !isPosterDocType(docTypeRef.current) ||
+          docTypeRef.current !== targetDocType
+        ) {
           return;
         }
         try {
           const sf = schoolFontStateRef.current;
           const res = await renderPosterLiveSvg({
             source: textToRender,
+            docType: targetDocType,
             mode: modeRef.current,
             attachments: [...activeFiles.values()],
             schoolFontBuffers: sf.buffers,
             hasYahei: sf.hasYahei,
             shouldAbort: () =>
-              typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster",
+              typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== targetDocType,
           });
-          if (!res || res.aborted || typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== "lecture_poster") {
+          if (!res || res.aborted || typstSeq !== typstPosterSeqRef.current || docTypeRef.current !== targetDocType) {
             return;
           }
           if (res.fallbackReason === "need-school-fonts") {
             lastTypstPosterRef.current = null;
-            const rFallback = renderPreview(textToRender, "lecture_poster", activeFiles, posterAssetsRef.current);
+            const rFallback = renderPreview(textToRender, targetDocType, activeFiles, posterAssetsRef.current);
             scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
             setPreviewDoc(buildPosterFallbackDoc(rFallback.html, darkModeRef.current));
             setPreviewState("已同步 · 请先载入电脑字体以启用真排版预览");
@@ -422,6 +435,7 @@ const ThesisWorkbench = ({
           }
           if (res.svg) {
             lastTypstPosterRef.current = {
+              docType: targetDocType,
               svg: res.svg,
               pageCount: res.pageCount,
               overflow: res.overflow,
@@ -435,7 +449,7 @@ const ThesisWorkbench = ({
             setPreviewState("待修正文稿");
           }
         } catch {
-          if (typstSeq === typstPosterSeqRef.current && docTypeRef.current === "lecture_poster") {
+          if (typstSeq === typstPosterSeqRef.current && docTypeRef.current === targetDocType) {
             setPreviewState("待修正文稿");
           }
         }
@@ -450,7 +464,8 @@ const ThesisWorkbench = ({
         const r = renderPreview(textToRender, activeType, activeFiles, extraAssets);
         if (seq !== liveSeqRef.current) return;
         if (r.isPosterCanvas) {
-          if (!lastTypstPosterRef.current) {
+          if (!lastTypstPosterRef.current || lastTypstPosterRef.current.docType !== activeType) {
+            lastTypstPosterRef.current = null;
             scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
             setPreviewDoc(buildPosterFallbackDoc(r.html, isDark));
             setPreviewState("真排版加载中…");
@@ -493,7 +508,7 @@ const ThesisWorkbench = ({
 
   useEffect(() => {
     if (!ready) return;
-    if (docTypeRef.current === "lecture_poster" && lastTypstPosterRef.current) {
+    if (isPosterDocType(docTypeRef.current) && lastTypstPosterRef.current?.docType === docTypeRef.current) {
       scrollYRef.current = iframeRef.current?.contentWindow?.scrollY || 0;
       const { svg, overflow } = lastTypstPosterRef.current;
       setPreviewDoc(buildPosterTypstIframeDoc(svg, overflow, darkMode));
@@ -512,16 +527,16 @@ const ThesisWorkbench = ({
     }
     if (prevFontModeKeyRef.current === key) return;
     prevFontModeKeyRef.current = key;
-    if (docTypeRef.current === "lecture_poster") {
+    if (isPosterDocType(docTypeRef.current)) {
       setPreviewState("更新中");
       triggerPosterTypstPreview(sourceRef.current, filesMapRef.current, { immediate: true });
     }
   }, [ready, mode, schoolFontState, triggerPosterTypstPreview]);
 
   useEffect(() => {
-    if (docType !== "lecture_poster") {
-      clearTimeout(typstPosterTimerRef.current);
-      typstPosterSeqRef.current += 1;
+    clearTimeout(typstPosterTimerRef.current);
+    typstPosterSeqRef.current += 1;
+    if (lastTypstPosterRef.current?.docType !== docType) {
       lastTypstPosterRef.current = null;
     }
   }, [docType]);
@@ -642,7 +657,7 @@ const ThesisWorkbench = ({
 
   const fontNote = useMemo(() => {
     if (mode === "reading") {
-      if (docType === "lecture_poster") {
+      if (isPosterDocType(docType)) {
         return "当前默认使用内置免费商用字体 MiSans（常规 + 粗体，打开即用）；如需改用电脑字体可切换上方模式。";
       }
       if (docType === "honors_application") {
@@ -1313,7 +1328,7 @@ const ThesisWorkbench = ({
       const blob = new Blob([out.pdfBytes], { type: "application/pdf" });
       const pdfUrl = URL.createObjectURL(blob);
       pdfUrlRef.current = pdfUrl;
-      const pdfFilename = `${filenameBase()}${mode === "reading" && docType !== "lecture_poster" ? "-阅读稿" : ""}-${out.pages}p.pdf`;
+      const pdfFilename = `${filenameBase()}${mode === "reading" && !isPosterDocType(docType) ? "-阅读稿" : ""}-${out.pages}p.pdf`;
 
       setResultState({
         title: `PDF 已生成 · ${out.pages} 页`,
@@ -1376,7 +1391,7 @@ const ThesisWorkbench = ({
             disabled={!ready}
             idleText="导出 PDF"
             loadingText="正在导出 PDF..."
-            tooltip={docType === "lecture_poster" ? "导出标准 A3 PDF" : "导出标准 A4 PDF"}
+            tooltip={isPosterDocType(docType) ? "导出标准 A3 PDF" : "导出标准 A4 PDF"}
             onClick={() => handleBuild().catch((e) => setStatus({ text: e.message, error: true }))}
           />
         </div>
@@ -1819,8 +1834,9 @@ const ThesisWorkbench = ({
         </PillActionButton>
       </ExportBar>
 
-      {docType === "lecture_poster" && (
+      {isPosterDocType(docType) && (
         <PosterTypographyBar
+          docType={docType}
           source={source}
           dark={darkMode}
           onChangeFields={handlePosterTypographyChange}
@@ -1877,7 +1893,7 @@ const ThesisWorkbench = ({
 
       <Footer>
         <span id="footerSpec">{cfg.footer}</span>
-        <span>{docType === "lecture_poster" ? "右侧为真排版实时预览，与导出 PDF 效果一致。" : "右侧实时预览仅供参考，最终分页与版式以导出的 PDF 为准。"}</span>
+        <span>{isPosterDocType(docType) ? "右侧为真排版实时预览，与导出 PDF 效果一致。" : "右侧实时预览仅供参考，最终分页与版式以导出的 PDF 为准。"}</span>
       </Footer>
 
       <StyledDialog
@@ -1944,8 +1960,8 @@ const ThesisWorkbench = ({
                   ? `可添加 PNG、JPG、WebP、SVG 图片、一份参考文献文件（.bib）和一份可选的 A4 前置 PDF（默认由模板自动生成深圳技术大学封面与诚信声明；上传前置 PDF 时将直接替代）。按文件名自动对应文中插入的图片，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
                   : docType === "practice_report"
                     ? `实践课程报告模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片以及可选的参考文献文件（.bib），按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
-                    : docType === "lecture_poster"
-                      ? `讲座海报模式支持添加主讲人头像照片及自定义二维码图片（PNG、JPG、WebP、SVG），按文首填写的文件名自动匹配，头像会自动居中裁切为正圆形。实时预览自动使用轻量化缩略图以保持流畅，导出 PDF 保留完整原图。最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
+                    : isPosterDocType(docType)
+                      ? `海报模式支持添加主讲人头像照片及自定义二维码图片（PNG、JPG、WebP、SVG），按文首填写的文件名自动匹配，头像会自动居中裁切为正圆形。实时预览自动使用轻量化缩略图以保持流畅，导出 PDF 保留完整原图。最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`
                       : `${cfg.label}模式支持添加文内引用的 PNG、JPG、WebP、SVG 图片，按文件名自动匹配，最多 ${MAX_ATTACHMENTS} 个，单件 50 MB，总计 100 MB。`}
               </p>
               {[...filesMap.entries()].map(([k, f]) => (
