@@ -125,11 +125,11 @@ export const DOC_CONFIG = {
     fallbackBase: "优等成绩申请表",
     rulesKey: "honors_application_rules",
     checkTitle: "优等成绩申请表格式检查",
-    rulesTitle: "深圳技术大学《工程项目实践》优等成绩申请表说明",
+    rulesTitle: "深圳技术大学优等成绩申请表说明",
     kicker: "深圳技术大学　/　优等成绩申请表",
     desc: "按「附件4-优等成绩申请表.docx」8 列结构排版，自动计算累计学时与纯矢量勾选框；第 1 页为项目题目至指导教师意见，第 2 页固定为成绩评定小组意见与官方「填表说明」（共 2 页）。",
-    footer: "深圳技术大学《工程项目实践》优等成绩申请表模板 · 第 2 页固定包含成绩评定小组意见与填表说明",
-    placeholder: "---\ndoc-type: honors_application\nproject-title: 项目题目\ntopic-source: 教师自拟\ncourse-code: SG00443\ninstructor: 指导教师\nstudent-name: 姓名\nstudent-id: \"202400000000\"\nphone: \"13800000000\"\nguidance-hours: 18\nindependent-hours: 54\n---\n\n# 工程项目设计内容和要求\n\n...",
+    footer: "深圳技术大学优等成绩申请表模板 · 第 2 页固定包含成绩评定小组意见与填表说明",
+    placeholder: "---\ndoc-type: honors_application\ncourse-name: 工程项目实践\nproject-title: 项目题目\ntopic-source: 教师自拟\ncourse-code: SG00443\ninstructor: 指导教师\nstudent-name: 姓名\nstudent-id: \"202400000000\"\nphone: \"13800000000\"\nguidance-hours: 18\nindependent-hours: 54\n---\n\n# 工程项目设计内容和要求\n\n...",
   },
   grade_register: {
     label: "成绩登记表",
@@ -503,6 +503,7 @@ function renderFormCard(type, m) {
       ? `${m["topic-source"]}${m["topic-source-detail"] ? `（${m["topic-source-detail"]}）` : ""}`
       : "";
     return wrap("优等成绩申请表信息预览", [
+      full("课程名称", m["course-name"]),
       full("项目题目", m["project-title"]),
       full("题目来源", srcText),
       cell("课程编号", m["course-code"]),

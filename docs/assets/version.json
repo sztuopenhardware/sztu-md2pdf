@@ -1,6 +1,6 @@
 {
-  "build": "ac684fed",
-  "bundle": "eaf62ed1",
+  "build": "8261fecf",
+  "bundle": "b067da4f",
   "assets": {
     "layout.typ": "00c09491",
     "taskbook_layout.typ": "c6c1cb2f",
@@ -12,7 +12,7 @@
     "defense_layout.typ": "29b6ce8e",
     "grade_layout.typ": "44de62ba",
     "practice_report_layout.typ": "a761478b",
-    "honors_application_layout.typ": "8f400963",
+    "honors_application_layout.typ": "3f74079f",
     "grade_register_layout.typ": "d5e38e73",
     "poster_layout.typ": "d20a5776",
     "zd_seminar_poster_layout.typ": "18ea435f",
@@ -24,7 +24,7 @@
     "poster-avatar-placeholder.svg": "2c1ccb73",
     "poster-qr-official.svg": "742650e0",
     "poster-qr-admissions.svg": "10a0081a",
-    "rules.json": "3748a66f",
+    "rules.json": "13dbb5f6",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "92018bcb",
     "examples/proposal.md": "d49e9b7f",
@@ -35,7 +35,7 @@
     "examples/defense.md": "1dbcd646",
     "examples/grade.md": "7cddea4b",
     "examples/practice_report.md": "b7cfce20",
-    "examples/honors_application.md": "ef43daea",
+    "examples/honors_application.md": "753542e0",
     "examples/grade_register.md": "a32c7e12",
     "examples/lecture_poster.md": "a26003b3",
     "examples/zd_seminar_poster.md": "bd4e2794"

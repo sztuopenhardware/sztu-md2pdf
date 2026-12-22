@@ -98,6 +98,7 @@
   let ver-detail = ha-info.at("vertical-detail", default: if src == "纵向课题" { src-detail } else { "" })
   let oth-detail = ha-info.at("other-detail", default: if src == "其他" { src-detail } else { "" })
 
+  let course-name = ha-info.at("course-name", default: "")
   let course-code = ha-info.at("course-code", default: "")
   let diff = ha-info.at("difficulty", default: "")
   let contrib = ha-info.at("contribution", default: "")
@@ -131,11 +132,17 @@
 
   let opt-cols = (26.5mm, 24.5mm, 24.5mm, 1fr)
 
+  let title-course = if course-name != "" {
+    [#course-name]
+  } else {
+    box(width: 30mm, stroke: (bottom: 0.75pt + black), outset: (bottom: 1.5pt))[]
+  }
+
   // Page 1 Title
   block(above: 0pt, below: 8pt, width: 100%, breakable: false)[
     #set par(first-line-indent: 0pt, leading: 0.2em, spacing: 0pt, justify: false)
     #align(center)[
-      #ha-fakebold(font: ha-fonts.正文, size: 14pt)[#ha-info.at("form-title", default: "附件 4-《工程项目实践》优等成绩申请表")]
+      #ha-fakebold(font: ha-fonts.正文, size: 14pt)[附件 4-《#title-course》优等成绩申请表]
     ]
   ]
 
@@ -352,12 +359,17 @@
   block(above: 0pt, below: 8pt, width: 100%)[
     #ha-fakebold(font: ha-fonts.正文, size: 11pt)[填表说明]
   ]
+  let note-course = if course-name != "" {
+    [#course-name]
+  } else {
+    box(width: 22mm, stroke: (bottom: 0.5pt + black), outset: (bottom: 1.2pt))[]
+  }
   {
     set text(font: ha-fonts.正文, size: 10.5pt)
     set par(justify: true, leading: 0.65em, spacing: 0.55em, first-line-indent: 0pt)
     set enum(indent: 0pt, body-indent: 0.5em, spacing: 0.55em)
     [
-      + 本表用于“工程项目实践”中工作量大、工作效果突出的学生申请 A 或者 A+等级成绩使用，表格填写以学生为主，指导教师对其内容进行指导和审核，并确认签字。
+      + 本表用于“#note-course”中工作量大、工作效果突出的学生申请 A 或者 A+等级成绩使用，表格填写以学生为主，指导教师对其内容进行指导和审核，并确认签字。
       + 申报条件：需同时具备以下两个条件 1）提供 1 件实物作品，或其他成果形式（专利、论文）反映项目设计工作难度、以及专业能力，提倡作品形式为实物作品；2）工作时间累计不少于总学时的 1.5 倍（学时定义方式详见第 4 条）。除了提交该表格，学生需要准备 3-5 分钟的陈述报告（建议 PPT）。
       + 表格页面不能扩展（控制在一页之内），可根据内容调节格子大小，但不能改变其基本结构；填写内容尽量精简。
       + 表格填写内容中“时间填写”：以学时为单位（40 分钟为 1 学时）；其中“教师指导及答疑时间”是指有记录的教师和学生在一起的工作时间（包括授课、指导、答疑）；

@@ -551,7 +551,7 @@ const DOC_BUILD_META = {
   },
   honors_application: {
     label: "深圳技术大学优等成绩申请表模板",
-    profile: "深圳技术大学 · 《工程项目实践》优等成绩申请表模板",
+    profile: "深圳技术大学 · 优等成绩申请表模板",
     rulesKey: "honors_application_rules",
     fontPack: "poster",
     minPages: 2,

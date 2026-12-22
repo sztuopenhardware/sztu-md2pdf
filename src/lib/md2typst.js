@@ -3195,8 +3195,12 @@ export function extractHonorsApplicationInfo(meta = {}) {
   );
   const [panelYear, panelMonth, panelDay] = parseFormDateParts(metaStr(meta, "panel-date", "panel_date"));
 
+  const courseName = metaStr(meta, "course-name", "course_name", "课程名称")
+    .replace(/^[\s《]+|[\s》]+$/g, "")
+    .trim();
+
   const info = {
-    "form-title": metaStr(meta, "form-title", "form_title") || "附件 4-《工程项目实践》优等成绩申请表",
+    "course-name": courseName,
     "project-title": metaStr(meta, "project-title", "project_title", "title", "项目题目"),
     "topic-source": topicSource,
     "topic-source-detail": srcDetail,

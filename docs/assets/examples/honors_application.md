@@ -1,5 +1,7 @@
 ---
 doc-type: honors_application
+# 表头《》及填表说明中的课程名称，不同专业可按实际课程修改（如：工程项目实践 / 项目工作）：
+course-name: 工程项目实践
 project-title: 闪光徽章设计与制作
 topic-source: 教师自拟
 # 题目来源可选：教师自拟 / 校内课题 / 企业课题 / 纵向课题 / 其他

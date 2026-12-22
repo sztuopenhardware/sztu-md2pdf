@@ -1031,6 +1031,12 @@ function examineHonorsApplication(source) {
   }
 
   const meta = parseSimpleYamlMeta(lines, start);
+  const rawCourseName = (meta["course-name"] || meta.course_name || meta["课程名称"] || "")
+    .replace(/^[\s《]+|[\s》]+$/g, "")
+    .trim();
+  if (!rawCourseName) {
+    issue("HA-HEAD", null, "未填写「课程名称」，表头《》及第 2 页填表说明将以下划线留空占位。");
+  }
   const hasVal = (...keys) => keys.some((k) => Boolean(meta[k.toLowerCase()]));
   const reqFields = [
     [["project-title", "project_title", "title", "项目题目"], "项目题目"],
