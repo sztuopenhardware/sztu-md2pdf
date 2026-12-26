@@ -556,10 +556,7 @@
   )[
     #set par(first-line-indent: 0pt, justify: false)
     #set text(font: prp-fonts.宋体, size: 字号.四号)
-    #let label1 = if prp-info.eval-col1 != "" { prp-info.eval-col1 } else { "平时表现（20%）" }
-    #let label2 = if prp-info.eval-col2 != "" { prp-info.eval-col2 } else { "项目完成情况（50%）" }
-    #let label3 = if prp-info.eval-col3 != "" { prp-info.eval-col3 } else { "撰写报告（30%）" }
-    #let label4 = if prp-info.eval-col4 != "" { prp-info.eval-col4 } else { "总分" }
+    #let eval-tpl = prp-info.at("eval-template", default: "default")
     #let comment-content = if comment-body != none {
       comment-body
     } else if prp-info.teacher-comment != "" {
@@ -578,19 +575,48 @@
       #v(6pt)
       #fakebold(font: prp-fonts.宋体, size: 字号.四号)[成绩评定：]#text(font: prp-fonts.宋体, size: 字号.五号)[（注意各项请填写百分制成绩）]
       #v(8pt)
-      #set table(stroke: 0.6pt, inset: (x: 6pt, y: 8pt))
-      #table(
-        columns: (1fr, 1.15fr, 1fr, 0.75fr),
-        align: center + horizon,
-        [#text(font: prp-fonts.宋体, size: 字号.五号)[#label1]],
-        [#text(font: prp-fonts.宋体, size: 字号.五号)[#label2]],
-        [#text(font: prp-fonts.宋体, size: 字号.五号)[#label3]],
-        [#text(font: prp-fonts.宋体, size: 字号.五号)[#label4]],
-        [#box(height: 12mm, align(center + horizon)[#prp-info.score-daily])],
-        [#box(height: 12mm, align(center + horizon)[#prp-info.score-project])],
-        [#box(height: 12mm, align(center + horizon)[#prp-info.score-report])],
-        [#box(height: 12mm, align(center + horizon)[#prp-info.score-total])],
-      )
+      #if eval-tpl == "sg04027" {
+        let label1 = if prp-info.eval-col1 != "" { prp-info.eval-col1 } else { "平时表现（20%）" }
+        let label2 = if prp-info.eval-col2 != "" { prp-info.eval-col2 } else { "项目完成情况（40%）" }
+        let label3 = if prp-info.eval-col3 != "" { prp-info.eval-col3 } else { "撰写报告（30%）" }
+        let label4 = if prp-info.eval-col4 != "" { prp-info.eval-col4 } else { [工作特色（作品或其它成果）#linebreak()（10%）] }
+        let col5-val = prp-info.at("eval-col5", default: "")
+        let label5 = if col5-val != "" { col5-val } else { "总分" }
+        set table(stroke: 0.6pt, inset: (x: 4pt, y: 7pt))
+        set par(first-line-indent: 0pt, leading: 0.45em, justify: false)
+        table(
+          columns: (0.78fr, 0.96fr, 0.78fr, 1.92fr, 0.56fr),
+          align: center + horizon,
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label1]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label2]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label3]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label4]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label5]],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-daily])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-project])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-report])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.at("score-feature", default: "")])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-total])],
+        )
+      } else {
+        let label1 = if prp-info.eval-col1 != "" { prp-info.eval-col1 } else { "平时表现（20%）" }
+        let label2 = if prp-info.eval-col2 != "" { prp-info.eval-col2 } else { "项目完成情况（50%）" }
+        let label3 = if prp-info.eval-col3 != "" { prp-info.eval-col3 } else { "撰写报告（30%）" }
+        let label4 = if prp-info.eval-col4 != "" { prp-info.eval-col4 } else { "总分" }
+        set table(stroke: 0.6pt, inset: (x: 6pt, y: 8pt))
+        table(
+          columns: (1fr, 1.15fr, 1fr, 0.75fr),
+          align: center + horizon,
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label1]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label2]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label3]],
+          [#text(font: prp-fonts.宋体, size: 字号.五号)[#label4]],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-daily])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-project])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-report])],
+          [#box(height: 12mm, align(center + horizon)[#prp-info.score-total])],
+        )
+      }
       #v(1fr)
       #align(right)[
         #par(first-line-indent: 0pt)[

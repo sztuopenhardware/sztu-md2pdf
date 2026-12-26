@@ -496,6 +496,7 @@ function renderFormCard(type, m) {
       cell("报告/实践地点", m["practice-location"]),
       cell("报告/实践时间", m["practice-time"]),
       full("提交时间", m["submit-date"]),
+      full("末页成绩评定", m["eval-template-label"] || "通用 4 列（平时20% / 完成50% / 报告30%）"),
     ]);
   }
   if (type === "honors_application") {

@@ -557,8 +557,27 @@ export function extractSztuInfo(meta) {
   };
 }
 
+export const PRACTICE_REPORT_EVAL_DEFAULT = {
+  id: "default",
+  label: "通用 4 列（平时20% / 完成50% / 报告30%）",
+};
+
+export const PRACTICE_REPORT_EVAL_BY_COURSE_CODE = {
+  SG04027: {
+    id: "sg04027",
+    label: "自动化-项目工作 5 列（平时20% / 完成40% / 报告30% / 特色10%）",
+  },
+};
+
+export function resolvePracticeReportEvalPreset(courseCode) {
+  const normalized = String(courseCode || "").trim().toUpperCase();
+  return PRACTICE_REPORT_EVAL_BY_COURSE_CODE[normalized] || PRACTICE_REPORT_EVAL_DEFAULT;
+}
+
 export function extractPracticeReportInfo(meta) {
   const projectName = metaStr(meta, "project-name", "project_name") || parseTitleSingle(meta);
+  const courseCode = metaStr(meta, "course-code", "course_code", "course-id", "course_id");
+  const evalPreset = resolvePracticeReportEvalPreset(courseCode);
   const [evY, evM, evD] = parseYmdDate(metaStr(meta, "eval-date", "eval_date"));
 
   const kwZh = [];
@@ -572,7 +591,9 @@ export function extractPracticeReportInfo(meta) {
 
   const info = {
     "course-name": metaStr(meta, "course-name", "course_name", "course"),
-    "course-code": metaStr(meta, "course-code", "course_code", "course-id", "course_id"),
+    "course-code": courseCode,
+    "eval-template": evalPreset.id,
+    "eval-template-label": evalPreset.label,
     "project-name": projectName,
     "project-name-en":
       metaStr(meta, "project-name-en", "project_name_en", "title-en", "title_en") ||
@@ -590,9 +611,11 @@ export function extractPracticeReportInfo(meta) {
     "eval-col2": metaStr(meta, "eval-col2", "eval_col2"),
     "eval-col3": metaStr(meta, "eval-col3", "eval_col3"),
     "eval-col4": metaStr(meta, "eval-col4", "eval_col4"),
+    "eval-col5": metaStr(meta, "eval-col5", "eval_col5"),
     "score-daily": metaStr(meta, "score-daily", "score_daily"),
     "score-project": metaStr(meta, "score-project", "score_project"),
     "score-report": metaStr(meta, "score-report", "score_report"),
+    "score-feature": metaStr(meta, "score-feature", "score_feature"),
     "score-total": metaStr(meta, "score-total", "score_total"),
     "teacher-sign": metaStr(meta, "teacher-sign", "teacher_sign"),
     "eval-year": evY,
