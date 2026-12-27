@@ -563,7 +563,7 @@ const DOC_BUILD_META = {
   },
   grade_register: {
     label: "深圳技术大学成绩登记表模板",
-    profile: "深圳技术大学 · 《工程项目实践》成绩登记表模板",
+    profile: "深圳技术大学 · 成绩登记表模板",
     rulesKey: "grade_register_rules",
     minPages: 1,
     minPageErr: "成绩登记表 PDF 页数异常。",

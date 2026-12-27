@@ -3,6 +3,8 @@ import {
   advisorReviewSectionName,
   defenseSectionName,
   gradeSectionName,
+  GRADE_REGISTER_TEMPLATE_BY_COURSE_CODE,
+  GRADE_REGISTER_TEMPLATE_DEFAULT,
   gradeRegisterSectionName,
   guidanceSectionName,
   honorsApplicationSectionName,
@@ -12,6 +14,7 @@ import {
   parseTaskbookSource,
   practiceReportSectionName,
   proposalSectionName,
+  resolveGradeRegisterTemplate,
   reviewSectionName,
   sectionName,
   taskbookSectionName,
@@ -3317,17 +3320,27 @@ export function buildHonorsApplicationTypstDocument({ source, reading, hasYahei 
   };
 }
 
+export {
+  GRADE_REGISTER_TEMPLATE_BY_COURSE_CODE,
+  GRADE_REGISTER_TEMPLATE_DEFAULT,
+  resolveGradeRegisterTemplate,
+};
+
 export function extractGradeRegisterInfo(meta = {}) {
   const minRowsRaw = Number(metaStr(meta, "min-rows", "min_rows") || "5");
   const minRows = Number.isFinite(minRowsRaw) && minRowsRaw >= 0 ? Math.min(200, Math.floor(minRowsRaw)) : 5;
+  const courseCode = metaStr(meta, "course-code", "course_code", "课程编号");
+  const tpl = resolveGradeRegisterTemplate(courseCode);
   const info = {
-    title: metaStr(meta, "title", "表题") || "《工程项目实践》成绩登记表",
+    title: metaStr(meta, "title", "表题") || tpl.defaultTitle,
     semester: metaStr(meta, "semester", "开课学期"),
     department: metaStr(meta, "department", "college", "开课单位"),
     instructor: metaStr(meta, "instructor", "teacher", "任课教师"),
     "target-students": metaStr(meta, "target-students", "target_students", "开课对象"),
     "student-count": metaStr(meta, "student-count", "student_count", "授课人数"),
-    "course-code": metaStr(meta, "course-code", "course_code", "课程编号"),
+    "course-code": courseCode,
+    "register-template": tpl.id,
+    "register-template-label": tpl.label,
     "course-name": metaStr(meta, "course-name", "course_name", "课程名称"),
     "course-nature": metaStr(meta, "course-nature", "course_nature", "课程性质") || "实践",
     credits: metaStr(meta, "credits", "学分"),
@@ -3339,7 +3352,9 @@ export function extractGradeRegisterInfo(meta = {}) {
   };
 
   const infoTypObj = Object.fromEntries(
-    Object.entries(info).filter(([k]) => k !== "show-example-row" && k !== "min-rows")
+    Object.entries(info).filter(
+      ([k]) => k !== "show-example-row" && k !== "min-rows" && k !== "register-template-label"
+    )
   );
   return {
     info,
@@ -3352,6 +3367,7 @@ export function extractGradeRegisterInfo(meta = {}) {
 export function buildGradeRegisterTypstDocument({ source, reading, attachments, layoutTyp }) {
   const { meta, body } = parseFrontmatter(source);
   const grrMeta = extractGradeRegisterInfo(meta);
+  const isSg04027 = grrMeta.info["register-template"] === "sg04027";
   const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
   const { text: preText } = preprocessMarkdown(body, { protectPlaceholders: true });
   const tokens = md.parse(preText, {});
@@ -3384,8 +3400,9 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
 
     const norm = headers.map((h) => h.replace(/\s+/g, ""));
     const hasSeqCol = norm.some((h) => h.includes("序号"));
+    const findColExact = (preds) => norm.findIndex((h) => preds.some((p) => h.includes(p)));
     const findCol = (preds, fallback) => {
-      const idx = norm.findIndex((h) => preds.some((p) => h.includes(p)));
+      const idx = findColExact(preds);
       return idx >= 0 ? idx : fallback;
     };
     const offset = hasSeqCol ? 1 : 0;
@@ -3396,8 +3413,18 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
     const dailyIdx = findCol(["平时"], 3 + offset);
     const projIdx = findCol(["项目", "完成"], 4 + offset);
     const repIdx = findCol(["报告"], 5 + offset);
-    const totalIdx = findCol(["总分"], 6 + offset);
-    const remarkIdx = findCol(["备注"], 7 + offset);
+    let featIdx = -1;
+    let totalIdx;
+    let remarkIdx;
+    if (isSg04027) {
+      const featHeaderIdx = findColExact(["特色", "作品", "成果"]);
+      featIdx = featHeaderIdx >= 0 ? featHeaderIdx : headers.length >= 9 + offset ? 6 + offset : -1;
+      totalIdx = findCol(["综合", "总分"], featIdx >= 0 ? 7 + offset : 6 + offset);
+      remarkIdx = findCol(["备注"], featIdx >= 0 ? 8 + offset : 7 + offset);
+    } else {
+      totalIdx = findCol(["总分", "综合"], 6 + offset);
+      remarkIdx = findCol(["备注"], 7 + offset);
+    }
 
     for (const row of bodyRows) {
       const cell = (idx) => (idx >= 0 && idx < row.length ? String(row[idx] || "").trim() : "");
@@ -3407,15 +3434,28 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
       const daily = cell(dailyIdx);
       const project = cell(projIdx);
       const report = cell(repIdx);
+      const feature = featIdx >= 0 ? cell(featIdx) : "";
       let total = cell(totalIdx);
       const remark = cell(remarkIdx);
-      if (!sid && !name && !cls && !daily && !project && !report && !total && !remark) continue;
-      if (!total && daily !== "" && project !== "" && report !== "") {
-        const d = Number(daily);
-        const p = Number(project);
-        const r = Number(report);
-        if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
-          total = formatScoreNum(d * 0.2 + p * 0.5 + r * 0.3);
+      if (!sid && !name && !cls && !daily && !project && !report && !feature && !total && !remark) continue;
+      if (!total) {
+        if (isSg04027) {
+          if (daily !== "" && project !== "" && report !== "" && feature !== "") {
+            const d = Number(daily);
+            const p = Number(project);
+            const r = Number(report);
+            const f = Number(feature);
+            if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r) && Number.isFinite(f)) {
+              total = formatScoreNum(d * 0.2 + p * 0.4 + r * 0.3 + f * 0.1);
+            }
+          }
+        } else if (daily !== "" && project !== "" && report !== "") {
+          const d = Number(daily);
+          const p = Number(project);
+          const r = Number(report);
+          if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
+            total = formatScoreNum(d * 0.2 + p * 0.5 + r * 0.3);
+          }
         }
       }
       parsedRows.push({
@@ -3426,6 +3466,7 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
         daily,
         project,
         report,
+        feature,
         total,
         remark,
       });
@@ -3437,7 +3478,9 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
     effectiveInfo["student-count"] = String(parsedRows.length);
   }
   const infoTypObj = Object.fromEntries(
-    Object.entries(effectiveInfo).filter(([k]) => k !== "show-example-row" && k !== "min-rows")
+    Object.entries(effectiveInfo).filter(
+      ([k]) => k !== "show-example-row" && k !== "min-rows" && k !== "register-template-label"
+    )
   );
   const finalInfoTyp = infoToTypst(infoTypObj);
 
@@ -3451,6 +3494,7 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
       daily: "",
       project: "",
       report: "",
+      feature: "",
       total: "",
       remark: "",
     });
@@ -3461,7 +3505,7 @@ export function buildGradeRegisterTypstDocument({ source, reading, attachments, 
       outputRows
         .map(
           (r) =>
-            `  (seq: ${typstStr(r.seq)}, student-id: ${typstStr(r["student-id"])}, name: ${typstStr(r.name)}, class-name: ${typstStr(r["class-name"])}, daily: ${typstStr(r.daily)}, project: ${typstStr(r.project)}, report: ${typstStr(r.report)}, total: ${typstStr(r.total)}, remark: ${typstStr(r.remark)}),`
+            `  (seq: ${typstStr(r.seq)}, student-id: ${typstStr(r["student-id"])}, name: ${typstStr(r.name)}, class-name: ${typstStr(r["class-name"])}, daily: ${typstStr(r.daily)}, project: ${typstStr(r.project)}, report: ${typstStr(r.report)}, feature: ${typstStr(r.feature)}, total: ${typstStr(r.total)}, remark: ${typstStr(r.remark)}),`
         )
         .join("\n") +
       "\n)"

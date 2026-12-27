@@ -1101,6 +1101,25 @@ function examineHonorsApplication(source) {
   return [lines.join(""), issues];
 }
 
+export const GRADE_REGISTER_TEMPLATE_DEFAULT = {
+  id: "default",
+  label: "通用 9 列（平时20% / 完成50% / 报告30%）",
+  defaultTitle: "《工程项目实践》成绩登记表",
+};
+
+export const GRADE_REGISTER_TEMPLATE_BY_COURSE_CODE = {
+  SG04027: {
+    id: "sg04027",
+    label: "自动化-项目工作 10 列（平时20% / 完成40% / 报告30% / 特色10%）",
+    defaultTitle: "《项目工作》成绩登记表",
+  },
+};
+
+export function resolveGradeRegisterTemplate(courseCode) {
+  const normalized = String(courseCode || "").trim().toUpperCase();
+  return GRADE_REGISTER_TEMPLATE_BY_COURSE_CODE[normalized] || GRADE_REGISTER_TEMPLATE_DEFAULT;
+}
+
 function examineGradeRegister(source) {
   const lines = splitLinesKeepEnds(source);
   const issues = [];
@@ -1125,6 +1144,18 @@ function examineGradeRegister(source) {
     if (!hasVal(...keys)) {
       issue("GRR-HEAD", null, `未填写「${label}」，表头对应栏将留空。`);
     }
+  }
+
+  const rawCourseCode = meta["course-code"] || meta.course_code || meta["课程编号"] || "";
+  const tpl = resolveGradeRegisterTemplate(rawCourseCode);
+  const isSg04027 = tpl.id === "sg04027";
+  const rawTitle = meta.title || meta["表题"] || "";
+  if (isSg04027 && rawTitle.includes("工程项目实践")) {
+    issue(
+      "GRR-HEAD",
+      null,
+      "当前课程编号为 SG04027（自动化-项目工作），表题仍包含「工程项目实践」，请确认是否改为「《项目工作》成绩登记表」或留空自动生成。"
+    );
   }
 
   const { tokens, masks } = buildMasksAndTokens(lines, start);
@@ -1156,20 +1187,33 @@ function examineGradeRegister(source) {
     const dailyIdx = normHdrs.findIndex((h) => h.includes("平时"));
     const projIdx = normHdrs.findIndex((h) => h.includes("项目") || h.includes("完成"));
     const repIdx = normHdrs.findIndex((h) => h.includes("报告"));
-    const totalIdx = normHdrs.findIndex((h) => h.includes("总分"));
+    const featIdx = normHdrs.findIndex((h) => h.includes("特色") || h.includes("作品") || h.includes("成果"));
+    const totalIdx = normHdrs.findIndex((h) => h.includes("综合") || h.includes("总分"));
     const remarkIdx = normHdrs.findIndex((h) => h.includes("备注"));
     const lineNo = t.map ? start + t.map[0] + 1 : null;
+
+    if (isSg04027 && featIdx < 0) {
+      issue(
+        "GRR-TABLE",
+        lineNo,
+        "当前为 SG04027（自动化-项目工作）10 列模板，成绩表缺少「工作特色」列；导出时该列及未手填的综合成绩将留空，建议补充「工作特色」列。"
+      );
+    }
+
+    const scoreCols = [
+      [dailyIdx, "平时表现"],
+      [projIdx, "项目完成情况"],
+      [repIdx, "撰写报告"],
+    ];
+    if (isSg04027 && featIdx >= 0) {
+      scoreCols.push([featIdx, "工作特色"]);
+    }
+    scoreCols.push([totalIdx, isSg04027 ? "综合成绩" : "总分"]);
 
     for (let ri = 0; ri < rows.length; ri++) {
       const row = rows[ri];
       if (row.every((c) => !c)) continue;
       studentCount++;
-      const scoreCols = [
-        [dailyIdx, "平时表现"],
-        [projIdx, "项目完成情况"],
-        [repIdx, "撰写报告"],
-        [totalIdx, "总分"],
-      ];
       for (const [ci, lbl] of scoreCols) {
         if (ci < 0 || ci >= row.length || !row[ci]) continue;
         const n = Number(row[ci]);
@@ -1183,7 +1227,12 @@ function examineGradeRegister(source) {
         const d = row[dailyIdx] !== "" ? Number(row[dailyIdx]) : NaN;
         const p = row[projIdx] !== "" ? Number(row[projIdx]) : NaN;
         const r = row[repIdx] !== "" ? Number(row[repIdx]) : NaN;
-        if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
+        if (isSg04027) {
+          const f = featIdx >= 0 && row[featIdx] !== "" ? Number(row[featIdx]) : NaN;
+          if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r) && Number.isFinite(f)) {
+            totalVal = d * 0.2 + p * 0.4 + r * 0.3 + f * 0.1;
+          }
+        } else if (Number.isFinite(d) && Number.isFinite(p) && Number.isFinite(r)) {
           totalVal = d * 0.2 + p * 0.5 + r * 0.3;
         }
       }

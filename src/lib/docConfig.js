@@ -137,10 +137,10 @@ export const DOC_CONFIG = {
     fallbackBase: "成绩登记表",
     rulesKey: "grade_register_rules",
     checkTitle: "成绩登记表格式检查",
-    rulesTitle: "深圳技术大学《工程项目实践》成绩登记表说明",
+    rulesTitle: "深圳技术大学成绩登记表说明",
     kicker: "深圳技术大学　/　成绩登记表",
-    desc: "按「附件5-(新)成绩登记表.xls」9 列结构排版，自动按 20%/50%/30% 权重计算总分、统计授课人数，并附纯矢量绩点对照表。",
-    footer: "深圳技术大学《工程项目实践》成绩登记表模板 · 按官方附件 5 排版 · 支持多页自动重复表头",
+    desc: "按官方附件 5 结构排版，自动按课程模板权重计算总分（通用 9 列 20%/50%/30%，SG04027 自动切 10 列 20%/40%/30%/10%）、统计授课人数，并附纯矢量绩点对照表。",
+    footer: "深圳技术大学成绩登记表模板 · 按官方附件 5 排版 · 支持多页自动重复表头",
     placeholder: "---\ndoc-type: grade_register\ntitle: 《工程项目实践》成绩登记表\nsemester: 2025-2026-2\ndepartment: 中德智能制造学院\ninstructor: 任课教师\ntarget-students: 2024级电子科学与技术\ncourse-code: SG00325\ncourse-name: 《工程项目实践Ⅱ》\ncourse-nature: 实践\ncredits: \"2\"\nhours: \"36\"\n---\n\n# 学生成绩明细\n\n| 学号 | 姓名 | 班级 | 平时表现 | 项目完成情况 | 撰写报告 | 总分 | 备注 |\n|---|---|---|---|---|---|---|---|\n| 202400101001 | 张三 | 24电子1班 | 95 | 85 | 80 | | A |",
   },
   lecture_poster: {
@@ -533,6 +533,7 @@ function renderFormCard(type, m) {
       cell("学分 / 学时", [m.credits && `${m.credits} 学分`, m.hours && `${m.hours} 学时`].filter(Boolean).join(" / ")),
       cell("显示示例行", m["show-example-row"] ? "是" : "否"),
       cell("最少学生行数", String(m["min-rows"] || 5)),
+      full("登记表模板", m["register-template-label"] || "通用 9 列（平时20% / 完成50% / 报告30%）"),
     ]);
   }
   return "";
