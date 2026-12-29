@@ -629,8 +629,8 @@ export async function buildPdf({
     throw new Error("未知文档类型。");
   }
   const utf8Bytes = new TextEncoder().encode(source);
-  if (utf8Bytes.byteLength > 1024 * 1024) {
-    throw new Error("文稿文件过大，请控制在 1 MB 以内。");
+  if (utf8Bytes.byteLength > 10 * 1024 * 1024) {
+    throw new Error("文稿文件过大，请控制在 10 MB 以内。");
   }
   const cleanSource = source.replace(/^\ufeff/, "");
   if (!cleanSource.trim()) {

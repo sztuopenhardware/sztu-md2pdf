@@ -40,7 +40,7 @@ import FigureLayoutModal from "./FigureLayoutModal.jsx";
 import PillActionButton from "./PillActionButton.jsx";
 import PosterTypographyBar from "./PosterTypographyBar.jsx";
 
-const MAX_MD = 1024 * 1024;
+const MAX_MD = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
 const MAX_SINGLE_ATTACHMENT = 50 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENTS = 100 * 1024 * 1024;
@@ -1033,7 +1033,7 @@ const ThesisWorkbench = ({
   const importMDFile = async (file) => {
     if (!file) return;
     if (!/\.(md|markdown|txt)$/i.test(file.name) || file.size > MAX_MD) {
-      throw new Error("请选择不超过 1 MB 的文稿文件。");
+      throw new Error("请选择不超过 10 MB 的文稿文件。");
     }
     const txt = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
     if (!(await confirmDiscard())) return;
