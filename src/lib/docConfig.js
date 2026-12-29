@@ -167,6 +167,18 @@ export const DOC_CONFIG = {
     footer: "中德智能制造学院邀请学术报告海报模板 · 默认内置 MiSans 字体 · 纯矢量校院徽与波浪底图 · 导出单页 A3 竖版 PDF",
     placeholder: "---\ndoc-type: zd_seminar_poster\norg-line1: 广东省高校先进MEMS传感器芯片工程技术研究中心\ndepartment: 电子科学与技术系\nseries-zh: 邀请学术报告\nseries-en: Invited Seminar\ntitle: \"报告题目第一行\\n报告题目第二行\"\nspeaker: 主讲人姓名，单位与职称\ntime: 2026年5月29日（星期五）14:30-16:30\nvenue: 深圳技术大学中德智能制造学院502会议室\navatar: speaker.jpg\n---\n\n# 报告人简介\n\n请在此填写报告人简介...\n\n# 报告摘要\n\n请在此填写报告摘要...",
   },
+  course_syllabus: {
+    label: "课程教学大纲",
+    defaultName: "附件1-课程教学大纲.md",
+    fallbackBase: "课程教学大纲",
+    rulesKey: "course_syllabus_rules",
+    checkTitle: "课程教学大纲格式检查",
+    rulesTitle: "深圳技术大学课程教学大纲模板说明",
+    kicker: "深圳技术大学　/　课程教学大纲",
+    desc: "按官方「附件1 课程教学大纲（Course Syllabus）」排版：封面无页码且自动移除空白页，正文自第 1 页起居中编页码，第三部分子板块按需自动顺延编号，第四/六部分表格自动纵向合并。",
+    footer: "深圳技术大学课程教学大纲模板 · 按官方最新模板规范化排版 · 导出标准 A4 PDF",
+    placeholder: "---\ndoc-type: course_syllabus\ncourse-code: SG00000\ncourse-name: 课程名称\ncourse-name-en: Course Name\nunit: 开课学院\ndraft: \"\"\nreview: \"\"\napproval: \"\"\ndraft-date: \"2026年12月30日\"\ncredits: \"2\"\ncredits-teaching: \"2\"\ncredits-in-practice: \"0\"\ncredits-off-practice: \"0\"\ntotal-hours: \"32\"\npractice-hours: \"0\"\ncourse-nature: 专业必修课\nstudents: 大二 电子科学与技术专业\nprerequisite: 无\n---\n\n# 一、课程基本信息\n\n## 课程中英文简介\n\n...",
+  },
 };
 
 export const isPosterDocType = (t) => t === "lecture_poster" || t === "zd_seminar_poster";
@@ -187,6 +199,8 @@ export const REPORT_DOC_ORDER = ["practice_report", "honors_application", "grade
 
 export const POSTER_DOC_ORDER = ["lecture_poster", "zd_seminar_poster"];
 
+export const TEACHING_DOC_ORDER = ["course_syllabus"];
+
 export const DOC_OPTION_LABELS = {
   taskbook: "1 任务书",
   proposal: "2 开题报告",
@@ -202,6 +216,7 @@ export const DOC_OPTION_LABELS = {
   grade_register: "3 成绩登记表",
   lecture_poster: "1 名师进中学海报",
   zd_seminar_poster: "2 中德邀请学术报告",
+  course_syllabus: "1 课程教学大纲",
 };
 
 export const DOC_TYPE_ALIASES = {
@@ -269,6 +284,12 @@ export const DOC_TYPE_ALIASES = {
   "学术报告海报": "zd_seminar_poster",
   "活动海报": "lecture_poster",
   "海报": "lecture_poster",
+  course_syllabus: "course_syllabus",
+  "course-syllabus": "course_syllabus",
+  syllabus: "course_syllabus",
+  "课程教学大纲": "course_syllabus",
+  "教学大纲": "course_syllabus",
+  "课程大纲": "course_syllabus",
 };
 
 export function detectExplicitDocType(txt) {
@@ -300,6 +321,7 @@ export function getPaperCSS(dark = false) {
       ".tb-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.tb-meta-full{grid-column:1 / -1}" +
       ".unlinked{color:#FFB273;background:rgba(255,165,92,.15);padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
       "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid rgba(255,255,255,.1);padding:5px 12px}th{border-top:2px solid #6E8FFB;color:#F3F5FF}" +
+      ".syl-merged-table th,.syl-merged-table td{border:1px solid rgba(255,255,255,.18);vertical-align:middle}.syl-merged-table th{border-top:1px solid rgba(255,255,255,.22);background:rgba(110,143,251,.08)}" +
       "pre{background:#1d1f24;color:#ECEEF8;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#1d1f24;color:#ECEEF8;padding:1px 4px;border-radius:4px}" +
       "figure{text-align:center;margin:1.1em 0}img,math{max-width:100%}" +
       "figure.fig-sized img{width:var(--fig-w,80%);max-width:100%;height:auto;display:inline-block;border-radius:4px}" +
@@ -333,6 +355,7 @@ export function getPaperCSS(dark = false) {
     ".tb-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.tb-meta-full{grid-column:1 / -1}" +
     ".unlinked{color:#C45A1A;background:#FFF5EB;padding:3px 6px;border-radius:4px}p{margin:.65em 0}" +
     "table{border-collapse:collapse;margin:1em auto}th,td{border-bottom:1px solid #E6E9F4;padding:5px 12px}th{border-top:2px solid #4A74FB;color:#00054B}" +
+    ".syl-merged-table th,.syl-merged-table td{border:1px solid #CBD5E1;vertical-align:middle}.syl-merged-table th{border-top:1px solid #CBD5E1;background:#F1F5F9}" +
     "pre{background:#F5F6FA;color:#131523;white-space:pre-wrap;padding:12px;border-radius:8px}code{font-size:.9em;background:#F5F6FA;color:#131523;padding:1px 4px;border-radius:4px}" +
     "figure{text-align:center;margin:1.1em 0}img,math{max-width:100%}" +
     "figure.fig-sized img{width:var(--fig-w,80%);max-width:100%;height:auto;display:inline-block;border-radius:4px}" +
@@ -534,6 +557,24 @@ function renderFormCard(type, m) {
       cell("显示示例行", m["show-example-row"] ? "是" : "否"),
       cell("最少学生行数", String(m["min-rows"] || 5)),
       full("登记表模板", m["register-template-label"] || "通用 9 列（平时20% / 完成50% / 报告30%）"),
+    ]);
+  }
+  if (type === "course_syllabus") {
+    const creditDetail = `总 ${m.credits || "（未填）"}（讲授 ${m["credits-teaching"] || 0} / 课内实践 ${m["credits-in-practice"] || 0} / 课外实践 ${m["credits-off-practice"] || 0}）`;
+    const hoursDetail = `总 ${m["total-hours"] || "（未填）"} 学时（课内实践 ${m["practice-hours"] || 0} 学时）`;
+    return wrap("课程教学大纲封面与课程参数预览", [
+      cell("课程编号", m["course-code"]),
+      cell("开课院系", m.unit),
+      full("课程名称", m["course-name-full"] || m["course-name"]),
+      full("学分", creditDetail),
+      full("总学时", hoursDetail),
+      cell("课程性质", m["course-nature"]),
+      cell("授课对象", m.students),
+      full("先修课程", m.prerequisite),
+      cell("制订(修订)人", m.draft || "（留空显示签字提示）"),
+      cell("审核人", m.review || "（留空显示签字提示）"),
+      cell("批准人", m.approval || "（留空显示签字提示）"),
+      cell("制订日期", m["draft-date"]),
     ]);
   }
   return "";

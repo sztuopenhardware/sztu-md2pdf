@@ -42,7 +42,7 @@ const StyledWrapper = styled.div`
   .pill-radio-container {
     --total-options: ${(p) => p.$count};
     display: grid;
-    grid-template-columns: repeat(${(p) => p.$count}, minmax(124px, 1fr));
+    grid-template-columns: repeat(${(p) => p.$count}, minmax(108px, 1fr));
     position: relative;
     background: var(--pill-bg, #F1F4FD);
     border: 1px solid var(--pill-border, #DCE5FE);
@@ -114,6 +114,17 @@ const StyledWrapper = styled.div`
       var(--pill-ind-end, #6C18FF)
     );
     box-shadow: var(--pill-ind-glow, 0 1px 6px rgba(74, 116, 251, 0.35));
+  }
+
+  @media (max-width: 1024px) {
+    .pill-radio-container {
+      grid-template-columns: repeat(${(p) => p.$count}, minmax(94px, 1fr));
+    }
+
+    .pill-radio-container label {
+      padding: 0.46rem 0.9rem 0.58rem;
+      font-size: 13.5px;
+    }
   }
 
   @media (max-width: 760px) {

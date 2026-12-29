@@ -229,6 +229,32 @@ export function zdSeminarPosterSectionName(s) {
   return "other";
 }
 
+export function courseSyllabusSectionName(s) {
+  const key = String(s || "")
+    .replace(/[\s：:（）()、，,]/g, "")
+    .toLowerCase()
+    .replace(/^(?:[一二三四五六七八九十]+、?|\d+[.、]?)/, "");
+  if (key.includes("毕业要求") || key.includes("支撑关系") || key.includes("graduationrequirements")) return "graduation";
+  if (key.includes("课程基本信息") || key.includes("基本信息") || key.includes("courseinformation")) return "info";
+  if (key.includes("阅读材料") || key.includes("references") || key.includes("参考资料")) return "references";
+  if (key.includes("教学内容与学习目标") || key.includes("coursedescription") || key.includes("教学内容")) return "content";
+  if (key.includes("教学目标") || key.includes("teachingobjectives") || key.includes("obe")) return "objectives";
+  if (key.includes("教学进度") || key.includes("courseoutline")) return "outline";
+  if (key.includes("考核方式") || key.includes("grading")) return "grading";
+  return "other";
+}
+
+export function courseSyllabusPart3SubName(s) {
+  const key = String(s || "")
+    .replace(/[\s：:（）()、，,]/g, "")
+    .toLowerCase()
+    .replace(/^(?:[一二三四五]+|\d+[.、]?)/, "");
+  if (key.includes("课堂讲授") || key.includes("理论教学") || key.includes("inclassteaching")) return "teaching";
+  if (key.includes("课内实践") || key.includes("实验教学") || key.includes("inclasspractice")) return "in_practice";
+  if (key.includes("课外实践") || key.includes("offclasspractice")) return "off_practice";
+  return "other";
+}
+
 function parseFrontmatterBounds(lines) {
   if (lines.length && lines[0].trim() === "---") {
     for (let i = 1; i < lines.length; i++) {
@@ -1328,6 +1354,261 @@ function examineZdSeminarPoster(source, attachments = null) {
   return [lines.join(""), issues];
 }
 
+function examineCourseSyllabus(source) {
+  const lines = splitLinesKeepEnds(source);
+  const issues = [];
+  function issue(rule, line, oldVal, newVal = null, level = "review") {
+    issues.push({ rule, line, before: oldVal, after: newVal, level });
+  }
+
+  const { start, closed } = parseFrontmatterBounds(lines);
+  if (!closed) {
+    issue("SYL-CHECK", 1, "文首信息栏缺少结束分隔线（---）", null, "error");
+    return [source, issues];
+  }
+
+  const meta = parseSimpleYamlMeta(lines, start);
+  const pick = (...ks) => {
+    for (const k of ks) {
+      const v = meta[k.toLowerCase()];
+      if (v !== undefined && v !== "") return v;
+    }
+    return "";
+  };
+
+  const missingCover = [];
+  if (!pick("course-code", "course_code", "课程编号")) missingCover.push("课程编号");
+  if (!pick("course-name", "course_name", "title", "课程名称")) missingCover.push("课程名称");
+  if (!pick("unit", "department", "college", "开课院系", "开课单位")) missingCover.push("开课院系");
+  if (missingCover.length) {
+    issue("SYL-COVER", null, `封面信息未填全（导出时对应处将留空）：${missingCover.join("、")}`);
+  }
+
+  const parseNum = (v) => {
+    if (v === undefined || v === null || String(v).trim() === "") return NaN;
+    const m = String(v).trim().match(/^-?\d+(?:\.\d+)?/);
+    return m ? Number(m[0]) : NaN;
+  };
+
+  const cTeachRaw = pick("credits-teaching", "credits_teaching", "课堂讲授学分");
+  const cInRaw = pick("credits-in-practice", "credits_in_practice", "课内实践学分");
+  const cOffRaw = pick("credits-off-practice", "credits_off_practice", "课外实践学分");
+  const cTotalRaw = pick("credits", "total-credits", "学分", "总学分");
+  const cTeach = cTeachRaw ? parseNum(cTeachRaw) : 0;
+  const cIn = cInRaw ? parseNum(cInRaw) : 0;
+  const cOff = cOffRaw ? parseNum(cOffRaw) : 0;
+  const cTotal = parseNum(cTotalRaw);
+  const hasAnySub = Boolean(cTeachRaw || cInRaw || cOffRaw);
+
+  if (!cTotalRaw && !hasAnySub) {
+    issue("SYL-INFO", null, "未填写课程学分（credits 或分项学分），第一部分将留空。");
+  } else if (
+    cTotalRaw &&
+    hasAnySub &&
+    Number.isFinite(cTotal) &&
+    Number.isFinite(cTeach) &&
+    Number.isFinite(cIn) &&
+    Number.isFinite(cOff) &&
+    Math.abs(cTeach + cIn + cOff - cTotal) > 0.01
+  ) {
+    const sumStr = Number((cTeach + cIn + cOff).toFixed(4)).toString();
+    issue(
+      "SYL-INFO",
+      null,
+      `学分拆分子项之和（${cTeach} + ${cIn} + ${cOff} = ${sumStr}）与总学分（${cTotal}）不一致，请核对。`
+    );
+  }
+
+  const tHoursRaw = pick("total-hours", "total_hours", "hours", "总学时");
+  const pHoursRaw = pick("practice-hours", "practice_hours", "课内实践学时", "实验学时");
+  const tHours = parseNum(tHoursRaw);
+  const pHours = pHoursRaw ? parseNum(pHoursRaw) : 0;
+  if (!tHoursRaw) {
+    issue("SYL-INFO", null, "未填写总学时（total-hours），第一部分将留空。");
+  } else if (Number.isFinite(tHours) && Number.isFinite(pHours) && pHours > tHours) {
+    issue("SYL-INFO", null, `课内实践学时（${pHours}）大于总学时（${tHours}），请核对。`);
+  }
+
+  if (!pick("course-nature", "course_nature", "nature", "课程性质")) {
+    issue("SYL-INFO", null, "未填写课程性质（course-nature，须与培养方案保持一致）。");
+  }
+
+  const studentsVal =
+    pick("students", "target-students", "target_students", "授课对象") ||
+    (() => {
+      const g = pick("student-grade", "grade");
+      const m = pick("student-major", "major");
+      return g || m ? `大${g} ${m}`.trim() : "";
+    })();
+  if (!studentsVal) {
+    issue("SYL-INFO", null, "未填写授课对象（students），第一部分将留空。");
+  } else if (/大\s*[1-4一二三四]/.test(studentsVal) && /大\s*[1-4]/.test(studentsVal)) {
+    issue("SYL-INFO", null, `授课对象「${studentsVal}」使用了阿拉伯数字年级，官方模板要求填写中文大写（一、二、三、四）。`);
+  }
+
+  if (!pick("prerequisite", "prerequisites", "先修课程")) {
+    issue("SYL-INFO", null, "未填写先修课程（prerequisite）；按官方模板要求，确实没有先修课程必须填写「无」。");
+  }
+
+  const { tokens, masks } = buildMasksAndTokens(lines, start);
+  const seenH1 = new Set();
+  const seenPart3Subs = new Set();
+  let curH1 = "other";
+  let obeObjCount = 0;
+  let matrixObjCount = 0;
+  let gradTableIdx = 0;
+
+  for (let j = 0; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (!t.map) continue;
+    const i = start + t.map[0];
+    if (t.type === "html_block") {
+      issue("SYL-CHECK", i + 1, "包含网页标签代码，导出时可能无法显示，请改用普通文本或常规文档写法。", null, "error");
+      continue;
+    }
+
+    if (t.type === "table_open") {
+      const lineNo = start + t.map[0] + 1;
+      let headers = [];
+      const bodyRows = [];
+      let inHead = false;
+      let curRow = null;
+      let k = j + 1;
+      while (k < tokens.length && tokens[k].type !== "table_close") {
+        const tok = tokens[k];
+        if (tok.type === "thead_open") inHead = true;
+        else if (tok.type === "thead_close") inHead = false;
+        else if (tok.type === "tr_open") curRow = [];
+        else if (tok.type === "tr_close") {
+          if (inHead && !headers.length) headers = curRow;
+          else if (!inHead) bodyRows.push(curRow);
+          curRow = null;
+        } else if (tok.type === "inline" && curRow) {
+          curRow.push((tok.content || "").trim());
+        }
+        k++;
+      }
+      j = k;
+
+      const nonEmptyRows = bodyRows.filter((r) => r.some((c) => c !== ""));
+      if (curH1 === "objectives") {
+        obeObjCount += nonEmptyRows.length;
+      } else if (curH1 === "grading") {
+        let pctSum = 0;
+        let pctCount = 0;
+        for (const row of nonEmptyRows) {
+          const cellVal = row.length >= 3 ? row[2] : "";
+          const pm = String(cellVal || "").match(/(\d+(?:\.\d+)?)\s*%?/);
+          if (pm && String(cellVal).trim() !== "") {
+            pctSum += Number(pm[1]);
+            pctCount++;
+          }
+        }
+        if (pctCount > 0 && Math.abs(pctSum - 100) > 0.01) {
+          const sumStr = Number(pctSum.toFixed(2)).toString();
+          issue("SYL-GRADING", lineNo, `考核方式成绩占比之和为 ${sumStr}%，按规范应等于 100%，请核对。`);
+        }
+      } else if (curH1 === "graduation") {
+        gradTableIdx++;
+        if (gradTableIdx === 1) {
+          if (nonEmptyRows.length === 0) {
+            issue("SYL-MATRIX", lineNo, "毕业要求指标点表为空，建议列出 1–3 项核心指标点。");
+          } else if (nonEmptyRows.length > 3) {
+            issue("SYL-MATRIX", lineNo, `当前毕业要求指标点共 ${nonEmptyRows.length} 项，官方模板备注要求列出 1–3 项核心毕业要求指标点。`);
+          }
+        } else if (gradTableIdx === 2) {
+          matrixObjCount = nonEmptyRows.length;
+          for (let ri = 0; ri < nonEmptyRows.length; ri++) {
+            const row = nonEmptyRows[ri];
+            for (let ci = 1; ci < row.length; ci++) {
+              const v = String(row[ci] || "").trim().toUpperCase();
+              if (v && v !== "H" && v !== "M" && v !== "L") {
+                const colLbl = headers[ci] || `第 ${ci + 1} 列`;
+                issue(
+                  "SYL-MATRIX",
+                  lineNo,
+                  `支撑矩阵第 ${ri + 1} 行「${colLbl}」填写值「${row[ci]}」不规范，支持力度应填写 H、M 或 L。`
+                );
+              }
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    if (masks.has(i)) continue;
+
+    if (t.type === "heading_open") {
+      const title = (tokens[j + 1]?.content || "").trim();
+      const lvl = parseInt(t.tag.slice(1), 10);
+      if (lvl === 1) {
+        const sec = courseSyllabusSectionName(title);
+        if (sec !== "other" && seenH1.has(sec)) {
+          issue("SYL-CHECK", i + 1, `重复的课程教学大纲主章节：${title}`, null, "error");
+        }
+        curH1 = sec;
+        if (sec !== "other") seenH1.add(sec);
+      } else if (lvl === 2 && curH1 === "content") {
+        const sub = courseSyllabusPart3SubName(title);
+        if (sub !== "other") seenPart3Subs.add(sub);
+      }
+      continue;
+    }
+
+    if (t.type !== "inline" || j === 0 || tokens[j - 1].type !== "paragraph_open") continue;
+    const children = t.children || [];
+    if (children.some((x) => x.type !== "text" && x.type !== "softbreak")) continue;
+    if (t.content.includes("$") || t.content.includes("\\") || t.content.includes("`")) continue;
+    if (!["info", "content", "objectives", "grading", "graduation"].includes(curH1)) continue;
+
+    for (let k = i; k < start + t.map[1]; k++) {
+      if (masks.has(k)) continue;
+      const line = lines[k].replace(/(?:\r\n|\r|\n)$/, "");
+      const eol = lines[k].slice(line.length);
+      if (/[\x60$\\<>{}\[\]|/#@_*=&~]|(?:https?|mailto):/.test(line) || /^[ :!【]/.test(line)) continue;
+      const changed = fixUnitLine(line);
+      if (changed !== line) {
+        issue("SYL-CONTENT", k + 1, line, changed, "fixed");
+        lines[k] = changed + eol;
+      }
+    }
+  }
+
+  for (const [sec, label] of [
+    ["info", "一、课程基本信息"],
+    ["references", "二、阅读材料"],
+    ["content", "三、教学内容与学习目标"],
+    ["objectives", "四、教学目标"],
+    ["outline", "五、教学进度"],
+    ["grading", "六、考核方式"],
+    ["graduation", "七、课程目标与毕业要求的支撑关系"],
+  ]) {
+    if (!seenH1.has(sec)) {
+      issue("SYL-CHECK", null, `未发现一级标题「# ${label}」，对应章节将留空或仅显示标题框架。`);
+    }
+  }
+
+  if (
+    ((Number.isFinite(cIn) && cIn > 0) || (Number.isFinite(pHours) && pHours > 0)) &&
+    !seenPart3Subs.has("in_practice")
+  ) {
+    issue("SYL-CONTENT", null, "文首填写了课内实践学分或学时，但第三部分未检测到「## 课内实践内容」子板块，请核对。");
+  }
+  if (Number.isFinite(cOff) && cOff > 0 && !seenPart3Subs.has("off_practice")) {
+    issue("SYL-CONTENT", null, "文首填写了课外实践学分，但第三部分未检测到「## 课外实践内容」子板块，请核对。");
+  }
+  if (obeObjCount > 0 && matrixObjCount > 0 && obeObjCount !== matrixObjCount) {
+    issue(
+      "SYL-OBE",
+      null,
+      `第四部分课程目标共 ${obeObjCount} 条，与第七部分支撑矩阵行数（${matrixObjCount} 行）不一致，请核对。`
+    );
+  }
+
+  return [lines.join(""), issues];
+}
+
 export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "taskbook") return examineTaskbook(source);
   if (docType === "proposal") return examineProposal(source);
@@ -1342,6 +1623,7 @@ export function examine(source, docType = "thesis", attachments = null) {
   if (docType === "grade_register") return examineGradeRegister(source);
   if (docType === "lecture_poster") return examineLecturePoster(source, attachments);
   if (docType === "zd_seminar_poster") return examineZdSeminarPoster(source, attachments);
+  if (docType === "course_syllabus") return examineCourseSyllabus(source);
   if (docType !== "thesis") throw new Error("未知文档类型：" + String(docType));
 
   const lines = splitLinesKeepEnds(source);

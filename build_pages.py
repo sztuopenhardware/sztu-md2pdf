@@ -37,6 +37,7 @@ MUTABLE_ASSETS = (
     "grade_register_layout.typ",
     "poster_layout.typ",
     "zd_seminar_poster_layout.typ",
+    "course_syllabus_layout.typ",
     "poster-bg.svg",
     "poster-zd-bg.svg",
     "sztu-logo-white.svg",
@@ -60,6 +61,7 @@ MUTABLE_ASSETS = (
     "examples/grade_register.md",
     "examples/lecture_poster.md",
     "examples/zd_seminar_poster.md",
+    "examples/course_syllabus.md",
 )
 
 

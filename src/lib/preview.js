@@ -1,5 +1,5 @@
 import MarkdownIt from "markdown-it";
-import { defenseSectionName, lecturePosterSectionName, zdSeminarPosterSectionName } from "./checks.js";
+import { courseSyllabusSectionName, defenseSectionName, lecturePosterSectionName, zdSeminarPosterSectionName } from "./checks.js";
 import {
   extractDocumentFigures,
   figureUriKey,
@@ -8,6 +8,7 @@ import {
 } from "./figureLayout.js";
 import {
   extractAdvisorReviewInfo,
+  extractCourseSyllabusInfo,
   extractDefenseInfo,
   extractGradeInfo,
   extractGradeRegisterInfo,
@@ -703,6 +704,7 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null,
     practice_report: extractPracticeReportInfo,
     honors_application: extractHonorsApplicationInfo,
     grade_register: extractGradeRegisterInfo,
+    course_syllabus: extractCourseSyllabusInfo,
   };
   const formMeta = formMetaExtractors[docType] ? formMetaExtractors[docType](meta).info : null;
 
@@ -951,6 +953,91 @@ export function renderPreview(source, docType = "thesis", attachmentsMap = null,
 
   // Attach pipe table captions written as following ': 表题' paragraph
   html = html.replace(/<\/table>\s*<p>:\s*([^<]+)<\/p>/g, (_, cap) => `<caption>${cap.trim()}</caption></table>`);
+
+  // Merge repeated/blank col-1 cells for Course Syllabus Section IV & VI tables in live preview
+  if (docType === "course_syllabus") {
+    let curSec = "other";
+    html = html.replace(/(<h1[^>]*>([\s\S]*?)<\/h1>)|(<table>[\s\S]*?<\/table>)/gi, (match, h1Full, h1Text, tblFull) => {
+      if (h1Full) {
+        const plain = h1Text.replace(/<[^>]+>/g, "").trim();
+        curSec = courseSyllabusSectionName(plain);
+        return h1Full;
+      }
+      if (!tblFull) return match;
+      if (curSec !== "objectives" && curSec !== "grading") {
+        return tblFull.replace(/^<table>/, '<table class="syl-merged-table">');
+      }
+      const tbodyMatch = tblFull.match(/<tbody>([\s\S]*?)<\/tbody>/i);
+      if (!tbodyMatch) return tblFull.replace(/^<table>/, '<table class="syl-merged-table">');
+      const rowMatches = [...tbodyMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+      if (!rowMatches.length) return tblFull.replace(/^<table>/, '<table class="syl-merged-table">');
+
+      const parsed = rowMatches.map((rm) => {
+        const cells = [...rm[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi)].map((cm) => ({
+          attrs: cm[1] || "",
+          inner: cm[2] || "",
+          plain: (cm[2] || "").replace(/<[^>]+>/g, "").trim(),
+        }));
+        return cells;
+      });
+
+      const groups = [];
+      for (const cells of parsed) {
+        if (!cells.length) continue;
+        const lbl = cells[0].plain;
+        const prev = groups[groups.length - 1];
+        if (prev && (lbl === "" || lbl === prev.label)) {
+          prev.rows.push(cells);
+        } else {
+          groups.push({ label: lbl, rows: [cells] });
+        }
+      }
+
+      const newRows = [];
+      for (const g of groups) {
+        const rs = g.rows.length;
+        for (let ri = 0; ri < rs; ri++) {
+          const cells = g.rows[ri];
+          const tds = [];
+          for (let ci = 0; ci < cells.length; ci++) {
+            if (ci === 0) {
+              if (ri === 0) {
+                const rsAttr = rs > 1 ? ` rowspan="${rs}"` : "";
+                tds.push(`<td${cells[0].attrs}${rsAttr}>${cells[0].inner}</td>`);
+              }
+            } else {
+              tds.push(`<td${cells[ci].attrs}>${cells[ci].inner}</td>`);
+            }
+          }
+          newRows.push(`<tr>${tds.join("")}</tr>`);
+        }
+      }
+      const nextTbl = tblFull
+        .replace(/^<table>/, '<table class="syl-merged-table">')
+        .replace(/<tbody>[\s\S]*?<\/tbody>/i, `<tbody>${newRows.join("")}</tbody>`);
+      return nextTbl;
+    });
+
+    // Center manual Section VII table caption lines in live HTML preview
+    let capSec = "other";
+    html = html.replace(/(<h1[^>]*>([\s\S]*?)<\/h1>)|(<(?:p|h[2-4])([^>]*)>([\s\S]*?)<\/(?:p|h[2-4])>)/gi, (match, h1Full, h1Text, blkFull, blkAttrs, blkInner) => {
+      if (h1Full) {
+        capSec = courseSyllabusSectionName(h1Text.replace(/<[^>]+>/g, "").trim());
+        return h1Full;
+      }
+      if (capSec !== "graduation" || !blkFull) return match;
+      const norm = blkInner.replace(/<[^>]+>/g, "").replace(/[\s：:。.,，()（）]/g, "").toLowerCase();
+      const isCap =
+        norm === "本课程支撑的毕业要求指标点及具体内涵" ||
+        norm === "细化课程目标与毕业要求的支撑关系" ||
+        norm.startsWith("thegraduationrequirementindicatorssupportedbythiscourse") ||
+        norm.startsWith("therelationshipbetweencurriculumobjectivesandgraduationrequirements");
+      if (!isCap) return match;
+      const tagMatch = blkFull.match(/^<(p|h[2-4])\b/i);
+      const tag = tagMatch ? tagMatch[1] : "p";
+      return `<${tag}${blkAttrs || ""} style="text-align:center;text-indent:0;margin:0.4em 0">${blkInner}</${tag}>`;
+    });
+  }
 
   return { html, title, images, taskbookMeta, proposalMeta, formMeta };
 }

@@ -1,6 +1,6 @@
 {
-  "build": "abdc5ebd",
-  "bundle": "ef79bd50",
+  "build": "4b5899b1",
+  "bundle": "0b116c72",
   "assets": {
     "layout.typ": "00c09491",
     "taskbook_layout.typ": "c6c1cb2f",
@@ -16,6 +16,7 @@
     "grade_register_layout.typ": "eb3c07a8",
     "poster_layout.typ": "d20a5776",
     "zd_seminar_poster_layout.typ": "18ea435f",
+    "course_syllabus_layout.typ": "a7842fc4",
     "poster-bg.svg": "a88c8e0c",
     "poster-zd-bg.svg": "6f557117",
     "sztu-logo-white.svg": "9f6b8906",
@@ -24,7 +25,7 @@
     "poster-avatar-placeholder.svg": "2c1ccb73",
     "poster-qr-official.svg": "742650e0",
     "poster-qr-admissions.svg": "10a0081a",
-    "rules.json": "c0d0770d",
+    "rules.json": "7e217433",
     "examples/thesis.md": "5fd72034",
     "examples/taskbook.md": "92018bcb",
     "examples/proposal.md": "d49e9b7f",
@@ -38,6 +39,7 @@
     "examples/honors_application.md": "753542e0",
     "examples/grade_register.md": "a32c7e12",
     "examples/lecture_poster.md": "a26003b3",
-    "examples/zd_seminar_poster.md": "bd4e2794"
+    "examples/zd_seminar_poster.md": "bd4e2794",
+    "examples/course_syllabus.md": "6b4c682a"
   }
 }

@@ -2,6 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { examine } from "./checks.js";
 import {
   buildAdvisorReviewTypstDocument,
+  buildCourseSyllabusTypstDocument,
   buildDefenseTypstDocument,
   buildGradeRegisterTypstDocument,
   buildGradeTypstDocument,
@@ -165,6 +166,7 @@ export async function loadRulesAndExample() {
         gradeRegisterRes,
         lecturePosterRes,
         zdSeminarPosterRes,
+        courseSyllabusRes,
         ...posterSvgResults
       ] = await Promise.all([
         fetchFreshText("rules.json", "rules.json", manifest),
@@ -182,6 +184,7 @@ export async function loadRulesAndExample() {
         fetchFreshText("examples/grade_register.md", "成绩登记表示例", manifest),
         fetchFreshText("examples/lecture_poster.md", "讲座海报示例", manifest),
         fetchFreshText("examples/zd_seminar_poster.md", "中德邀请学术报告示例", manifest),
+        fetchFreshText("examples/course_syllabus.md", "课程教学大纲示例", manifest),
         ...POSTER_SVG_FILES.map((fn) => fetchFreshText(fn, fn, manifest)),
       ]);
       const posterAssets = {};
@@ -211,6 +214,7 @@ export async function loadRulesAndExample() {
           grade_register: gradeRegisterRes.text,
           lecture_poster: lecturePosterRes.text,
           zd_seminar_poster: zdSeminarPosterRes.text,
+          course_syllabus: courseSyllabusRes.text,
         },
       };
     })();
@@ -233,6 +237,7 @@ const LAYOUT_ASSET_FILES = {
   grade_register: "grade_register_layout.typ",
   lecture_poster: "poster_layout.typ",
   zd_seminar_poster: "zd_seminar_poster_layout.typ",
+  course_syllabus: "course_syllabus_layout.typ",
 };
 
 async function getLayoutAsset(docType) {
@@ -598,6 +603,15 @@ const DOC_BUILD_META = {
     reviewRule: "ZD-HEAD",
     reviewMsg: "已生成单页纵向 A3（297mm × 420mm）全矢量邀请学术报告海报 PDF；印制或发布前请核对报告信息与主讲人头像。",
   },
+  course_syllabus: {
+    label: "深圳技术大学课程教学大纲模板",
+    profile: "深圳技术大学 · 课程教学大纲模板",
+    rulesKey: "course_syllabus_rules",
+    minPages: 2,
+    minPageErr: "课程教学大纲 PDF 页数异常（少于 2 页）。",
+    reviewRule: "SYL-COVER",
+    reviewMsg: "已按深圳技术大学最新课程教学大纲模板生成双语封面（无页码、无空白页）及规范化正文 PDF；正式提交前请核对学分学时、考核占比及毕业要求指标点支撑矩阵。",
+  },
 };
 
 export async function buildPdf({
@@ -731,6 +745,13 @@ export async function buildPdf({
         source: fixed,
         reading,
         hasYahei: !reading && hasYahei,
+        attachments,
+        layoutTyp,
+      }),
+    course_syllabus: () =>
+      buildCourseSyllabusTypstDocument({
+        source: fixed,
+        reading,
         attachments,
         layoutTyp,
       }),

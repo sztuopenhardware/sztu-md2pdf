@@ -1,6 +1,8 @@
 import MarkdownIt from "markdown-it";
 import {
   advisorReviewSectionName,
+  courseSyllabusPart3SubName,
+  courseSyllabusSectionName,
   defenseSectionName,
   gradeSectionName,
   GRADE_REGISTER_TEMPLATE_BY_COURSE_CODE,
@@ -4032,5 +4034,684 @@ export function buildZdSeminarPosterTypstDocument({ source, reading, hasYahei = 
     usedAssets: ctx.usedAssets,
     bibAtt: null,
     extraIssues: ctx.extraIssues,
+  };
+}
+
+function formatCleanNum(n) {
+  if (!Number.isFinite(n)) return "";
+  return Number(n.toFixed(4)).toString();
+}
+
+function parseSyllabusDraftDate(raw) {
+  const s = String(raw || "").trim();
+  const m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);
+  if (!m) return { year: "", month: "", day: "" };
+  return {
+    year: m[1],
+    month: String(parseInt(m[2], 10)),
+    day: String(parseInt(m[3], 10)),
+  };
+}
+
+export function extractCourseSyllabusInfo(meta = {}) {
+  const courseName = metaStr(meta, "course-name", "course_name", "title", "课程名称");
+  const courseNameEn = metaStr(meta, "course-name-en", "course_name_en", "英文名称", "课程英文名称");
+  const courseNameFull =
+    courseName && courseNameEn
+      ? `${courseName}（${courseNameEn}）`
+      : courseName || courseNameEn;
+
+  const cTeachRaw = metaStr(meta, "credits-teaching", "credits_teaching", "课堂讲授学分");
+  const cInRaw = metaStr(meta, "credits-in-practice", "credits_in_practice", "课内实践学分");
+  const cOffRaw = metaStr(meta, "credits-off-practice", "credits_off_practice", "课外实践学分");
+  const cTeach = cTeachRaw || "0";
+  const cIn = cInRaw || "0";
+  const cOff = cOffRaw || "0";
+
+  let credits = metaStr(meta, "credits", "total-credits", "学分", "总学分");
+  if (!credits && (cTeachRaw || cInRaw || cOffRaw)) {
+    const nt = Number(cTeach);
+    const ni = Number(cIn);
+    const no = Number(cOff);
+    if (Number.isFinite(nt) && Number.isFinite(ni) && Number.isFinite(no)) {
+      credits = formatCleanNum(nt + ni + no);
+    }
+  }
+
+  const studentsDirect = metaStr(meta, "students", "target-students", "target_students", "授课对象");
+  const stGrade = metaStr(meta, "student-grade", "grade");
+  const stMajor = metaStr(meta, "student-major", "major");
+  const students =
+    studentsDirect ||
+    (stGrade || stMajor
+      ? `${stGrade ? `大${stGrade.replace(/^大/, "")}` : ""}${stGrade && stMajor ? " " : ""}${stMajor ? (stMajor.endsWith("专业") ? stMajor : `${stMajor}专业`) : ""}`.trim()
+      : "");
+
+  const draftDateRaw = metaStr(meta, "draft-date", "draft_date", "date", "制订日期", "修订日期");
+  const parsedDate = parseSyllabusDraftDate(draftDateRaw);
+
+  const info = {
+    "course-code": metaStr(meta, "course-code", "course_code", "课程编号"),
+    "course-name": courseName,
+    "course-name-en": courseNameEn,
+    "course-name-full": courseNameFull,
+    unit: metaStr(meta, "unit", "department", "college", "开课院系", "开课单位"),
+    draft: metaStr(meta, "draft", "drafter", "制订人", "修订人", "制订(修订)人"),
+    review: metaStr(meta, "review", "reviewer", "审核人"),
+    approval: metaStr(meta, "approval", "approver", "批准人"),
+    "draft-date": draftDateRaw,
+    "draft-year": parsedDate.year,
+    "draft-month": parsedDate.month,
+    "draft-day": parsedDate.day,
+    credits,
+    "credits-teaching": cTeach,
+    "credits-in-practice": cIn,
+    "credits-off-practice": cOff,
+    "total-hours": metaStr(meta, "total-hours", "total_hours", "hours", "总学时"),
+    "practice-hours": metaStr(meta, "practice-hours", "practice_hours", "课内实践学时", "实验学时") || "0",
+    "course-nature": metaStr(meta, "course-nature", "course_nature", "nature", "课程性质"),
+    students,
+    prerequisite: metaStr(meta, "prerequisite", "prerequisites", "先修课程"),
+  };
+
+  return { info, infoTyp: infoToTypst(info) };
+}
+
+export function groupMergedColumnRows(rows) {
+  const groups = [];
+  for (const row of rows) {
+    if (!row || !row.length || row.every((c) => !String(c || "").trim())) continue;
+    const rawLbl = String(row[0] || "").trim();
+    const rest = row.slice(1);
+    const prev = groups[groups.length - 1];
+    if (prev && (rawLbl === "" || rawLbl === prev.label)) {
+      prev.items.push(rest);
+    } else {
+      groups.push({ label: rawLbl, items: [rest] });
+    }
+  }
+  return groups;
+}
+
+function normalizeObeGroupLabelTypst(label) {
+  const s = String(label || "").trim();
+  const compact = s.replace(/\s+/g, "");
+  if (compact === "知识目标") return "[知识目标 \\\nKnowledge Objective]";
+  if (compact === "能力目标") return "[能力目标 \\\nCompetency Objective]";
+  if (compact === "素质目标") return "[素质目标 \\\nQuality Objective]";
+  return `[${escapeTypstText(s)}]`;
+}
+
+export function buildDefaultGradingFormula(rows) {
+  const terms = [];
+  let seq = 0;
+  for (const row of rows) {
+    if (!row || row.length < 3 || row.every((c) => !String(c || "").trim())) continue;
+    const nameCell = String(row[1] || "").trim();
+    const pctCell = String(row[2] || "").trim();
+    const pm = pctCell.match(/(\d+(?:\.\d+)?)\s*%?/);
+    if (!pm) continue;
+    const cm = nameCell.match(/[（(]\s*([A-Za-z])\s*[）)]/);
+    const code = cm ? cm[1].toUpperCase() : String.fromCharCode(65 + (seq % 26));
+    seq++;
+    terms.push(`${code}*${pm[1]}%`);
+  }
+  if (!terms.length) return "";
+  return `备注：考核总评成绩=${terms.join("+")}`;
+}
+
+function canonicalSyllabusLabel(text) {
+  const raw = String(text || "").trim();
+  const compact = raw.replace(/[\s：:（）()]/g, "").toLowerCase();
+  if (compact === "课程中英文简介" || compact === "课程简介") {
+    return "课程中英文简介（Course Introduction in Chinese&English）：";
+  }
+  if (compact === "课程总目标") return "课程总目标(Course Goal)：";
+  if (compact === "思政育人目标") return "思政育人目标(Goal of Ideological and Political Education)：";
+  if (compact === "推荐教材") return "推荐教材(Recommended Teaching Materials)：";
+  if (compact === "参考教材") return "参考教材(Additional Reading Materials)：";
+  if (compact === "教学内容") return "教学内容(Content)：";
+  if (compact === "学习目标") return "学习目标(Objective)：";
+  if (compact === "课程思政教学内容") return "课程思政教学内容(Content of Ideological and Political Education)：";
+  if (compact.includes("开展形式") && compact.includes("仪器设备")) {
+    return "开展形式（Form）/仪器设备（Apparatus）：";
+  }
+  if (compact === "开展形式") return "开展形式（Form）：";
+  return raw;
+}
+
+const SYL_PART3_CN_NUM = ["（一）", "（二）", "（三）"];
+const SYL_PART3_CANON_TITLE = {
+  teaching: "课堂讲授内容(In-class Teaching)",
+  in_practice: "课内实践内容（In-class Practice）",
+  off_practice: "课外实践内容（Off-class Practice）",
+};
+
+function isSyllabusSection7Caption(text) {
+  const norm = String(text || "")
+    .replace(/[\s：:。.,，()（）]/g, "")
+    .toLowerCase();
+  return (
+    norm === "本课程支撑的毕业要求指标点及具体内涵" ||
+    norm === "细化课程目标与毕业要求的支撑关系" ||
+    norm.startsWith("thegraduationrequirementindicatorssupportedbythiscourse") ||
+    norm.startsWith("therelationshipbetweencurriculumobjectivesandgraduationrequirements")
+  );
+}
+
+function parseMdTableToken(tokens, startIdx) {
+  let headers = [];
+  let headerInlines = [];
+  const bodyRows = [];
+  const bodyInlines = [];
+  let inHead = false;
+  let curRow = null;
+  let curInl = null;
+  let k = startIdx + 1;
+  while (k < tokens.length && tokens[k].type !== "table_close") {
+    const tok = tokens[k];
+    if (tok.type === "thead_open") inHead = true;
+    else if (tok.type === "thead_close") inHead = false;
+    else if (tok.type === "tr_open") {
+      curRow = [];
+      curInl = [];
+    } else if (tok.type === "tr_close") {
+      if (inHead && !headers.length) {
+        headers = curRow;
+        headerInlines = curInl;
+      } else if (!inHead) {
+        bodyRows.push(curRow);
+        bodyInlines.push(curInl);
+      }
+      curRow = null;
+      curInl = null;
+    } else if (tok.type === "inline" && curRow) {
+      curRow.push((tok.content || "").trim());
+      curInl.push(tok.children || []);
+    }
+    k++;
+  }
+  return { headers, headerInlines, bodyRows, bodyInlines, endIdx: k };
+}
+
+function renderSyllabusOrderedList(tokens, startIdx, ctx) {
+  const items = [];
+  let j = startIdx + 1;
+  let depth = 1;
+  while (j < tokens.length && depth > 0) {
+    const t = tokens[j];
+    if (t.type === "ordered_list_open") {
+      depth++;
+      j++;
+      continue;
+    }
+    if (t.type === "ordered_list_close") {
+      depth--;
+      if (depth === 0) break;
+      j++;
+      continue;
+    }
+    if (depth === 1 && t.type === "list_item_open") {
+      let liEnd = j + 1;
+      let liDepth = 1;
+      while (liEnd < tokens.length && liDepth > 0) {
+        if (tokens[liEnd].type === "list_item_open") liDepth++;
+        else if (tokens[liEnd].type === "list_item_close") liDepth--;
+        if (liDepth === 0) break;
+        liEnd++;
+      }
+      const bodyParts = [];
+      const children = [];
+      let m = j + 1;
+      while (m < liEnd) {
+        const ct = tokens[m];
+        if (ct.type === "paragraph_open") {
+          bodyParts.push(renderInlineTokens(tokens[m + 1]?.children, ctx));
+          m += 3;
+          continue;
+        }
+        if (ct.type === "ordered_list_open") {
+          let subEnd = m + 1;
+          let sd = 1;
+          while (subEnd < liEnd && sd > 0) {
+            if (tokens[subEnd].type === "ordered_list_open") sd++;
+            else if (tokens[subEnd].type === "ordered_list_close") sd--;
+            if (sd === 0) break;
+            subEnd++;
+          }
+          let sm = m + 1;
+          let subIdx = 1;
+          while (sm < subEnd) {
+            if (tokens[sm].type === "list_item_open") {
+              let sle = sm + 1;
+              let sld = 1;
+              while (sle < subEnd && sld > 0) {
+                if (tokens[sle].type === "list_item_open") sld++;
+                else if (tokens[sle].type === "list_item_close") sld--;
+                if (sld === 0) break;
+                sle++;
+              }
+              const subBody = [];
+              for (let x = sm + 1; x < sle; x++) {
+                if (tokens[x].type === "paragraph_open") {
+                  subBody.push(renderInlineTokens(tokens[x + 1]?.children, ctx));
+                  x += 2;
+                }
+              }
+              children.push({ label: `${subIdx++}）`, body: subBody.join(" ") });
+              sm = sle + 1;
+              continue;
+            }
+            sm++;
+          }
+          m = subEnd + 1;
+          continue;
+        }
+        m++;
+      }
+      items.push({ label: `（${items.length + 1}）`, body: bodyParts.join(" "), children });
+      j = liEnd + 1;
+      continue;
+    }
+    j++;
+  }
+  const itemsTyp = items
+    .map((it) => {
+      const chTyp = it.children
+        .map((c) => `(label: ${typstStr(c.label)}, body: [${c.body}])`)
+        .join(", ");
+      return `  (label: ${typstStr(it.label)}, body: [${it.body}], children: (${chTyp}${it.children.length === 1 ? "," : ""}))`;
+    })
+    .join(",\n");
+  return {
+    typst: `#syl-olist((\n${itemsTyp}${items.length === 1 ? "," : ""}\n))`,
+    endIdx: j,
+  };
+}
+
+function renderSyllabusInlineCell(children, text, ctx) {
+  if (children && children.length) return `[${renderInlineTokens(children, ctx)}]`;
+  return `[${escapeTypstText(String(text || "").trim())}]`;
+}
+
+export function buildCourseSyllabusTypstDocument({ source, reading, attachments, layoutTyp }) {
+  const { meta, body } = parseFrontmatter(source);
+  const sylMeta = extractCourseSyllabusInfo(meta);
+  const { text: preText, footnotes, placeholders } = preprocessMarkdown(body, { protectPlaceholders: true });
+  const md = new MarkdownIt("commonmark", { html: false }).enable("table").enable("strikethrough");
+  const tokens = md.parse(preText, {});
+  const ctx = createDocContext(attachments, footnotes, new Set(), { docType: "course_syllabus" });
+
+  const buckets = {
+    info: [],
+    references: [],
+    content: [],
+    objectives: [],
+    outline: [],
+    grading: [],
+    graduation: [],
+    other: [],
+  };
+
+  let curSec = "other";
+  let curPart3Sub = "";
+  let part3SubCount = 0;
+  let gradTableCount = 0;
+  let hasManualGradingNote = false;
+  let hasManualIndicatorNote = false;
+  let hasManualMatrixNote = false;
+  let gradingRowsForFormula = [];
+  let objHasIntro = false;
+  let gradingHasIntro = false;
+
+  const listStack = [];
+  const pushTo = (sec, chunk) => {
+    if (!chunk) return;
+    (buckets[sec] || buckets.other).push(chunk);
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+
+    if (t.type === "heading_open") {
+      const lvl = parseInt(t.tag.slice(1), 10);
+      const inlineTok = tokens[i + 1];
+      const htext = (inlineTok?.content || "").trim();
+      i += 2;
+
+      if (lvl === 1) {
+        const sec = courseSyllabusSectionName(htext);
+        curSec = sec;
+        curPart3Sub = "";
+        gradTableCount = 0;
+        continue;
+      }
+
+      if (curSec === "content" && lvl === 2) {
+        const sub = courseSyllabusPart3SubName(htext);
+        curPart3Sub = sub;
+        if (sub !== "other") {
+          const prefix = SYL_PART3_CN_NUM[part3SubCount] || `（${part3SubCount + 1}）`;
+          part3SubCount++;
+          pushTo(curSec, `#syl-h2[${prefix}${SYL_PART3_CANON_TITLE[sub]}]`);
+        } else {
+          pushTo(curSec, `#syl-h2[${renderInlineTokens(inlineTok.children, ctx)}]`);
+        }
+        continue;
+      }
+
+      if (curSec === "info" || curSec === "references") {
+        const label = canonicalSyllabusLabel(htext);
+        pushTo(curSec, `#syl-label[${escapeTypstText(label)}]`);
+        continue;
+      }
+
+      if (curSec === "content") {
+        if (lvl === 3) {
+          pushTo(curSec, `#syl-h3[${renderInlineTokens(inlineTok.children, ctx)}]`);
+        } else {
+          const label = canonicalSyllabusLabel(htext);
+          pushTo(curSec, `#syl-label[${escapeTypstText(label)}]`);
+        }
+        continue;
+      }
+
+      if (curSec === "graduation" && isSyllabusSection7Caption(htext)) {
+        continue;
+      }
+
+      pushTo(curSec, `#syl-h3[${renderInlineTokens(inlineTok.children, ctx)}]`);
+      continue;
+    }
+
+    if (t.type === "table_open") {
+      const tbl = parseMdTableToken(tokens, i);
+      i = tbl.endIdx;
+      const nonEmptyRows = tbl.bodyRows.filter((r) => r.some((c) => String(c || "").trim() !== ""));
+
+      if (curSec === "content" && curPart3Sub === "in_practice" && tbl.headers.length >= 6) {
+        const hdrs =
+          tbl.headers.length === 8
+            ? tbl.headers.map((h) => `[${escapeTypstText(h)}]`)
+            : [
+                "[实验项目 \\ 编号]",
+                "[实验项目名称]",
+                "[实验 \\ 类型]",
+                "[实验 \\ 性质]",
+                "[实验 \\ 学时]",
+                "[每组 \\ 人数]",
+                "[首次开 \\ 出年月]",
+                "[备注]",
+              ];
+        const rowsTyp = nonEmptyRows.map((row, ri) => {
+          const padded = Array.from({ length: 8 }, (_, ci) =>
+            renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], row[ci], ctx)
+          );
+          return `  (${padded.join(", ")})`;
+        });
+        pushTo(
+          curSec,
+          `#syl-exp-table(\n  (${hdrs.join(", ")}),\n  (\n${rowsTyp.join(",\n")}${rowsTyp.length === 1 ? "," : ""}\n  ),\n)`
+        );
+        continue;
+      }
+
+      if (curSec === "objectives") {
+        const groups = groupMergedColumnRows(
+          tbl.bodyRows.map((r, ri) => r.map((c, ci) => (ci === 0 ? c : renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], c, ctx))))
+        );
+        const groupsTyp = groups.map((g) => {
+          const lblTyp = normalizeObeGroupLabelTypst(g.label);
+          const items = g.items.map((it) => it[0] || "[]");
+          return `  (label: ${lblTyp}, items: (${items.join(", ")}${items.length === 1 ? "," : ""}))`;
+        });
+        pushTo(
+          curSec,
+          `#syl-obe-table((\n${groupsTyp.join(",\n")}${groupsTyp.length === 1 ? "," : ""}\n))`
+        );
+        continue;
+      }
+
+      if (curSec === "outline") {
+        const hdrs = [
+          "[周次 \\ Week]",
+          "[周学时 \\ Week Hour]",
+          "[主要教学内容 \\ Course Content]",
+          "[教学手段 \\ /方式 \\ Teaching \\ Methods]",
+          "[实验实践教学内容 \\ Exercise/Experiment]",
+          "[课程思政融入点 \\ Integration of \\ Ideological and \\ Political \\ Education]",
+        ];
+        const rowsTyp = nonEmptyRows.map((row, ri) => {
+          const padded = Array.from({ length: 6 }, (_, ci) =>
+            renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], row[ci], ctx)
+          );
+          return `  (${padded.join(", ")})`;
+        });
+        pushTo(
+          curSec,
+          `#syl-outline-table(\n  (${hdrs.join(", ")}),\n  (\n${rowsTyp.join(",\n")}${rowsTyp.length === 1 ? "," : ""}\n  ),\n)`
+        );
+        continue;
+      }
+
+      if (curSec === "grading") {
+        gradingRowsForFormula = nonEmptyRows;
+        const groups = groupMergedColumnRows(
+          tbl.bodyRows.map((r, ri) => {
+            const padded = Array.from({ length: 5 }, (_, ci) => r[ci] ?? "");
+            return padded.map((c, ci) => (ci === 0 ? c : renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], c, ctx)));
+          })
+        );
+        const groupsTyp = groups.map((g) => {
+          const lblTyp = `[${escapeTypstText(g.label)}]`;
+          const items = g.items.map((it) => `(${it.slice(0, 4).join(", ")})`);
+          return `  (label: ${lblTyp}, items: (${items.join(", ")}${items.length === 1 ? "," : ""}))`;
+        });
+        pushTo(
+          curSec,
+          `#syl-grading-table((\n${groupsTyp.join(",\n")}${groupsTyp.length === 1 ? "," : ""}\n))`
+        );
+        continue;
+      }
+
+      if (curSec === "graduation") {
+        gradTableCount++;
+        if (gradTableCount === 1) {
+          const rowsTyp = nonEmptyRows.map((row, ri) => {
+            const padded = Array.from({ length: 3 }, (_, ci) =>
+              renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], row[ci], ctx)
+            );
+            return `  (${padded.join(", ")})`;
+          });
+          pushTo(
+            curSec,
+            `#syl-indicators-table((\n${rowsTyp.join(",\n")}${rowsTyp.length === 1 ? "," : ""}\n))`
+          );
+          continue;
+        }
+        if (gradTableCount === 2) {
+          const indHdrs = tbl.headers.slice(1).map((h, hi) =>
+            renderSyllabusInlineCell(tbl.headerInlines[hi + 1], h, ctx)
+          );
+          const rowsTyp = nonEmptyRows.map((row, ri) => {
+            const padded = Array.from({ length: tbl.headers.length }, (_, ci) =>
+              renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], row[ci], ctx)
+            );
+            return `  (${padded.join(", ")})`;
+          });
+          pushTo(
+            curSec,
+            `#syl-matrix-table(\n  (${indHdrs.join(", ")}${indHdrs.length === 1 ? "," : ""}),\n  (\n${rowsTyp.join(",\n")}${rowsTyp.length === 1 ? "," : ""}\n  ),\n)`
+          );
+          continue;
+        }
+      }
+
+      const gHdrs = tbl.headers.map((h, hi) => renderSyllabusInlineCell(tbl.headerInlines[hi], h, ctx));
+      const gRows = nonEmptyRows.map((row, ri) => {
+        const padded = Array.from({ length: Math.max(tbl.headers.length, row.length) }, (_, ci) =>
+          renderSyllabusInlineCell(tbl.bodyInlines[ri]?.[ci], row[ci], ctx)
+        );
+        return `  (${padded.join(", ")})`;
+      });
+      pushTo(
+        curSec,
+        `#syl-generic-table(\n  (${gHdrs.join(", ")}${gHdrs.length === 1 ? "," : ""}),\n  (\n${gRows.join(",\n")}${gRows.length === 1 ? "," : ""}\n  ),\n)`
+      );
+      continue;
+    }
+
+    if (t.type === "ordered_list_open" && curSec === "content") {
+      const ol = renderSyllabusOrderedList(tokens, i, ctx);
+      pushTo(curSec, ol.typst);
+      i = ol.endIdx;
+      continue;
+    }
+
+    const handled = renderCommonBlockToken(tokens, i, ctx, (chunk) => pushTo(curSec, chunk), listStack, placeholders);
+    if (handled !== null) {
+      i = handled;
+      continue;
+    }
+
+    if (t.type === "paragraph_open") {
+      const inlineTok = tokens[i + 1];
+      i += 2;
+      const rawText = (inlineTok?.content || "").trim();
+      if (!rawText) continue;
+
+      if (placeholders.has(rawText)) {
+        const ph = placeholders.get(rawText);
+        if (ph.kind === "displaymath") {
+          pushTo(curSec, `$ ${texToTypstMath(ph.tex)} $`);
+          continue;
+        }
+      }
+
+      const rendered = renderInlineTokens(inlineTok.children, ctx);
+      if (curSec === "objectives") objHasIntro = true;
+      if (curSec === "grading") {
+        if (/^备注\s*[：:]/.test(rawText)) {
+          hasManualGradingNote = true;
+          pushTo(curSec, `#syl-note[${rendered}]`);
+          continue;
+        }
+        gradingHasIntro = true;
+      }
+      if (curSec === "graduation" && isSyllabusSection7Caption(rawText)) {
+        continue;
+      }
+      if (curSec === "graduation" && /^备注\s*[：:]/.test(rawText)) {
+        if (gradTableCount <= 1) hasManualIndicatorNote = true;
+        else hasManualMatrixNote = true;
+        pushTo(curSec, `#syl-note[${rendered}]`);
+        continue;
+      }
+      if (curSec === "content" && /^【(?:掌握|理解|了解)/.test(rawText)) {
+        pushTo(curSec, `#syl-tag-line[${rendered}]`);
+        continue;
+      }
+      pushTo(curSec, rendered);
+      continue;
+    }
+  }
+
+  // Build final 7-section flow
+  const sectionsTyp = [];
+
+  // I. Course Information
+  sectionsTyp.push("#syl-h1[一、课程基本信息(I Course Information)]");
+  sectionsTyp.push("#syl-course-info-block()");
+  if (buckets.info.length) sectionsTyp.push(buckets.info.join("\n\n"));
+
+  // II. References
+  sectionsTyp.push("#syl-h1[二、阅读材料(II References)]");
+  if (buckets.references.length) sectionsTyp.push(buckets.references.join("\n\n"));
+
+  // III. Course Description and Objectives
+  sectionsTyp.push("#syl-h1[三、教学内容与学习目标(III Course Description and Objectives)]");
+  if (buckets.content.length) sectionsTyp.push(buckets.content.join("\n\n"));
+
+  // IV. Teaching Objectives
+  sectionsTyp.push("#syl-h1[四、教学目标(IV Teaching Objectives)]");
+  if (!objHasIntro) {
+    sectionsTyp.push(
+      "根据 OBE 理论，学生在修完该门课程后，在知识、能力、素质三个方面达到如下要求："
+    );
+    sectionsTyp.push(
+      "According to the OBE theory, upon completing this course, students must meet the following requirements in three areas: knowledge, skills, and competencies."
+    );
+  }
+  if (buckets.objectives.length) sectionsTyp.push(buckets.objectives.join("\n\n"));
+
+  // V. Course Outline
+  sectionsTyp.push("#syl-h1[五、教学进度(V Course Outline)]");
+  if (buckets.outline.length) sectionsTyp.push(buckets.outline.join("\n\n"));
+
+  // VI. Grading
+  sectionsTyp.push("#syl-h1[六、考核方式(VI Grading)]");
+  if (!gradingHasIntro) {
+    sectionsTyp.push("考核满分 100 分，包括平时考核和期末考核，各项具体评定办法见下表。");
+  }
+  if (buckets.grading.length) sectionsTyp.push(buckets.grading.join("\n\n"));
+  if (!hasManualGradingNote) {
+    const formula = buildDefaultGradingFormula(gradingRowsForFormula);
+    if (formula) {
+      sectionsTyp.push(`#syl-note[${escapeTypstText(formula)}]`);
+    }
+  }
+
+  // VII. Relationship Between Course Objectives and Graduation Requirements
+  sectionsTyp.push("#syl-h1[七、课程目标与毕业要求的支撑关系(VII The Relationship Between Course Objectives and Graduation Requirements)]");
+  if (buckets.graduation.length) {
+    // Inject official notes cleanly right after each table if user didn't supply manual ones
+    const gradOut = [];
+    let tblSeen = 0;
+    for (const chunk of buckets.graduation) {
+      gradOut.push(chunk);
+      if (chunk.startsWith("#syl-indicators-table(")) {
+        tblSeen = 1;
+        if (!hasManualIndicatorNote) {
+          gradOut.push(
+            "#syl-note[备注：需明确列出本门课程所支撑的 1-3 项核心毕业要求指标点。毕业要求指标点可参考培养方案-培养要求-本专业毕业要求指标点描述。]"
+          );
+        }
+      } else if (chunk.startsWith("#syl-matrix-table(")) {
+        tblSeen = 2;
+        if (!hasManualMatrixNote) {
+          gradOut.push(
+            "#syl-note[备注：课程目标按毕业要求指标点设定并反向支撑，对指标点的支持力度填写 H 或 M 或 L。H（强支撑）：课程目标对该指标点起直接、核心支撑作用；M（中支撑）：课程目标对该指标点起间接、辅助支撑作用；L（低支撑）：课程目标对该指标点起边缘、拓展性的弱支撑作用，仅通过少量教学环节间接覆盖该指标点的部分要求。]"
+          );
+        }
+      }
+    }
+    void tblSeen;
+    sectionsTyp.push(gradOut.join("\n\n"));
+  }
+
+  if (buckets.other.length) {
+    sectionsTyp.push(buckets.other.join("\n\n"));
+  }
+
+  const preamble = [
+    `#let syl-reading = ${reading ? "true" : "false"}`,
+    `#let syl-info = ${sylMeta.infoTyp}`,
+    "",
+  ].join("\n");
+
+  const docBody = [
+    "#syl-cover()",
+    "#show: syl-body-setup",
+    "",
+    sectionsTyp.join("\n\n"),
+    "",
+  ].join("\n");
+
+  return {
+    mainTyp: [preamble, layoutTyp, docBody].join("\n"),
+    usedAssets: ctx.usedAssets,
+    bibAtt: null,
+    extraIssues: ctx.extraIssues,
+    formMeta: sylMeta.info,
   };
 }

@@ -137,6 +137,15 @@ const RULE_LABELS = {
   "ZD-BODY": "双段正文",
   "ZD-PAGE": "A3 单页规格",
   "ZD-CHECK": "结构检查",
+  "SYL-COVER": "封面信息",
+  "SYL-INFO": "课程基本信息",
+  "SYL-CONTENT": "教学内容",
+  "SYL-OBE": "OBE 教学目标",
+  "SYL-OUTLINE": "教学进度",
+  "SYL-GRADING": "考核方式",
+  "SYL-MATRIX": "毕业要求支撑",
+  "SYL-PAGE": "页面版式",
+  "SYL-CHECK": "结构检查",
 };
 
 function formatFileSize(bytes) {
