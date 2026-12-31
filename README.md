@@ -103,8 +103,26 @@
 ### 在线使用（零配置）
 
 1. 打开 **[https://sztuopenhardware.github.io/sztu-md2pdf/](https://sztuopenhardware.github.io/sztu-md2pdf/)**。
-2. 在顶部选择「本科毕业论文」「项目报告」或「海报」，点「载入示例」体验对应模板，或点击「导入文稿」拖入 `.md` 及插图 / `.bib` / 头像二维码附件。
+2. 在顶部选择「本科毕业论文」「项目报告」「海报」或「教学文档」，点「载入示例」体验对应模板，或点击「导入文稿」拖入 `.md` 及插图 / `.bib` / 头像二维码附件。
 3. 核对右侧实时预览与「格式检查」结果后，点击「导出 PDF」即可下载标准 A4 或 A3 文档。
+
+### 本地 CLI 与 AI 助手（免浏览器快速编译）
+
+网页端适合人工交互预览与试用；批量转换、自动化脚本及 AI 编程助手（Antigravity、Claude Code、Codex 等）推荐使用随本站点托管的便携 Node.js CLI（仅需 `Node.js >= 18`，无需 `git` / Typst / Python）：
+
+- 机器与人类共读说明：[`/llms.txt`](https://sztuopenhardware.github.io/sztu-md2pdf/llms.txt)
+- AI Agent 技能说明：[`/cli/SKILL.md`](https://sztuopenhardware.github.io/sztu-md2pdf/cli/SKILL.md)
+- 单文件 CLI 编译器：[`/cli/sztu-md2pdf.mjs`](https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs)
+
+```powershell
+# Windows PowerShell（自动扫描本机学校字体，直出与网页版 1:1 一致的 PDF）
+$d = "$env:LOCALAPPDATA\sztu-md2pdf"
+New-Item -ItemType Directory -Force -Path $d | Out-Null
+Invoke-WebRequest "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -OutFile "$d\sztu-md2pdf.mjs"
+node "$d\sztu-md2pdf.mjs" ".\input.md" -o ".\output.pdf" --json
+```
+
+> 常规 13 类文档默认 `--mode school`（缺失核心学校字体时报错并提示 `--font-dir` 或 `--mode reading`）；海报类默认 `--mode reading`（内置 MiSans）。支持 `--check-only`、`--offline`、`--list-types` 等选项。
 
 ### 本地开发与构建
 

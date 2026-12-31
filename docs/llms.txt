@@ -1,0 +1,85 @@
+# sztu-md2pdf — 深圳技术大学文档工作台（在线预览与本地 CLI）
+
+> 站点地址：https://sztuopenhardware.github.io/sztu-md2pdf/
+>
+> **使用建议**：本网页端是面向人工交互预览、在线试用与可视化微调的单页应用（SPA）。对于**批量转换、自动化脚本及 AI 编程助手（Antigravity、Claude Code、Codex 等）**，推荐使用官方托管的**本地 Node.js CLI 编译器**（`./cli/sztu-md2pdf.mjs`）。本地 CLI 与网页版共用同一套排版核心与 15 套官方 `.typ` 模板，直接读取本机系统学校字体与同目录附件，无需浏览器点击、文件上传或字体权限弹窗，二次编译命中缓存后可在数秒内完成。
+
+## 关键资源入口
+
+- 便携 CLI 单文件（Node.js >= 18，零额外依赖）：https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs
+- AI Agent 技能说明（SKILL.md）：https://sztuopenhardware.github.io/sztu-md2pdf/cli/SKILL.md
+- 资源与模板版本清单（version.json）：https://sztuopenhardware.github.io/sztu-md2pdf/assets/version.json
+
+## 快速开始（零安装，无需 git / npm / Typst / Python）
+
+### Windows（PowerShell）
+
+```powershell
+# 首次下载 CLI 脚本到本地缓存目录（后续可重复使用）
+$dir = "$env:LOCALAPPDATA\sztu-md2pdf"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+Invoke-WebRequest -Uri "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -OutFile "$dir\sztu-md2pdf.mjs"
+
+# 本地编译（自动读取 YAML doc-type、同目录图片/.bib、本机学校字体）
+node "$dir\sztu-md2pdf.mjs" ".\input.md" -o ".\output.pdf" --json
+```
+
+### macOS / Linux（Bash）
+
+```bash
+DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sztu-md2pdf"
+mkdir -p "$DIR"
+curl -fsSL "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -o "$DIR/sztu-md2pdf.mjs"
+
+node "$DIR/sztu-md2pdf.mjs" ./input.md -o ./output.pdf --json
+```
+
+## 默认字体策略
+
+- **常规论文、表格与教学大纲（13 类）**：默认 `--mode school`，自动扫描本机系统字体目录，要求具备 6 类核心学校字体（`SimSun`、`SimHei`、`KaiTi`、`FangSong`、`Times New Roman`、`Courier New`）。可选字体（`STZhongsong`、`Calibri`、`STXingkai`、`FZXiaoBiaoSong-B05S`、`Microsoft YaHei`）检测到即自动启用，缺失时按模板规则回退并提示。若核心学校字体缺失，CLI 会以非零退出码终止并列出缺失字体；可通过 `--font-dir <dir>` 补充字体目录，或显式使用 `--mode reading` 降级为内置开源预览字体（仅建议用于预览）。
+- **海报（2 类：`lecture_poster`、`zd_seminar_poster`）**：默认 `--mode reading`，直接使用内置 MiSans 字体开箱即用。
+
+## 常用命令行选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `-o, --output <path>` | 输出 PDF 路径（默认与输入 `.md` 同目录同名） |
+| `-t, --type <docType>` | 显式指定文档类型或中文别名（默认读取 YAML 的 `doc-type`，否则 `thesis`） |
+| `-m, --mode <school\|reading>` | 强制指定字体模式 |
+| `--font-dir <dir>` | 额外扫描的字体目录（可重复） |
+| `--no-system-fonts` | 跳过默认系统字体目录，仅扫描 `--font-dir` |
+| `--attach <path>` | 额外附加图片 / `.bib` / `.pdf`（可重复；文内相对路径图片与单 `.bib` 会自动发现） |
+| `--bib <path>` | 显式指定 BibTeX 文献库路径 |
+| `--front-pdf <path>` | 为毕业论文指定前置封面或签字声明 PDF |
+| `--check-only` | 仅执行 `examine()` 格式检查，不生成 PDF |
+| `--write-fixed` | 将安全格式自动修正写回输入 `.md` 文件 |
+| `--json` | stdout 输出结构化 JSON 报告（进度日志输出到 stderr） |
+| `--offline` | 离线模式，仅使用本地缓存资源 |
+| `--local-docs <dir>` | 直接使用本地 `docs/` 目录作为模板与引擎来源 |
+| `--cache-dir <dir>` | 自定义缓存目录 |
+| `--list-types` | 列出全部 15 类支持文档及默认模式 |
+
+## 支持的全部 15 类文档模板
+
+| `doc-type` | 名称 | 尺寸 | 默认字体模式 | 常用别名 |
+| --- | --- | --- | --- | --- |
+| `taskbook` | 毕业论文（设计）任务书 | A4 | `school` | `任务书` |
+| `proposal` | 毕业论文（设计）开题报告 | A4 | `school` | `开题报告` |
+| `guidance` | 指导过程记录表 | A4 | `school` | `指导过程记录表`, `指导记录` |
+| `midterm` | 中期检查表 | A4 | `school` | `中期检查表`, `中期检查` |
+| `advisor_review` | 指导教师评审表（严格单页） | A4 | `school` | `advisor-review`, `指导教师评审表` |
+| `review` | 评阅人评审表（严格单页） | A4 | `school` | `评阅人评审表`, `评阅表` |
+| `defense` | 答辩记录表（严格单页） | A4 | `school` | `答辩记录表`, `答辩记录` |
+| `grade` | 成绩考核表（严格单页） | A4 | `school` | `成绩考核表`, `成绩表` |
+| `thesis` | 毕业论文（设计） | A4 | `school` | `论文`, `本科毕业论文`, `毕业论文` |
+| `practice_report` | 实践课程报告 | A4 | `school` | `practice-report`, `实践课程报告`, `项目报告` |
+| `honors_application` | 优等成绩申请表（固定 2 页） | A4 | `school` | `honors-application`, `优等成绩申请表` |
+| `grade_register` | 成绩登记表 | A4 | `school` | `grade-register`, `成绩登记表` |
+| `lecture_poster` | 名师进中学讲座海报 | A3 | `reading` (MiSans) | `lecture-poster`, `poster`, `讲座海报`, `海报` |
+| `zd_seminar_poster` | 中德邀请学术报告海报 | A3 | `reading` (MiSans) | `zd-seminar-poster`, `中德邀请学术报告`, `邀请学术报告` |
+| `course_syllabus` | 课程教学大纲 | A4 | `school` | `course-syllabus`, `syllabus`, `课程教学大纲`, `教学大纲` |
+
+## 隐私与安全边界
+
+- 所有文档解析、格式检查、Typst WASM 编译与 PDF 合成均在本机 Node.js 进程中完成，不会将任何文稿、图片或文献库上传到任何服务器。
+- 首次运行时，CLI 会从本站点下载并按 `version.json` 哈希缓存 `.wasm` 编译器、`.typ` 模板、规则文件与开源字体到用户本地缓存目录（Windows 默认 `%LOCALAPPDATA%\sztu-md2pdf`，macOS/Linux 默认 `~/.cache/sztu-md2pdf`），后续运行离线复用。

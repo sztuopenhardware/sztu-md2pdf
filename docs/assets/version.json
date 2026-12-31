@@ -1,6 +1,7 @@
 {
-  "build": "4b5899b1",
-  "bundle": "0b116c72",
+  "build": "3237844d",
+  "bundle": "7c271977",
+  "cli": "84054332",
   "assets": {
     "layout.typ": "00c09491",
     "taskbook_layout.typ": "c6c1cb2f",

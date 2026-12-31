@@ -5,6 +5,7 @@ import ThesisWorkbench from "./components/ThesisWorkbench.jsx";
 import BackgroundPattern from "./components/BackgroundPattern.jsx";
 import ThemeSwitch from "./components/ThemeSwitch.jsx";
 import BrandCubeIcon from "./components/BrandCubeIcon.jsx";
+import CliGuideModal from "./components/CliGuideModal.jsx";
 import { POSTER_DOC_ORDER, REPORT_DOC_ORDER, TEACHING_DOC_ORDER } from "./lib/docConfig.js";
 
 const NAV_ITEMS = [
@@ -18,6 +19,7 @@ const THEME_STORAGE_KEY = "sztu-theme-mode";
 
 const App = () => {
   const [activeModule, setActiveModule] = useState("thesis");
+  const [cliModalOpen, setCliModalOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     try {
       return localStorage.getItem(THEME_STORAGE_KEY) === "dark";
@@ -56,6 +58,14 @@ const App = () => {
             </div>
 
             <div className="header-right">
+              <CliGuideBtn
+                type="button"
+                $dark={darkMode}
+                onClick={() => setCliModalOpen(true)}
+                title="网页适合在线试用；批量与 AI 助手推荐使用本地 CLI"
+              >
+                本地 CLI / AI
+              </CliGuideBtn>
               <ThemeSwitch checked={darkMode} onChange={setDarkMode} />
             </div>
           </div>
@@ -97,6 +107,11 @@ const App = () => {
           )}
         </main>
       </AppLayer>
+      <CliGuideModal
+        open={cliModalOpen}
+        dark={darkMode}
+        onClose={() => setCliModalOpen(false)}
+      />
     </>
   );
 };
@@ -156,7 +171,7 @@ const StickyHeader = styled.header`
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 10px;
   }
 
   @media (max-width: 960px) {
@@ -186,6 +201,24 @@ const StickyHeader = styled.header`
     .nav-center {
       grid-area: nav;
     }
+  }
+`;
+
+const CliGuideBtn = styled.button`
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font: 600 12px/1 "Microsoft YaHei", "PingFang SC", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  color: ${({ $dark }) => ($dark ? "#b7c5ff" : "#3660ea")};
+  border: 1px solid ${({ $dark }) => ($dark ? "rgba(138, 164, 252, 0.3)" : "#cdd9fc")};
+  background: ${({ $dark }) => ($dark ? "rgba(110, 143, 251, 0.1)" : "#f3f6ff")};
+
+  &:hover {
+    background: ${({ $dark }) => ($dark ? "rgba(110, 143, 251, 0.2)" : "#e7eeff")};
+    border-color: ${({ $dark }) => ($dark ? "rgba(138, 164, 252, 0.55)" : "#8aa7fa")};
   }
 `;
 

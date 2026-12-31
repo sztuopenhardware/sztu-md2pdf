@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="深圳技术大学 Markdown 转标准 PDF 工作台（覆盖毕业论文、表格、项目报告、A3 海报、课程教学大纲共 15 类模板）。网页端适合人工交互预览与试用；批量转换、自动化与 AI 编程助手可使用官方本地 Node.js CLI（./cli/sztu-md2pdf.mjs），说明文档见 ./llms.txt 与 ./cli/SKILL.md。">
+  <link rel="alternate" type="text/markdown" href="./llms.txt" title="sztu-md2pdf Local CLI &amp; AI Documentation">
   <title>文档工作台 · 深圳技术大学</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
@@ -10,6 +12,22 @@
   <script defer src="./vendor/katex/katex.min.js"></script>
 </head>
 <body>
+  <noscript>
+    <div style="max-width:760px;margin:40px auto;padding:20px 24px;font:15px/1.75 system-ui,-apple-system,'Microsoft YaHei',sans-serif;color:#1e293b;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;">
+      <h1 style="margin:0 0 10px;font-size:20px;">深圳技术大学文档工作台（sztu-md2pdf）</h1>
+      <p>本网页用于浏览器内人工交互预览、试用与可视化微调（需要启用 JavaScript）。</p>
+      <p><strong>本地命令行编译（推荐用于批量处理、自动化脚本及 AI 编程助手）</strong>：无需打开浏览器、无需上传文件或字体授权弹窗，直接读取本机系统学校字体并与网页版 1:1 同源编译全部 15 类官方模板。</p>
+      <ul>
+        <li>完整说明文档（llms.txt）：<a href="./llms.txt">./llms.txt</a></li>
+        <li>AI 技能说明（SKILL.md）：<a href="./cli/SKILL.md">./cli/SKILL.md</a></li>
+        <li>便携 CLI 脚本（Node.js &gt;= 18）：<a href="./cli/sztu-md2pdf.mjs">./cli/sztu-md2pdf.mjs</a></li>
+      </ul>
+      <pre style="padding:12px;background:#0f172a;color:#e2e8f0;border-radius:8px;overflow:auto;"><code># Windows PowerShell
+$d="$env:LOCALAPPDATA\sztu-md2pdf"; md -Force $d | Out-Null
+iwr "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -OutFile "$d\sztu-md2pdf.mjs"
+node "$d\sztu-md2pdf.mjs" ".\input.md" -o ".\output.pdf" --json</code></pre>
+    </div>
+  </noscript>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

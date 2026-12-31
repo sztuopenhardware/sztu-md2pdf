@@ -105,13 +105,17 @@ def stamp_docs_versions():
                 bundle_hasher.update(p.read_bytes())
     bundle_ver = bundle_hasher.hexdigest()[:8]
 
+    cli_path = DOCS / "cli" / "sztu-md2pdf.mjs"
+    cli_ver = sha256_short(cli_path.read_bytes()) if cli_path.is_file() else ""
+
     build_payload = json.dumps(
-        {"bundle": bundle_ver, "assets": asset_hashes},
+        {"bundle": bundle_ver, "cli": cli_ver, "assets": asset_hashes},
         sort_keys=True,
     ).encode("utf-8")
     manifest = {
         "build": sha256_short(build_payload),
         "bundle": bundle_ver,
+        "cli": cli_ver,
         "assets": asset_hashes,
     }
     manifest_text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
@@ -131,6 +135,12 @@ def main():
         p = assets_dir / rel
         if not p.is_file() or p.stat().st_size == 0:
             raise FileNotFoundError(f"Missing required static asset: {p.relative_to(BASE)}")
+
+    # 1b. Verify required CLI & AI documentation assets in docs/
+    for rel in ("llms.txt", "cli/SKILL.md", "cli/sztu-md2pdf.mjs"):
+        p = DOCS / rel
+        if not p.is_file() or p.stat().st_size == 0:
+            raise FileNotFoundError(f"Missing required CLI/AI asset: {p.relative_to(BASE)}")
 
     # 2. Verify bundled NotoSerifSC + download pinned open-source math/mono fonts if missing
     fonts_dir = DOCS / "fonts"

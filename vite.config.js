@@ -39,7 +39,7 @@ function docsStaticAndBuildPlugin() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const urlPath = (req.url || "/").split("?")[0];
-        if (!/^\/(?:assets|fonts|vendor)\//.test(urlPath)) {
+        if (!/^\/(?:assets|fonts|vendor|cli)\/|^\/llms\.txt$/.test(urlPath)) {
           return next();
         }
         const safeRel = path.normalize(decodeURIComponent(urlPath)).replace(/^[/\\]+/, "");
