@@ -1,0 +1,13 @@
+services:
+  web:
+    image: nginx@sha256:0e52bd054126cdc040b1276c0af347aeb02a41b9cfe305d6094767ac30e97949
+    user: "65532:65532"
+    entrypoint: ["nginx", "-c", "/etc/md2pdf/nginx.conf", "-g", "daemon off;"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777"]
+    ports: ["127.0.0.1:5246:5246"]
+    volumes:
+      - ../../docs:/srv/site:ro
+      - ./nginx.conf:/etc/md2pdf/nginx.conf:ro
