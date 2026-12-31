@@ -1,19 +1,21 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="文档工作台 sztu-md2pdf：基于 React 与 Typst WASM 的深圳技术大学浏览器本地 Markdown 排版工具集，覆盖 A4 论文表格与 A3 矢量海报">
+  <img src="./assets/readme/hero.svg" width="100%" alt="文档工作台 sztu-md2pdf：基于 React、Typst WASM 与便携 Node.js CLI 的深圳技术大学本地 Markdown 排版工具集，覆盖 4 大模块 15 类官方模板">
 </p>
 
 <p align="center">
   在线访问：<a href="https://sztuopenhardware.github.io/sztu-md2pdf/"><strong>https://sztuopenhardware.github.io/sztu-md2pdf/</strong></a>
   &nbsp;·&nbsp;
-  <a href="#本科毕业论文工作台9-类文档">13 类官方模板</a>
+  <a href="#本科毕业论文工作台9-类文档">15 类官方模板</a>
   &nbsp;·&nbsp;
   <a href="#本地编译机制与隐私边界">本地编译机制</a>
   &nbsp;·&nbsp;
-  <a href="#本地开发与构建">快速开始与开发</a>
+  <a href="#本地-cli-与-ai-助手免浏览器快速编译">本地 CLI / AI</a>
+  &nbsp;·&nbsp;
+  <a href="#本地开发与构建">本地开发</a>
 </p>
 
 <p align="center">
-  <img src="./assets/readme/workbench-light.png" width="100%" alt="文档工作台本科毕业论文浅色模式界面实景：顶部三模块切换栏、左侧 Markdown 与 YAML 编辑区、右侧实时预览区及操作栏">
+  <img src="./assets/readme/workbench-light.png" width="100%" alt="文档工作台本科毕业论文浅色模式界面实景：顶部四模块切换栏、本地 CLI/AI 按钮、左侧 Markdown 与 YAML 编辑区、右侧实时预览区及操作栏">
 </p>
 
 <details open>
@@ -32,12 +34,12 @@
   </p>
 </details>
 
-基于 React + `styled-components` + Vite 构建的浏览器本地文档排版单页应用（SPA），无需安装 TeX Live、XeLaTeX、Word、Python 或 Pandoc。打开网页即可通过顶部导航在 <strong>「本科毕业论文」「项目报告」「海报」</strong> 三大模块间原地无刷新切换，在本地完成格式检查、实时预览与 1:1 对齐深圳技术大学官方模板的标准 **A4 论文表格**和 **A3 矢量讲座海报** PDF 导出。**全程无服务器上传，文稿与附件始终保留在本机浏览器。**
+基于 React + `styled-components` + Vite 构建的 <strong>Web 与便携 CLI 双端本地文档排版工具集</strong>，无需安装 TeX Live、XeLaTeX、Word 或 Pandoc。打开网页即可在 <strong>「本科毕业论文」「项目报告」「海报」「教学文档」</strong> 四大模块（共 **15 类官方模板**，单文件 Markdown 上限 **10 MB**）间原地无刷新切换，完成格式检查、实时预览与 1:1 对齐深圳技术大学官方模板的标准 **A4 文档表格**与 **A3 矢量海报** PDF 导出；批量转换与 AI 编程助手可直接使用同核便携 Node.js CLI。**全程无服务器上传，文稿与附件始终保留在本机。**
 
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-docs.svg" width="100%" alt="01 三大模块、13 类官方模板一站覆盖">
+  <img src="./assets/readme/section-docs.svg" width="100%" alt="01 四大模块、15 类官方模板一站覆盖">
 </p>
 
 ### 本科毕业论文工作台（9 类文档）
@@ -62,42 +64,52 @@
 
 | 序号 | 下拉框名称 | `doc-type` 值 / 别名 | 核心排版特性与 Markdown 约定 |
 | --- | --- | --- | --- |
-| 1 | `1 实践课程报告` | `practice_report` / `practice-report` / `实践课程报告` / `项目报告` | 生成含课程编号/任课教师/实践地点的官方封面、自动目录、对齐 2026 毕业论文规范的正文（图表公式按章编号）以及独立教师批阅与成绩末页 |
-| 2 | `2 优等成绩申请表` | `honors_application` / `honors-application` / `优等成绩申请表` | 按「附件4-优等成绩申请表」8 列结构排版，自动计算累计学时与纯矢量勾选框；固定 2 页（第 2 页含成绩评定小组意见与官方「填表说明」） |
-| 3 | `3 成绩登记表` | `grade_register` / `grade-register` / `成绩登记表` | 按「附件5-(新)成绩登记表」9 列结构排版，自动按 20%/50%/30% 权重计算总分、统计授课人数、多页重复表头并附纯矢量绩点对照表 |
+| 1 | `1 实践课程报告` | `practice_report` / `practice-report` / `实践课程报告` / `项目报告` | 生成含课程编号/任课教师/实践地点的官方封面、自动目录、对齐 2026 毕业论文规范的正文（图表公式按章编号）以及独立教师批阅与成绩末页（`SG04027` 自动切换 5 栏批阅页） |
+| 2 | `2 优等成绩申请表` | `honors_application` / `honors-application` / `优等成绩申请表` | 按「附件4-优等成绩申请表」8 列结构排版，支持 YAML `course-name` 自定义课程名，自动计算累计学时与纯矢量勾选框；固定 2 页（第 2 页含成绩评定小组意见与官方「填表说明」） |
+| 3 | `3 成绩登记表` | `grade_register` / `grade-register` / `成绩登记表` | 按官方附件 5 结构排版，自动按课程模板权重计算总分（通用 9 列 20%/50%/30%，`SG04027` 自动切换 10 列 20%/40%/30%/10%）、统计授课人数、多页重复表头并附纯矢量绩点对照表 |
 
-### 海报编辑室（1 类文档）
+### 海报编辑室（2 类文档）
 
-切换顶部胶囊导航至「海报」，即可用 Markdown 生成可印刷的矢量宣传海报：
+切换顶部胶囊导航至「海报」，即可用 Markdown 生成可印刷的单页纵向 **A3（297mm × 420mm）** 矢量宣传海报：
 
 | 序号 | 下拉框名称 | `doc-type` 值 / 别名 | 核心排版特性与 Markdown 约定 |
 | --- | --- | --- | --- |
-| 1 | `1 讲座海报` | `lecture_poster` / `lecture-poster` / `poster` / `讲座海报` / `活动海报` / `海报` | 等比实时 Typst SVG 预览、字号/行距微调条与底部间距溢出提示、主讲人头像自动居中正圆裁切、自定义二维码与联系方式、内置 MiSans 字体，一键导出单页纵向 **A3（297mm × 420mm）** 矢量 PDF |
+| 1 | `1 名师进中学海报` | `lecture_poster` / `lecture-poster` / `poster` / `名师进中学海报` / `讲座海报` | 全矢量深蓝紫版式、等比实时 Typst SVG 预览、字号/行距微调条与底部间距溢出提示、主讲人头像自动居中正圆裁切、自定义二维码与联系方式、内置 MiSans 字体 |
+| 2 | `2 中德邀请学术报告` | `zd_seminar_poster` / `zd-seminar-poster` / `zd_seminar` / `中德邀请学术报告` / `邀请学术报告` | 双纯矢量校院徽与蓝绿波浪底图、真排版实时预览、主讲人头像双环正圆裁切（留空自动拓宽左侧题目区）、内置 MiSans 字体 |
+
+### 教学文档编辑室（1 类文档）
+
+切换顶部胶囊导航至「教学文档」，即可编写标准课程教学文档：
+
+| 序号 | 下拉框名称 | `doc-type` 值 / 别名 | 核心排版特性与 Markdown 约定 |
+| --- | --- | --- | --- |
+| 1 | `1 课程教学大纲` | `course_syllabus` / `course-syllabus` / `syllabus` / `课程教学大纲` / `教学大纲` | 按官方「附件1 课程教学大纲（Course Syllabus）」排版：封面无页码且自动移除空白页、正文自第 1 页起居中编页码、第三部分子板块按需自动顺延编号、第四/六部分表格自动纵向合并 |
 
 > 所有表格中的**教师评语、成绩、中期勾选、签名与日期字段均支持留空**：填写则自动排版填入，留空则严格保留官方空白书写格、未勾选框或空白年月日位供打印手签。每类文档均内置可直接修改试用的完整示范文稿（点击「载入示例」即可查看）。
 
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-architecture.svg" width="100%" alt="02 零安装、零上传：浏览器本地排版机制">
+  <img src="./assets/readme/section-architecture.svg" width="100%" alt="02 零安装、零上传：Web 与 CLI 同核本地排版">
 </p>
 
 <p align="center">
-  <img src="./assets/readme/workflow.svg" width="100%" alt="浏览器本地四步排版流水线：编写与导入、实时预览校验、Typst WASM 本地编译渲染、标准 A4/A3 PDF 导出与 Strict CSP 隐私边界">
+  <img src="./assets/readme/workflow.svg" width="100%" alt="Web 与 CLI 同核本地四步排版流水线：编写与导入、预览与规则校验、同核 WASM 编译、标准 PDF 导出与 Strict CSP 隐私边界">
 </p>
 
 ### 本地编译机制与隐私边界
 
+- **Web 与 CLI 共用排版核心**：浏览器 SPA 与便携单文件 CLI（`docs/cli/sztu-md2pdf.mjs`）复用同一套 `src/lib/compilerCore.js`、`checks.js`、`md2typst.js` 与 **15 套官方 `.typ` 模板**，确保网页预览与本地命令行输出 1:1 一致。
 - **即时预览与交互式插图排布**：编辑器通过 `markdown-it` 与自托管 KaTeX 实时同步渲染，内置 `rules.json` 规则检查器定位格式问题行；论文与报告模式支持点击预览区插图打开 `FigureLayoutModal`，可视化调整缩放比例、多图并排组与交叉引用。
-- **海报等比矢量预览与排版微调**：海报模式调用自托管 `typst_ts_renderer_bg.wasm` 实时渲染等比 A3 SVG，配合 `PosterTypographyBar` 快捷调整标题/正文/行距并实时提醒底部间距溢出。
-- **纯前端 WASM 编译与单页门禁**：通过 `tex2typst` 将 LaTeX 公式转换为 Typst 语法，由 `@myriaddreamin/typst.ts` WASM 引擎编译 13 套官方 `.typ` 模板，再经 `pdf-lib` 拼合矢量校名封面（`school_title.pdf`）；单页表格内置 `SINGLE_PAGE_OVERFLOW` 门禁防止意外跨页。
-- **多轨字体策略**：论文与表格默认内置开源阅读字体（子集化 Noto Serif SC / NewCMMath / DejaVu Sans Mono），正式提交时可通过浏览器 Local Font Access API 读取本机学校规定字体或手动导入字体文件；海报模式默认内置 MiSans 字体开箱即用。
-- **严格隐私隔离**：生产构建注入严格内容安全策略（`default-src 'none'; connect-src 'self'`），文稿、插图、头像二维码与 `.bib` 文献库全程仅在本地浏览器内存中处理。
+- **双海报等比矢量预览与排版微调**：海报模式调用自托管 `typst_ts_renderer_bg.wasm` 实时渲染等比 A3 SVG，配合 `PosterTypographyBar` 快捷调整标题/正文/行距并实时提醒底部间距溢出。
+- **纯前端 WASM 编译与单页门禁**：通过 `tex2typst` 将 LaTeX 公式转换为 Typst 语法，由 `@myriaddreamin/typst.ts` WASM 引擎编译官方 `.typ` 模板，再经 `pdf-lib` 拼合矢量校名封面（`school_title.pdf`）；单页表格内置 `SINGLE_PAGE_OVERFLOW` 门禁防止意外跨页。
+- **多轨字体策略**：13 类 A4 论文、表格与教学大纲支持本机学校规定字体（Web 端 Local Font Access API，CLI 端自动扫描系统字体目录 `--mode school`）或开源子集化预览字体（Noto Serif SC / NewCMMath / DejaVu Sans Mono）；2 类 A3 海报默认内置 MiSans 字体开箱即用。
+- **严格隐私隔离**：生产构建注入严格内容安全策略（`default-src 'none'; connect-src 'self'`），文稿、插图、头像二维码与 `.bib` 文献库全程仅在本机内存/进程中处理。
 
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-quickstart.svg" width="100%" alt="03 一分钟上手：在线使用或本地二次开发">
+  <img src="./assets/readme/section-quickstart.svg" width="100%" alt="03 一分钟上手：在线网页、本地 CLI 与二次开发">
 </p>
 
 ### 在线使用（零配置）
@@ -122,7 +134,15 @@ Invoke-WebRequest "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pd
 node "$d\sztu-md2pdf.mjs" ".\input.md" -o ".\output.pdf" --json
 ```
 
-> 常规 13 类文档默认 `--mode school`（缺失核心学校字体时报错并提示 `--font-dir` 或 `--mode reading`）；海报类默认 `--mode reading`（内置 MiSans）。支持 `--check-only`、`--offline`、`--list-types` 等选项。
+```bash
+# macOS / Linux Bash
+DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sztu-md2pdf"
+mkdir -p "$DIR"
+curl -fsSL "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -o "$DIR/sztu-md2pdf.mjs"
+node "$DIR/sztu-md2pdf.mjs" ./input.md -o ./output.pdf --json
+```
+
+> 13 类 A4 论文/表格/教学大纲默认 `--mode school`（缺失核心学校字体时报错并提示 `--font-dir` 或 `--mode reading`）；2 类 A3 海报默认 `--mode reading`（内置 MiSans）。支持 `--check-only`、`--write-fixed`、`--offline`、`--list-types` 等选项。
 
 ### 本地开发与构建
 
@@ -133,7 +153,7 @@ npm install
 # 2. 启动本地实时热更新预览（默认 http://127.0.0.1:5173/）
 npm run dev
 
-# 3. 构建生产静态产物到 docs/ 并刷新版本清单（需 Python 3）
+# 3. 同时构建前端 SPA 与便携 CLI 到 docs/（需 Node.js >= 18）并刷新版本清单（需 Python 3）
 npm run build
 python build_pages.py
 ```
@@ -143,10 +163,11 @@ python build_pages.py
 | 路径 | 说明 |
 | --- | --- |
 | `index.html`、`vite.config.js`、`package.json` | Vite + React 工程入口与生产构建配置（注入 Strict CSP 并输出至 `docs/`） |
-| `src/App.jsx`、`src/styles/GlobalStyle.js` | 单页应用外壳、顶部三模块胶囊导航（`TopNavRadio`）与浅/深色主题设计系统 |
-| `src/components/` | `ThesisWorkbench.jsx`（工作台核心）、`FigureLayoutModal.jsx`（插图排布弹窗）、`PosterTypographyBar.jsx`（海报排版微调条）、`DocTypeSelect.jsx`、`CodeEditorPane.jsx`、`ExportButton.jsx` 等组件 |
-| `src/lib/` | `docConfig.js`、`checks.js`、`md2typst.js`、`figureLayout.js`、`preview.js`、`compiler.js` |
-| `docs/` | GitHub Pages 发布目录，含构建产物、13 套官方 `.typ` 模板与示例、自托管 SVG/字体及 WASM 运行时 |
+| `src/App.jsx`、`src/styles/GlobalStyle.js` | 单页应用外壳、顶部四模块胶囊导航（`TopNavRadio`）、`CliGuideModal` 入口与浅/深色主题系统 |
+| `src/components/` | `ThesisWorkbench.jsx`、`FigureLayoutModal.jsx`、`PosterTypographyBar.jsx`、`CliGuideModal.jsx`、`DocTypeSelect.jsx`、`CodeEditorPane.jsx`、`ExportButton.jsx` 等组件 |
+| `src/lib/` | `docConfig.js`、`checks.js`、`md2typst.js`、`figureLayout.js`、`preview.js`、`compilerCore.js`、`compiler.js` |
+| `src/cli/`、`scripts/build-cli.mjs` | 便携单文件 Node.js CLI 源码与打包脚本（输出至 `docs/cli/sztu-md2pdf.mjs`） |
+| `docs/` | GitHub Pages 发布目录，含构建产物、15 套官方 `.typ` 模板与示例、`llms.txt`、`cli/`、自托管字体与 WASM 运行时 |
 | `assets/readme/` | README 首页使用的项目原生 SVG 视觉模块与工作台实景截图 |
 | `build_pages.py` | 校验 `docs/assets/`、`docs/fonts/`、`docs/vendor/` 完整性并生成 `docs/assets/version.json` |
 | `.github/workflows/pages.yml` | GitHub Pages 手动触发部署备份工作流（仓库默认由 `main` 分支 `/docs` 目录发布） |
