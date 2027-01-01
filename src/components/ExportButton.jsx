@@ -30,7 +30,6 @@ const ExportButton = ({
       <button id={id} type="button" className="export-loading" disabled aria-busy="true">
         <svg
           aria-hidden="true"
-          role="status"
           viewBox="0 0 100 101"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
@@ -81,6 +80,10 @@ const StyledWrapper = styled.div`
     margin-right: 0.55rem;
     color: #ffffff;
     animation: spin_357 1s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-duration: 6s;
+    }
   }
 
   @keyframes spin_357 {

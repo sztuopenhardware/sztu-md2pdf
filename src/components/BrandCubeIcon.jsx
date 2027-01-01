@@ -48,7 +48,9 @@ const StyledWrapper = styled.div`
     height: 32px;
     transform-style: preserve-3d;
     transform: rotateX(-28deg);
-    animation: ${spinCube} 4.5s linear infinite;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ${spinCube} 4.5s linear infinite;
+    }
   }
 
   .cube-wrapper {

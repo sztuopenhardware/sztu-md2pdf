@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import styled, { css } from "styled-components";
+import { attachDialogLightDismissFallback } from "../lib/dialogUtils.js";
 
 const PWSH_CMD = `$d = "$env:LOCALAPPDATA\\sztu-md2pdf"
 New-Item -ItemType Directory -Force -Path $d | Out-Null
@@ -11,66 +12,99 @@ mkdir -p "$DIR"
 curl -fsSL "https://sztuopenhardware.github.io/sztu-md2pdf/cli/sztu-md2pdf.mjs" -o "$DIR/sztu-md2pdf.mjs"
 node "$DIR/sztu-md2pdf.mjs" ./input.md -o ./output.pdf --json`;
 
+function legacyCopy(text) {
+  const previousFocus = document.activeElement;
+  const field = Object.assign(document.createElement("textarea"), { value: text });
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand("copy");
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+
 const CliGuideModal = ({ open = false, dark = false, onClose }) => {
   const [shell, setShell] = useState("pwsh");
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState("idle"); // "idle" | "copied" | "failed"
+  const [copyNotice, setCopyNotice] = useState("");
+  const dlgRef = useRef(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const copyTimerRef = useRef(null);
+  const lastNoticeRef = useRef("");
+  const headingId = useId();
 
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose?.();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const dlg = dlgRef.current;
+    if (!dlg) return undefined;
+    if (open) {
+      if (!dlg.open) dlg.showModal();
+      return attachDialogLightDismissFallback(dlg, () => {
+        if (openRef.current) onClose?.();
+      });
+    }
+    if (dlg.open) dlg.close();
+    return undefined;
   }, [open, onClose]);
 
   useEffect(() => {
-    setCopied(false);
+    clearTimeout(copyTimerRef.current);
+    setCopyState("idle");
+    setCopyNotice("");
+    return () => clearTimeout(copyTimerRef.current);
   }, [shell, open]);
 
-  if (!open) return null;
-
   const cmdText = shell === "pwsh" ? PWSH_CMD : BASH_CMD;
+
+  const announceCopy = (ok) => {
+    clearTimeout(copyTimerRef.current);
+    let msg = ok ? "已复制" : "复制失败";
+    if (msg === lastNoticeRef.current) {
+      msg += "\u00A0";
+    }
+    lastNoticeRef.current = msg;
+    setCopyState(ok ? "copied" : "failed");
+    setCopyNotice("");
+    requestAnimationFrame(() => setCopyNotice(msg));
+    copyTimerRef.current = setTimeout(() => {
+      setCopyState("idle");
+      setCopyNotice("");
+    }, 2000);
+  };
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(cmdText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      announceCopy(true);
     } catch {
-      const ta = document.createElement("textarea");
-      ta.value = cmdText;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-      } finally {
-        document.body.removeChild(ta);
-      }
+      const ok = legacyCopy(cmdText);
+      announceCopy(ok);
     }
   };
 
   return (
-    <Overlay
+    <Dialog
+      ref={dlgRef}
+      data-mwg-dialog=""
+      closedby="any"
       $dark={dark}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cli-guide-heading"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
+      aria-labelledby={headingId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (openRef.current) onClose?.();
+      }}
+      onClose={() => {
+        if (openRef.current) onClose?.();
       }}
     >
       <div className="modal">
         <div className="modal-head">
           <div>
-            <h2 id="cli-guide-heading">本地 CLI 与 AI 助手快速编译</h2>
+            <h2 id={headingId}>本地 CLI 与 AI 助手快速编译</h2>
             <p className="subtitle">
               本网页适合人工在线预览与试用；批量转换、自动化脚本及 AI 编程助手（如 Antigravity）推荐使用官方本地 CLI。
             </p>
@@ -108,11 +142,22 @@ const CliGuideModal = ({ open = false, dark = false, onClose }) => {
                 macOS / Linux
               </button>
             </div>
-            <button type="button" className="copy-btn" onClick={handleCopy}>
-              {copied ? "已复制" : "复制命令"}
-            </button>
+            <div className="copy-wrap">
+              <button
+                type="button"
+                className="copy-btn"
+                data-copied={copyState === "copied" ? "" : undefined}
+                data-failed={copyState === "failed" ? "" : undefined}
+                onClick={handleCopy}
+              >
+                {copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制命令"}
+              </button>
+              <span className="visually-hidden" role="status" aria-live="polite">
+                {copyNotice}
+              </span>
+            </div>
           </div>
-          <pre>
+          <pre tabIndex={0} aria-label={shell === "pwsh" ? "Windows PowerShell 命令" : "macOS / Linux 命令"}>
             <code>{cmdText}</code>
           </pre>
         </div>
@@ -133,25 +178,35 @@ const CliGuideModal = ({ open = false, dark = false, onClose }) => {
           </a>
         </div>
       </div>
-    </Overlay>
+    </Dialog>
   );
 };
 
-const Overlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 65;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: ${({ $dark }) =>
-    $dark ? "rgba(0, 0, 0, 0.65)" : "rgba(12, 15, 28, 0.42)"};
-  backdrop-filter: blur(6px);
+const Dialog = styled.dialog`
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+
+  &[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &::backdrop {
+    background: ${({ $dark }) =>
+      $dark ? "rgba(0, 0, 0, 0.65)" : "rgba(12, 15, 28, 0.42)"};
+    backdrop-filter: blur(6px);
+  }
 
   .modal {
     width: min(640px, 94vw);
     max-height: 90vh;
+    max-height: 90dvh;
     overflow-y: auto;
     border-radius: 16px;
     padding: 22px 24px 20px;
@@ -270,7 +325,15 @@ const Overlay = styled.div`
     color: #e2e8f0;
   }
 
+  .copy-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
   .copy-btn {
+    min-inline-size: 64px;
+    min-block-size: 26px;
     padding: 4px 10px;
     border-radius: 6px;
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -284,6 +347,16 @@ const Overlay = styled.div`
   .copy-btn:hover {
     background: rgba(74, 116, 251, 0.5);
     border-color: rgba(123, 155, 255, 0.65);
+  }
+
+  .copy-btn[data-copied] {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.65);
+  }
+
+  .copy-btn[data-failed] {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: rgba(248, 113, 113, 0.65);
   }
 
   pre {

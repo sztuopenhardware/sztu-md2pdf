@@ -87,21 +87,15 @@ function normalizeBaseUrl(url) {
 }
 
 async function fetchUrlBytes(url, timeoutMs = 60000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { "User-Agent": "sztu-md2pdf-cli" },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} (${url})`);
-    }
-    const ab = await res.arrayBuffer();
-    return new Uint8Array(ab);
-  } finally {
-    clearTimeout(timer);
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { "User-Agent": "sztu-md2pdf-cli" },
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} (${url})`);
   }
+  const ab = await res.arrayBuffer();
+  return new Uint8Array(ab);
 }
 
 export class AssetStore {
@@ -164,7 +158,7 @@ export class AssetStore {
         this.manifest = cached;
         return this.manifest;
       }
-      throw new Error(`无法拉取资源清单 ${url}：${err.message}`);
+      throw new Error(`无法拉取资源清单 ${url}：${err.message}`, { cause: err });
     }
   }
 

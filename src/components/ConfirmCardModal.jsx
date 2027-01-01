@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import styled, { css } from "styled-components";
+import { attachDialogLightDismissFallback } from "../lib/dialogUtils.js";
 
 const ConfirmCardModal = ({
   open = false,
@@ -13,30 +14,37 @@ const ConfirmCardModal = ({
   onConfirm,
   onCancel,
 }) => {
+  const dlgRef = useRef(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const headingId = useId();
+
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCancel?.();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const dlg = dlgRef.current;
+    if (!dlg) return undefined;
+    if (open) {
+      if (!dlg.open) dlg.showModal();
+      return attachDialogLightDismissFallback(dlg, () => {
+        if (openRef.current) onCancel?.();
+      });
+    }
+    if (dlg.open) dlg.close();
+    return undefined;
   }, [open, onCancel]);
 
-  if (!open) return null;
-
   return (
-    <Overlay
+    <Dialog
+      ref={dlgRef}
+      data-mwg-dialog=""
+      closedby="any"
       $dark={dark}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-card-heading"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onCancel?.();
-        }
+      aria-labelledby={headingId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (openRef.current) onCancel?.();
+      }}
+      onClose={() => {
+        if (openRef.current) onCancel?.();
       }}
     >
       <div className="card">
@@ -67,9 +75,9 @@ const ConfirmCardModal = ({
           <circle cx="32" cy="44" r="2.6" fill="currentColor" />
         </svg>
 
-        <p id="confirm-card-heading" className="cookieHeading">
+        <h2 id={headingId} className="cookieHeading">
           {title}
-        </p>
+        </h2>
 
         <p className="cookieDescription">
           {description}
@@ -93,26 +101,35 @@ const ConfirmCardModal = ({
           <button type="button" className="acceptButton" onClick={onConfirm}>
             {confirmText}
           </button>
-          <button type="button" className="declineButton" onClick={onCancel}>
+          <button type="button" className="declineButton" autoFocus onClick={onCancel}>
             {cancelText}
           </button>
         </div>
       </div>
-    </Overlay>
+    </Dialog>
   );
 };
 
-const Overlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: ${({ $dark }) =>
-    $dark ? "rgba(0, 0, 0, 0.62)" : "rgba(12, 15, 28, 0.42)"};
-  backdrop-filter: blur(6px);
+const Dialog = styled.dialog`
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+
+  &[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &::backdrop {
+    background: ${({ $dark }) =>
+      $dark ? "rgba(0, 0, 0, 0.62)" : "rgba(12, 15, 28, 0.42)"};
+    backdrop-filter: blur(6px);
+  }
 
   .card {
     width: min(340px, 92vw);
@@ -202,7 +219,7 @@ const Overlay = styled.div`
     font-size: 13px;
     font-weight: 600;
     border-radius: 20px;
-    transition: all 0.25s ease;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
 
     ${({ $dark }) =>
       $dark
@@ -237,7 +254,7 @@ const Overlay = styled.div`
     font-size: 13px;
     font-weight: 600;
     border-radius: 20px;
-    transition: all 0.25s ease;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
 
     ${({ $dark }) =>
       $dark

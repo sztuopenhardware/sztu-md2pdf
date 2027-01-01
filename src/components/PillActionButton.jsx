@@ -110,6 +110,21 @@ const StyledWrapper = styled.div`
     opacity: 0.56;
     cursor: not-allowed;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn {
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled),
+    .btn:active:not(:disabled) {
+      transform: none;
+    }
+
+    .btn::after {
+      display: none;
+    }
+  }
 `;
 
 export default PillActionButton;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styled, { css, keyframes } from "styled-components";
 
@@ -68,6 +68,7 @@ const DocTypeSelect = ({
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
   const closeTimerRef = useRef(null);
+  const popoverId = useId();
 
   const current = options.find((opt) => opt.value === value) || options[0];
   const group = ACCENT_MAP[accent] || ACCENT_MAP.ocean;
@@ -110,6 +111,12 @@ const DocTypeSelect = ({
   useEffect(() => {
     if (!open) return undefined;
     updatePosition();
+    const rafId = requestAnimationFrame(() => {
+      const checkedRadio = popoverRef.current?.querySelector('input[type="radio"]:checked');
+      (checkedRadio || popoverRef.current?.querySelector('input[type="radio"]'))?.focus({
+        preventScroll: true,
+      });
+    });
 
     const handleOutside = (e) => {
       if (triggerRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) {
@@ -130,6 +137,7 @@ const DocTypeSelect = ({
     window.addEventListener("resize", handleReposition);
     window.addEventListener("scroll", handleReposition, true);
     return () => {
+      cancelAnimationFrame(rafId);
       document.removeEventListener("mousedown", handleOutside);
       window.removeEventListener("keydown", handleKey);
       window.removeEventListener("resize", handleReposition);
@@ -142,6 +150,7 @@ const DocTypeSelect = ({
     onChange?.({ target: { value: nextValue } });
     closeTimerRef.current = setTimeout(() => {
       setOpen(false);
+      triggerRef.current?.focus();
     }, 140);
   };
 
@@ -152,8 +161,8 @@ const DocTypeSelect = ({
         id={id}
         type="button"
         className="container-btn-file"
-        aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={popoverId}
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
       >
@@ -233,8 +242,9 @@ const DocTypeSelect = ({
         createPortal(
           <PopoverContainer
             ref={popoverRef}
+            id={popoverId}
             $dark={dark}
-            role="listbox"
+            role="radiogroup"
             aria-label={ariaLabel}
             style={{
               left: `${pos.left}px`,
@@ -459,7 +469,9 @@ const PopoverContainer = styled.div`
   .radio-input .label input[type="radio"]:checked {
     background-color: ${({ $dark }) => ($dark ? "#435dd8" : "#4a74fb")};
     border-color: ${({ $dark }) => ($dark ? "#435dd8" : "#4a74fb")};
-    animation: ${({ $dark }) => ($dark ? pulseDark : pulseLight)} 0.7s forwards;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ${({ $dark }) => ($dark ? pulseDark : pulseLight)} 0.7s forwards;
+    }
   }
 
   .radio-input .label input[type="radio"]::before {
@@ -467,13 +479,21 @@ const PopoverContainer = styled.div`
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    transition: all 0.1s cubic-bezier(0.165, 0.84, 0.44, 1);
+    transition: transform 0.12s cubic-bezier(0.165, 0.84, 0.44, 1);
     background-color: #ffffff;
     transform: scale(0);
   }
 
   .radio-input .label input[type="radio"]:checked::before {
     transform: scale(1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .radio-input label::before,
+    .radio-input .label input[type="radio"]::before {
+      transition-duration: 0.01ms;
+      transition-timing-function: linear;
+    }
   }
 `;
 

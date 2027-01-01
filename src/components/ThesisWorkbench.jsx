@@ -39,6 +39,7 @@ import ConfirmCardModal from "./ConfirmCardModal.jsx";
 import FigureLayoutModal from "./FigureLayoutModal.jsx";
 import PillActionButton from "./PillActionButton.jsx";
 import PosterTypographyBar from "./PosterTypographyBar.jsx";
+import { attachDialogLightDismissFallback } from "../lib/dialogUtils.js";
 
 const MAX_MD = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 99;
@@ -311,6 +312,8 @@ const ThesisWorkbench = ({
   const assetInputRef = useRef(null);
   const fontInputRef = useRef(null);
   const dialogRef = useRef(null);
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = Boolean(modalState);
 
   const cfg = DOC_CONFIG[docType] || DOC_CONFIG[defaultDocType] || DOC_CONFIG.thesis;
 
@@ -648,12 +651,15 @@ const ThesisWorkbench = ({
 
   useEffect(() => {
     const dlg = dialogRef.current;
-    if (!dlg) return;
+    if (!dlg) return undefined;
     if (modalState) {
       if (!dlg.open) dlg.showModal();
-    } else if (dlg.open) {
-      dlg.close();
+      return attachDialogLightDismissFallback(dlg, () => {
+        if (modalOpenRef.current) setModalState(null);
+      });
     }
+    if (dlg.open) dlg.close();
+    return undefined;
   }, [modalState]);
 
   const filenameBase = useCallback(
@@ -1908,9 +1914,15 @@ const ThesisWorkbench = ({
       <StyledDialog
         ref={dialogRef}
         id="dialog"
+        data-mwg-dialog=""
+        closedby="any"
+        aria-labelledby="dialogTitle"
         onCancel={(e) => {
           e.preventDefault();
-          setModalState(null);
+          if (modalOpenRef.current) setModalState(null);
+        }}
+        onClose={() => {
+          if (modalOpenRef.current) setModalState(null);
         }}
       >
         <div className="panel-head">
@@ -2181,6 +2193,7 @@ const Workspace = styled.section`
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   height: clamp(390px, 58vh, 760px);
+  height: clamp(390px, 58dvh, 760px);
   border: 1px solid var(--line);
   border-radius: 0 0 16px 16px;
   overflow: hidden;
@@ -2240,6 +2253,7 @@ const Workspace = styled.section`
 
     .pane {
       height: 42vh;
+      height: 42dvh;
       min-height: 230px;
     }
   }
@@ -2375,6 +2389,7 @@ const StyledDialog = styled.dialog`
   padding: 18px;
   width: min(700px, 94%);
   max-height: 84vh;
+  max-height: 84dvh;
   color: inherit;
   box-shadow: 0 16px 48px rgba(0, 5, 75, 0.12);
 

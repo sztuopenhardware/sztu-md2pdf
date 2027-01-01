@@ -140,6 +140,16 @@ const StyledWrapper = styled.div`
       font-size: 13px;
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pill-indicator {
+      transition: none;
+    }
+
+    .pill-radio-container label {
+      transition-duration: 0.01ms;
+    }
+  }
 `;
 
 export default TopNavRadio;

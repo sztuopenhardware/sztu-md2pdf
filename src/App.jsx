@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import styled from "styled-components";
 import TopNavRadio from "./components/TopNavRadio.jsx";
 import ThesisWorkbench from "./components/ThesisWorkbench.jsx";
@@ -17,28 +17,87 @@ const NAV_ITEMS = [
 
 const THEME_STORAGE_KEY = "sztu-theme-mode";
 
+function readThemeOverride() {
+  try {
+    const val = localStorage.getItem(THEME_STORAGE_KEY);
+    return val === "dark" || val === "light" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 const App = () => {
   const [activeModule, setActiveModule] = useState("thesis");
   const [cliModalOpen, setCliModalOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => {
+  const [themeOverride, setThemeOverride] = useState(readThemeOverride);
+  const [systemDark, setSystemDark] = useState(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === "dark";
+      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
     } catch {
       return false;
     }
   });
 
+  const darkMode = themeOverride ? themeOverride === "dark" : systemDark;
+
+  useEffect(() => {
+    const mql = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mql) return undefined;
+    const handleMediaChange = (event) => setSystemDark(event.matches);
+    mql.addEventListener("change", handleMediaChange);
+    return () => mql.removeEventListener("change", handleMediaChange);
+  }, []);
+
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key === THEME_STORAGE_KEY || event.key === null) {
+        setThemeOverride(readThemeOverride());
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? "dark" : "light";
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, darkMode ? "dark" : "light");
-    } catch {}
-  }, [darkMode]);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = themeOverride || "light dark";
+    }
+  }, [darkMode, themeOverride]);
+
+  useEffect(() => {
+    const activeNav = NAV_ITEMS.find((item) => item.id === activeModule);
+    document.title = activeNav
+      ? `${activeNav.label} · 文档工作台 · 深圳技术大学`
+      : "文档工作台 · 深圳技术大学";
+  }, [activeModule]);
+
+  const handleThemeChange = useCallback(
+    (nextDark) => {
+      if (nextDark === systemDark) {
+        setThemeOverride(null);
+        try {
+          localStorage.removeItem(THEME_STORAGE_KEY);
+        } catch {}
+        return;
+      }
+      const nextValue = nextDark ? "dark" : "light";
+      setThemeOverride(nextValue);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextValue);
+      } catch {}
+    },
+    [systemDark]
+  );
 
   return (
     <>
       <BackgroundPattern dark={darkMode} />
       <AppLayer>
+        <a href="#main-content" className="skip-link visually-hidden">
+          跳至主要内容
+        </a>
         <StickyHeader>
           <div className="header-inner">
             <div className="brand">
@@ -47,7 +106,7 @@ const App = () => {
               <span className="en">深圳技术大学</span>
             </div>
 
-            <div className="nav-center">
+            <nav className="nav-center" aria-label="文档模块">
               <TopNavRadio
                 items={NAV_ITEMS}
                 value={activeModule}
@@ -55,7 +114,7 @@ const App = () => {
                 name="sztu-module-nav"
                 legend="文档工具切换"
               />
-            </div>
+            </nav>
 
             <div className="header-right">
               <CliGuideBtn
@@ -66,12 +125,12 @@ const App = () => {
               >
                 本地 CLI / AI
               </CliGuideBtn>
-              <ThemeSwitch checked={darkMode} onChange={setDarkMode} />
+              <ThemeSwitch checked={darkMode} onChange={handleThemeChange} />
             </div>
           </div>
         </StickyHeader>
 
-        <main>
+        <main id="main-content" tabIndex={-1}>
           {activeModule === "thesis" ? (
             <ThesisWorkbench key="thesis" darkMode={darkMode} />
           ) : activeModule === "report" ? (
@@ -120,6 +179,11 @@ const AppLayer = styled.div`
   position: relative;
   z-index: 1;
   min-height: 100vh;
+  min-height: 100dvh;
+
+  main:focus {
+    outline: none;
+  }
 `;
 
 const StickyHeader = styled.header`

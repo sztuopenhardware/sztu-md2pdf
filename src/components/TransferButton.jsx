@@ -35,7 +35,6 @@ const TransferButton = ({
         <svg
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
-          role="img"
           width="2em"
           height="2em"
           preserveAspectRatio="xMidYMid meet"
@@ -192,17 +191,17 @@ const StyledWrapper = styled.div`
   }
 
   .text {
-    top: 0;
+    transform: translateY(0);
   }
 
   .text,
   .icon {
-    transition: top 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .icon {
     color: #fff;
-    top: 100%;
+    transform: translateY(100%);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -221,12 +220,34 @@ const StyledWrapper = styled.div`
 
   .transfer-btn:hover:not(:disabled) .text,
   .transfer-btn:focus-visible:not(:disabled) .text {
-    top: -100%;
+    transform: translateY(-100%);
   }
 
   .transfer-btn:hover:not(:disabled) .icon,
   .transfer-btn:focus-visible:not(:disabled) .icon {
-    top: 0;
+    transform: translateY(0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .text,
+    .icon {
+      transition: none;
+    }
+
+    .transfer-btn::after,
+    .transfer-btn::before {
+      transition: opacity 0.1s ease;
+    }
+
+    .transfer-btn:hover:not(:disabled) .text,
+    .transfer-btn:focus-visible:not(:disabled) .text {
+      transform: translateY(0);
+    }
+
+    .transfer-btn:hover:not(:disabled) .icon,
+    .transfer-btn:focus-visible:not(:disabled) .icon {
+      transform: translateY(100%);
+    }
   }
 
   .transfer-btn:hover:not(:disabled)::before,

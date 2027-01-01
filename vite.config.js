@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
@@ -55,8 +56,12 @@ function docsStaticAndBuildPlugin() {
     },
     transformIndexHtml(html) {
       if (!isBuild) return html;
+      const themeInitMatch = html.match(/<script id="theme-init">([\s\S]*?)<\/script>/);
+      const scriptHash = themeInitMatch
+        ? ` 'sha256-${crypto.createHash("sha256").update(themeInitMatch[1], "utf8").digest("base64")}'`
+        : "";
       const csp =
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\' \'unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; img-src \'self\' data: blob:; frame-src \'self\' blob:; connect-src \'self\'; base-uri \'none\'; form-action \'none\';">';
+        `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'${scriptHash}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">`;
       return html.replace("<head>", `<head>\n  ${csp}`);
     },
   };

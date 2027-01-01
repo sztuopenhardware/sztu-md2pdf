@@ -229,6 +229,19 @@ const StyledWrapper = styled.div`
     outline: 2px solid var(--primary);
     outline-offset: 4px;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toggle,
+    .toggle__handler,
+    .toggle__handler .crater,
+    .star,
+    .input:checked + .toggle .star--4,
+    .input:checked + .toggle .star--5,
+    .input:checked + .toggle .star--6 {
+      transition-duration: 0.01ms;
+      transition-delay: 0s;
+    }
+  }
 `;
 
 export default ThemeSwitch;

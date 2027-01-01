@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import PillActionButton from "./PillActionButton.jsx";
 import { DEFAULT_FIGURE_CONFIG } from "../lib/figureLayout.js";
+import { attachDialogLightDismissFallback } from "../lib/dialogUtils.js";
 
 const FLOAT_OPTIONS = [
   { value: "auto", label: "智能浮动" },
@@ -31,17 +32,22 @@ const FigureLayoutModal = ({
   onOpenAssets,
 }) => {
   const dlgRef = useRef(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const [selectedKeys, setSelectedKeys] = useState([]);
 
   useEffect(() => {
     const dlg = dlgRef.current;
-    if (!dlg) return;
+    if (!dlg) return undefined;
     if (open) {
       if (!dlg.open) dlg.showModal();
-    } else if (dlg.open) {
-      dlg.close();
+      return attachDialogLightDismissFallback(dlg, () => {
+        if (openRef.current) onClose?.();
+      });
     }
-  }, [open]);
+    if (dlg.open) dlg.close();
+    return undefined;
+  }, [open, onClose]);
 
   // Keep selectedKeys valid against current ungrouped standalone figures
   useEffect(() => {
@@ -136,14 +142,20 @@ const FigureLayoutModal = ({
     <Dialog
       ref={dlgRef}
       id="figureLayoutDialog"
+      data-mwg-dialog=""
+      closedby="any"
+      aria-labelledby="figure-layout-heading"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (openRef.current) onClose?.();
+      }}
+      onClose={() => {
+        if (openRef.current) onClose?.();
       }}
     >
       <div className="panel-head">
         <div className="head-left">
-          <h2>图片排版管理</h2>
+          <h2 id="figure-layout-heading">图片排版管理</h2>
           <div className="badges">
             <span className="badge">共 {stats.total} 张</span>
             {stats.groupCount > 0 && <span className="badge accent">并排组 {stats.groupCount} 组</span>}
@@ -171,8 +183,8 @@ const FigureLayoutModal = ({
 
           <div className="defaults-grid">
             <div className="ctrl-group">
-              <label>默认分页与浮动</label>
-              <div className="seg-row">
+              <span className="ctrl-heading">默认分页与浮动</span>
+              <div className="seg-row" role="group" aria-label="默认分页与浮动">
                 {FLOAT_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
@@ -187,7 +199,7 @@ const FigureLayoutModal = ({
             </div>
 
             <div className="ctrl-group">
-              <label>
+              <label htmlFor="fig-max-height">
                 竖图限高上限 <strong>{(defaults.maxHeightMm / 10).toFixed(1)} cm</strong>
               </label>
               <div className="preset-row">
@@ -202,46 +214,46 @@ const FigureLayoutModal = ({
                   </button>
                 ))}
                 <input
+                  id="fig-max-height"
                   type="range"
                   min={60}
                   max={150}
                   step={5}
                   value={defaults.maxHeightMm}
-                  aria-label="竖图限高上限"
                   onChange={(e) => onUpdateDefaults({ maxHeightMm: Number(e.target.value) })}
                 />
               </div>
             </div>
 
             <div className="ctrl-group">
-              <label>
+              <label htmlFor="fig-wide-width">
                 横图默认宽度 <strong>{Math.round(defaults.wideWidthPct)}%</strong>
               </label>
               <div className="slider-line">
                 <input
+                  id="fig-wide-width"
                   type="range"
                   min={50}
                   max={100}
                   step={1}
                   value={defaults.wideWidthPct}
-                  aria-label="横图默认宽度"
                   onChange={(e) => onUpdateDefaults({ wideWidthPct: Number(e.target.value) })}
                 />
               </div>
             </div>
 
             <div className="ctrl-group">
-              <label>
+              <label htmlFor="fig-square-width">
                 方图默认宽度 <strong>{Math.round(defaults.squareWidthPct)}%</strong>
               </label>
               <div className="slider-line">
                 <input
+                  id="fig-square-width"
                   type="range"
                   min={40}
                   max={90}
                   step={1}
                   value={defaults.squareWidthPct}
-                  aria-label="方图默认宽度"
                   onChange={(e) => onUpdateDefaults({ squareWidthPct: Number(e.target.value) })}
                 />
               </div>
@@ -678,6 +690,7 @@ const Dialog = styled.dialog`
   padding: 0;
   width: min(1020px, 95vw);
   max-height: 88vh;
+  max-height: 88dvh;
   color: var(--ink);
   box-shadow: 0 20px 60px rgba(0, 5, 75, 0.18);
   overflow: hidden;
@@ -807,7 +820,8 @@ const Dialog = styled.dialog`
     gap: 6px;
   }
 
-  .ctrl-group label {
+  .ctrl-group label,
+  .ctrl-group .ctrl-heading {
     font-size: 12.5px;
     color: var(--ink-body);
   }

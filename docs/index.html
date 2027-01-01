@@ -1,9 +1,12 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' 'sha256-FrV5FWD8KICcaewhjYRlAAJrVJxq9dA7jVoHS/cL6VU='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script id="theme-init">try{var t=localStorage.getItem("sztu-theme-mode");if(t==="dark"||t==="light"){document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;}else if(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.theme="dark";}}catch(e){}</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="深圳技术大学 Markdown 转标准 PDF 工作台（覆盖毕业论文、表格、项目报告、A3 海报、课程教学大纲共 15 类模板）。网页端适合人工交互预览与试用；批量转换、自动化与 AI 编程助手可使用官方本地 Node.js CLI（./cli/sztu-md2pdf.mjs），说明文档见 ./llms.txt 与 ./cli/SKILL.md。">
   <link rel="alternate" type="text/markdown" href="./llms.txt" title="sztu-md2pdf Local CLI &amp; AI Documentation">
   <title>文档工作台 · 深圳技术大学</title>
@@ -11,7 +14,7 @@
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
   <script defer src="./vendor/tex2typst.min.js"></script>
   <script defer src="./vendor/katex/katex.min.js"></script>
-  <script type="module" crossorigin src="./bundle/index-BZzK8XI8.js"></script>
+  <script type="module" crossorigin src="./bundle/index-qiQnc5fC.js"></script>
 </head>
 <body>
   <noscript>

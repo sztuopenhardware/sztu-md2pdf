@@ -361,34 +361,21 @@ const StyledWrapper = styled.div`
   }
 
   .code-highlight {
+    --scrollbar-thumb: transparent;
+    --scrollbar-track: transparent;
     position: absolute;
     inset: 0;
     z-index: 1;
     color: ${({ $dark }) => ($dark ? "rgb(228, 232, 240)" : "#1e2438")};
     pointer-events: none;
     user-select: none;
-  }
-
-  .code-highlight::-webkit-scrollbar,
-  #source::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  .code-highlight::-webkit-scrollbar-track,
-  .code-highlight::-webkit-scrollbar-thumb {
-    background: transparent;
-  }
-
-  #source::-webkit-scrollbar-track {
-    background: ${({ $dark }) => ($dark ? "#141518" : "#f5f6fa")};
-  }
-
-  #source::-webkit-scrollbar-thumb {
-    background: ${({ $dark }) => ($dark ? "#3d424e" : "#cbd2e6")};
-    border-radius: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
   }
 
   #source {
+    --scrollbar-thumb: ${({ $dark }) => ($dark ? "#5e667a" : "#8089a6")};
+    --scrollbar-track: ${({ $dark }) => ($dark ? "#141518" : "#f5f6fa")};
     position: relative;
     z-index: 2;
     display: block;
@@ -398,6 +385,34 @@ const StyledWrapper = styled.div`
     background: transparent;
     color: transparent;
     caret-color: ${({ $dark }) => ($dark ? "#ffffff" : "#131523")};
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .code-highlight,
+    #source {
+      scrollbar-width: auto;
+    }
+
+    .code-highlight::-webkit-scrollbar,
+    #source::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .code-highlight::-webkit-scrollbar-track,
+    .code-highlight::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
+
+    #source::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    #source::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 4px;
+    }
   }
 
   #source::placeholder {

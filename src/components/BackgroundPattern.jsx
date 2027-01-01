@@ -3,10 +3,10 @@ import styled, { css, keyframes } from "styled-components";
 
 const moveStripes = keyframes`
   0% {
-    background-position: 0 0;
+    transform: translate3d(0, 0, 0);
   }
   100% {
-    background-position: 40px 40px;
+    transform: translate3d(40px, 40px, 0);
   }
 `;
 
@@ -36,18 +36,27 @@ const PatternSurface = styled.div`
     $dark
       ? css`
           background: #121212;
-          background: linear-gradient(
-            135deg,
-            #121212 25%,
-            #1a1a1a 25%,
-            #1a1a1a 50%,
-            #121212 50%,
-            #121212 75%,
-            #1a1a1a 75%,
-            #1a1a1a
-          );
-          background-size: 40px 40px;
-          animation: ${moveStripes} 4s linear infinite;
+
+          &::before {
+            content: "";
+            position: absolute;
+            inset: -40px;
+            background: linear-gradient(
+              135deg,
+              #121212 25%,
+              #1a1a1a 25%,
+              #1a1a1a 50%,
+              #121212 50%,
+              #121212 75%,
+              #1a1a1a 75%,
+              #1a1a1a
+            );
+            background-size: 40px 40px;
+            pointer-events: none;
+            @media (prefers-reduced-motion: no-preference) {
+              animation: ${moveStripes} 4s linear infinite;
+            }
+          }
         `
       : css`
           background: linear-gradient(
